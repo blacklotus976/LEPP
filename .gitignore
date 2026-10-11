@@ -1,0 +1,44 @@
+# Build output
+build/
+build_*/
+out/
+*.user
+.vs/
+
+# Dependencies (installed by vcpkg, never committed)
+vcpkg/
+vcpkg_installed/
+
+# Runtime output / per-machine state
+recordings/
+notes_recordings/
+imgui.ini
+lepp_control.json
+midieditor_autosave.lmproj
+
+# Python MXL parser: Nuitka build artifacts (keep only the .py source)
+LEPPDLL/src/python_mxl_parser/mxl_parser.build/
+LEPPDLL/src/python_mxl_parser/mxl_parser.dist/
+LEPPDLL/src/python_mxl_parser/mxl_parser.onefile-build/
+LEPPDLL/src/python_mxl_parser/*.exe
+
+# LEPPF web deps
+node_modules/
+
+# Research scratch
+LEPPDLL/src/RESEARCH PART/*.aux
+LEPPDLL/src/RESEARCH PART/*.log
+LEPPDLL/src/RESEARCH PART/*.out
+LEPPDLL/src/RESEARCH PART/*.toc
+LEPPDLL/src/RESEARCH PART/EMA_BACKUP_*.tex
+
+
+
+
+
+midi_cache/
+node_modules/
+*.mid
+brag-output/
+*_log.txt
+*.log

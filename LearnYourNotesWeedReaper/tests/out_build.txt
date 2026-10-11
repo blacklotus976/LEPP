@@ -1,0 +1,102 @@
+'vswhere.exe' is not recognized as an internal or external command,
+operable program or batch file.
+selftest.cpp
+selftest.cpp(27): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details.
+selftest.cpp(423): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details.
+selftest.cpp(469): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details.
+Theory.cpp
+PolyPitch.cpp
+..\src\PolyPitch.cpp(296): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details.
+..\src\PolyPitch.cpp(454): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details.
+..\src\PolyPitch.cpp(467): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details.
+..\src\PolyPitch.cpp(468): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details.
+GameLogic.cpp
+Generating Code...
+[bright string + hum + hiss]
+  midi 52 hum 1 -> pcs mask 018 (want 010)
+  (info) 1 single notes with LOUD mains hum still gain a stray pitch class (no hum rejection yet)
+[latency / junk, hop 6 ms]
+  single notes: 8/8 found, mean time to ON 31 ms, junk ONs (wrong pitch class) 5
+  strummed chords: 15/15 complete, mean time to ALL notes 91 ms, junk ONs 56
+[rules: piano]
+[rules: guitar through the real detector]
+  correct scales accepted: 21 / 21    wrong-note scales rejected: 21 / 21
+    chord C Minor -> verdict 3: Missing: C
+    chord C Major 7 -> verdict 3: Missing: C, B
+    chord E Major 7 -> verdict 3: Missing: D#
+    chord G Minor 7 -> verdict 3: Missing: F
+  correct chords accepted: 21 / 25    wrong chords rejected: 10 / 10
+[theory]
+[chords @48000 Hz, sens 0.50]
+  217 / 276 chords exact (78.6%)   with a missing note: 34, with a foreign note: 40
+  pass-rate if a FOREIGN note must reach strength T to count (required notes always accepted):
+    T=0.2: 78.3%   T=0.3: 78.6%   T=0.4: 80.4%   T=0.5: 84.8%   T=0.6: 86.6%   T=0.7: 87.0%   T=0.8: 87.3%   T=0.9: 87.7%   
+    C Sus2: want 085 got 083  (missing 004, foreign 002)
+    Eb Sus2: want 428 got 408  (missing 020, foreign 000)
+    Ab Sus2: want 508 got 308  (missing 400, foreign 200)
+    Bb Sus2: want 421 got c20  (missing 001, foreign 800)
+    C Major 7: want 891 got 091  (missing 800, foreign 000)
+    E Major 7: want 918 got 910  (missing 008, foreign 000)
+    F Major 7: want 231 got 221  (missing 010, foreign 000)
+    F# Major 7: want 462 got 442  (missing 020, foreign 000)
+    Bb Major 7: want 624 got 424  (missing 200, foreign 000)
+    E Minor-Major 7: want 898 got c90  (missing 008, foreign 400)
+    A Minor-Major 7: want 311 got 219  (missing 100, foreign 000)
+    Ab Half-diminished: want 944 got 904  (missing 040, foreign 000)
+  (info) raw chord transcription 78.6% (the game judges ghost-tolerantly, see e2e below)
+[chords @44100 Hz, sens 0.50]
+  234 / 276 chords exact (84.8%)   with a missing note: 27, with a foreign note: 24
+  pass-rate if a FOREIGN note must reach strength T to count (required notes always accepted):
+    T=0.2: 83.3%   T=0.3: 84.8%   T=0.4: 86.2%   T=0.5: 88.0%   T=0.6: 88.8%   T=0.7: 89.5%   T=0.8: 89.5%   T=0.9: 89.5%   
+    D Minor: want 224 got 024  (missing 200, foreign 000)
+    Eb Sus2: want 428 got 418  (missing 020, foreign 010)
+    G Sus2: want 284 got 184  (missing 200, foreign 100)
+    Ab Sus2: want 508 got 308  (missing 400, foreign 200)
+    B Sus2: want 842 got 840  (missing 002, foreign 000)
+    C Major 7: want 891 got 091  (missing 800, foreign 000)
+    C# Major 7: want 123 got 122  (missing 001, foreign 000)
+    E Major 7: want 918 got 910  (missing 008, foreign 000)
+    F Major 7: want 231 got 221  (missing 010, foreign 000)
+    F# Major 7: want 462 got 442  (missing 020, foreign 000)
+    Bb Major 7: want 624 got 424  (missing 200, foreign 000)
+    F# Minor 7: want 252 got 242  (missing 010, foreign 000)
+  (info) raw chord transcription 84.8% (the game judges ghost-tolerantly, see e2e below)
+[scale runs @48000 Hz, each note stopped by the next (typical)]
+  1 / 36 scale runs produced exactly the right note sequence
+    C Major (Ionian)
+      want C D E F G A B C 
+      got  C D E F B G F A B A C 
+    C Natural Minor (Aeolian)
+      want C D D# F G G# A# C 
+      got  C D C D# F# F G G# A# C A# 
+    C Minor Pentatonic
+      want C D# F G A# C 
+      got  C D# F G A# C A# 
+    C# Major (Ionian)
+      want C# D# F F# G# A# C C# 
+      got  C# D# F F# A# G# A# C A# C# 
+  (info) raw scale-sequence 1/36 exact
+[scale runs @48000 Hz, every note rings on (worst case, informational)]
+  0 / 36 scale runs produced exactly the right note sequence
+    C Major (Ionian)
+      want C D E F G A B C 
+      got  C C D C# D C D C D E G C# E D E E C F A B G# F C# F C# F E D G B F G C# F G C# C G A G C C# E A B A C# A A G C C C# C C A C 
+    C Natural Minor (Aeolian)
+      want C D D# F G G# A# C 
+      got  C C C# D D D C D# F# A# D D# D D# A C D F D# A F A D# F D# F B G C G G G G# D# D F# G# G# G# G C A# D F D# G# G# D# G# A# C F 
+    C Minor Pentatonic
+      want C D# F G A# C 
+      got  C C D# C C C F C F C F F D B G G C G C G A# G G C G C F D# 
+    C# Major (Ionian)
+      want C# D# F F# G# A# C C# 
+      got  C# D# D# C# D# C# D# F G# E D# D F D# F F D C# A# F# C A F# F# F# F C G# D# G# F# F# G# D# A# G# G# C# C C# C G# F# 
+  (info) raw scale-sequence 0/36 exact
+[repeated note]
+    midi 45: 1 onsets (want 2)
+    midi 52: 1 onsets (want 2)
+    midi 69: 1 onsets (want 2)
+  (info) re-pluck detection 3/6
+[silence / noise]
+[speed] 0.288 ms per frame (6-note chord)
+
+42 checks passed, 0 failed

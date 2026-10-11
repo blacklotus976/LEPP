@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+html, body { width: 100%; height: 100%; overflow: hidden; background: #ffffff; }
+canvas { display: block; }
+#hud {
+    position: fixed;
+    bottom: 8px;
+    left: 50%;
+    transform: translateX(-50%);
+    font: 11px/1 monospace;
+    color: #888;
+    pointer-events: none;
+    white-space: nowrap;
+}
+#clr {
+    position: fixed;
+    top: 8px;
+    right: 8px;
+    font: 11px monospace;
+    padding: 3px 8px;
+    border: 1px solid #ccc;
+    background: #fff;
+    cursor: pointer;
+    border-radius: 3px;
+    color: #555;
+}
+</style>
+</head>
+<body>
+<canvas id="trail"></canvas>
+<canvas id="arms"></canvas>
+<div id="hud">—</div>
+<button id="clr">clear</button>
+
+<script>
+// ── Constants ────────────────────────────────────────────────────
+const N        = 88;
+const MIDI_MIN = 21;   // A0
+const MIDI_MAX = 108;  // C8
+
+// Needle 0 = note index 0 = MIDI 21 (A0) = LARGEST radius (outermost)
+// Needle 87 = note index 87 = MIDI 108 (C8) = SMALLEST radius (tip)
+// Radii: geometric decay so each is slightly smaller than the previous.
+// Total reach = sum of all radii. We want that to fit in 44% of min(W,H).
+// We use equal radii here (simple, readable): R_i = MAX_R / N
+// The "biggest note 0, smallest note 87" is achieved by ordering:
+// needle 0 is arm 0 (outermost), needle 87 is arm 87 (tip).
+
+// Frequency: A4 = midi 69 = index 48
+function midiFreq(midiNote) {
+    return 440 * Math.pow(2, (midiNote - 69) / 12);
+}
+
+// We want angular velocity to be VISUALLY meaningful, not actual Hz (440 rad/s is invisible).
+// Scale: A0 (lowest, index 0) completes 1 rev in BASE_PERIOD ms.
+// All others scale by their freq ratio relative to A0.
+const A0_FREQ    = midiFreq(MIDI_MIN);         // ~27.5 Hz
+const BASE_PERIOD = 6000;                       // ms — A0 does 1 rev in 6 seconds at speed=1
+const OMEGA_BASE  = (2 * Math.PI / BASE_PERIOD); // rad/ms for A0
+
+function armOmegaTarget(i) {
+    // angular velocity [rad/ms] when note i is held, proportional to its frequency
+    const freq = midiFreq(MIDI_MIN + i);
+    return OMEGA_BASE * (freq / A0_FREQ);
+}
+
+// ── State ────────────────────────────────────────────────────────
+const angle   = new Float64Array(N);   // current angle of each arm
+const omega   = new Float64Array(N);   // current angular velocity [rad/ms]
+const held    = new Uint8Array(N);     // 1 = note held, 0 = released
+
+// Init: spread angles so arms don't start all piled up
+for (let i = 0; i < N; i++) angle[i] = (i / N) * 2 * Math.PI;
+
+// ── Canvas setup ─────────────────────────────────────────────────
+const trailC = document.getElementById('trail');
+const armsC  = document.getElementById('arms');
+const tc     = trailC.getContext('2d');
+const ac     = armsC.getContext('2d');
+
+let W, H, CX, CY, ARM_R;
+
+function resize() {
+    W  = window.innerWidth;
+    H  = window.innerHeight;
+    CX = W / 2;
+    CY = H / 2;
+    // Each arm equal length; total reach = ARM_R * N = MAX_R
+    const MAX_R = Math.min(W, H) * 0.44;
+    ARM_R = MAX_R / N;
+
+    [trailC, armsC].forEach(c => {
+        c.width  = W;
+        c.height = H;
+    });
+    // White background on trail canvas
+    tc.fillStyle = '#ffffff';
+    tc.fillRect(0, 0, W, H);
+    lastTip = null;
+}
+resize();
+window.addEventListener('resize', resize);
+
+// ── Animation ────────────────────────────────────────────────────
+let lastTs  = null;
+let lastTip = null;   // {x,y} of previous tip, for trail line
+
+// Decay: when a note is released, omega decays toward 0.
+// Attack: when pressed, omega snaps to target (instant start is fine).
+const DECAY_FACTOR = 0.994; // per ms — tweak for coast feel
+
+function loop(ts) {
+    requestAnimationFrame(loop);
+
+    if (lastTs === null) { lastTs = ts; return; }
+    const dt = Math.min(ts - lastTs, 50);
+    lastTs = ts;
+
+    // ── Update arm physics ──────────────────────────────────────
+    let anyMoving = false;
+    for (let i = 0; i < N; i++) {
+        if (held[i]) {
+            // Instant snap to target frequency
+            omega[i] = armOmegaTarget(i);
+            anyMoving = true;
+        } else {
+            // Exponential decay — smooth coast-to-stop
+            omega[i] *= Math.pow(DECAY_FACTOR, dt);
+            if (Math.abs(omega[i]) < 1e-9) omega[i] = 0;
+            else anyMoving = true;
+        }
+        angle[i] += omega[i] * dt;
+    }
+
+    // ── Compute chain of tip positions ──────────────────────────
+    // Arm 0 pivots at centre; each subsequent arm pivots at previous tip.
+    let x = CX, y = CY;
+    for (let i = 0; i < N; i++) {
+        x += ARM_R * Math.cos(angle[i]);
+        y += ARM_R * Math.sin(angle[i]);
+    }
+    const tipX = x, tipY = y;
+
+    // ── Trail: draw line from last tip to current tip ───────────
+    if (anyMoving && lastTip !== null) {
+        tc.beginPath();
+        tc.moveTo(lastTip.x, lastTip.y);
+        tc.lineTo(tipX, tipY);
+        tc.strokeStyle = '#000000';
+        tc.lineWidth   = 1.0;
+        tc.lineCap     = 'round';
+        tc.stroke();
+    }
+    lastTip = { x: tipX, y: tipY };
+
+    // ── Arms: clear and redraw every frame ──────────────────────
+    ac.clearRect(0, 0, W, H);
+
+    let px = CX, py = CY;
+    for (let i = 0; i < N; i++) {
+        const nx = px + ARM_R * Math.cos(angle[i]);
+        const ny = py + ARM_R * Math.sin(angle[i]);
+
+        ac.beginPath();
+        ac.moveTo(px, py);
+        ac.lineTo(nx, ny);
+
+        if (held[i]) {
+            // Active: coloured by pitch class
+            const pc  = i % 12;
+            const hue = pc * 30;
+            ac.strokeStyle = `hsl(${hue},65%,45%)`;
+            ac.lineWidth   = 1.5;
+        } else if (Math.abs(omega[i]) > 1e-6) {
+            // Coasting: faint colour
+            const pc  = i % 12;
+            const hue = pc * 30;
+            ac.strokeStyle = `hsla(${hue},40%,55%,0.4)`;
+            ac.lineWidth   = 0.8;
+        } else {
+            // Still: light grey
+            ac.strokeStyle = 'rgba(0,0,0,0.08)';
+            ac.lineWidth   = 0.5;
+        }
+        ac.stroke();
+
+        px = nx;
+        py = ny;
+    }
+
+    // Pivot dot
+    ac.beginPath();
+    ac.arc(CX, CY, 2.5, 0, Math.PI * 2);
+    ac.fillStyle = '#444';
+    ac.fill();
+
+    // Tip dot
+    ac.beginPath();
+    ac.arc(tipX, tipY, 2, 0, Math.PI * 2);
+    ac.fillStyle = anyMoving ? '#cc0000' : '#aaa';
+    ac.fill();
+
+    // ── HUD ─────────────────────────────────────────────────────
+    const heldNames = [];
+    for (let i = 0; i < N; i++) {
+        if (held[i]) heldNames.push(midiName(MIDI_MIN + i));
+    }
+    document.getElementById('hud').textContent =
+        heldNames.length ? heldNames.join('  ') : '—';
+}
+
+// ── Note name util ───────────────────────────────────────────────
+const PC_NAMES = ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
+function midiName(midi) {
+    const pc  = ((midi % 12) + 12) % 12;
+    const oct = Math.floor(midi / 12) - 1;
+    return PC_NAMES[pc] + oct;
+}
+
+// ── Public API called from QML ───────────────────────────────────
+// QML calls: channel.objects.epicycle.noteOn(index)
+//            channel.objects.epicycle.noteOff(index)
+//            channel.objects.epicycle.clearTrail()
+
+window._noteOn  = function(i) { if (i >= 0 && i < N) held[i] = 1; };
+window._noteOff = function(i) { if (i >= 0 && i < N) held[i] = 0; };
+window._clear   = function() {
+    tc.fillStyle = '#ffffff';
+    tc.fillRect(0, 0, W, H);
+    lastTip = null;
+};
+
+document.getElementById('clr').addEventListener('click', window._clear);
+
+// ── QtWebChannel bridge (injected by QML) ───────────────────────
+// QML sets up the channel; once ready it calls window.qmlReady()
+window.qmlReady = function() { /* nothing needed — QML polls via runJavaScript */ };
+
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>

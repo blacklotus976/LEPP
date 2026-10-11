@@ -1,0 +1,454 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+* { margin:0; padding:0; box-sizing:border-box; }
+body { background:#06060f; overflow:hidden; }
+canvas { display:block; }
+#lbl {
+  position:absolute; top:14px; right:16px;
+  font:11px 'Courier New',monospace; letter-spacing:2px;
+  color:rgba(120,170,255,0.7);
+  background:rgba(4,4,18,0.85);
+  border:1px solid rgba(40,80,200,0.3);
+  padding:6px 14px; border-radius:3px; pointer-events:none;
+  text-transform:uppercase;
+}
+#bitmask {
+  position:absolute; top:50px; right:16px;
+  font:10px 'Courier New',monospace; letter-spacing:1px;
+  color:rgba(80,120,200,0.5);
+  pointer-events:none;
+}
+#hint {
+  position:absolute; bottom:8px; left:50%; transform:translateX(-50%);
+  font:9px 'Courier New',monospace; letter-spacing:3px;
+  color:rgba(50,80,180,0.35); pointer-events:none;
+  white-space:nowrap;
+}
+</style>
+
+<script id="shaderA_vert" type="x-shader/x-vertex">
+vec3 normPos = normalize(position);
+float max_d = u_baseR;
+for(int i=0; i<10; i++) {
+    float len = u_radLens[i];
+    if(len > 0.0) {
+        float D = u_baseR + (1.8 * len);
+        float cos_alpha = u_baseR / D;
+        float alpha = acos(clamp(cos_alpha, -1.0, 1.0));
+        float cos_theta = dot(normPos, u_dirs[i]);
+        float theta = acos(clamp(cos_theta, -1.0, 1.0));
+        if(theta < alpha) {
+            float d = u_baseR / cos(alpha - theta);
+            max_d = max(max_d, d);
+        }
+    }
+}
+vStretch = (max_d - u_baseR) / 1.8;
+vec3 transformed = normPos * max_d;
+</script>
+
+<script id="shader_heatmap_frag" type="x-shader/x-fragment">
+vec3 getTensionColor(float t) {
+    t = clamp(t, 0.0, 1.0);
+    if(t < 0.25) return mix(vec3(0.05, 0.18, 0.85), vec3(0.05, 0.70, 0.85), t/0.25);
+    else if(t < 0.5) return mix(vec3(0.05, 0.70, 0.85), vec3(0.90, 0.95, 0.0), (t-0.25)/0.25);
+    else if(t < 0.75) return mix(vec3(0.90, 0.95, 0.0), vec3(1.0, 0.45, 0.0), (t-0.5)/0.25);
+    else return vec3(1.0, 0.45, 0.0);
+}
+</script>
+
+<script id="shaderB_vel" type="x-shader/x-fragment">
+uniform float u_radLens[10];
+uniform vec3 u_dirs[10];
+uniform float u_baseR;
+uniform float u_mode;
+
+void main() {
+    vec2 uv = gl_FragCoord.xy / resolution.xy;
+    vec4 posData = texture2D(texturePosition, uv);
+    float vel = texture2D(textureVelocity, uv).r;
+    float current_radius = posData.r;
+    vec3 normPos = posData.gba;
+
+    // Mode B target is 1.8 (Sphere). Mode C target is 0.01 (Collapse inward)
+    float isModeC = step(1.5, u_mode);
+    float target_d = mix(u_baseR, 0.01, isModeC);
+
+    for(int i=0; i<10; i++) {
+        float len = u_radLens[i];
+        if(len > 0.0) {
+            float D = 1.8 + (1.8 * len); // Needles always extend from 1.8
+
+            // Calculate taut cone barrier
+            float alpha = acos(clamp(1.8 / D, -1.0, 1.0));
+            float theta = acos(clamp(dot(normPos, u_dirs[i]), -1.0, 1.0));
+
+            if(theta < alpha) {
+                float d = 1.8 / cos(alpha - theta);
+                target_d = max(target_d, d); // Vertex cannot fall below this cone
+            }
+        }
+    }
+
+    // Physics Parameters
+    float tension = 0.22;
+    float damping = 0.82;
+
+    float accel = (target_d - current_radius) * tension;
+    float newVel = (vel + accel) * damping;
+    gl_FragColor = vec4(newVel, 0.0, 0.0, 1.0);
+}
+</script>
+
+<script id="shaderB_pos" type="x-shader/x-fragment">
+uniform float u_mode;
+uniform float u_baseR;
+
+void main() {
+    vec2 uv = gl_FragCoord.xy / resolution.xy;
+    vec4 posData = texture2D(texturePosition, uv);
+    float vel = texture2D(textureVelocity, uv).r;
+
+    float new_radius = posData.r + vel;
+
+    // Hard floor collision
+    float min_radius = mix(u_baseR, 0.01, step(1.5, u_mode));
+    if(new_radius < min_radius) { new_radius = min_radius; }
+
+    gl_FragColor = vec4(new_radius, posData.gba);
+}
+</script>
+
+<script id="shaderB_vert" type="x-shader/x-vertex">
+uniform float u_mode;
+
+void main() {
+    vec4 posData = texture2D(texturePosition, uv);
+    float r = posData.r;
+    vec3 normPos = posData.gba;
+
+    // Color mapping baseline
+    float base_radius = mix(1.8, 0.01, step(1.5, u_mode));
+    vStretch = max(0.0, (r - base_radius) / 1.8);
+
+    vec3 transformed = normPos * r;
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(transformed, 1.0);
+}
+</script>
+
+</head>
+<body>
+<div id="lbl">MODE A — TAUT MINIMAL SURFACE</div>
+<div id="bitmask">MASK: 0000000000</div>
+<div id="hint">0–9 HOLD  ·  TAB MODE  ·  DURATION DRIVES HEIGHT</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/misc/GPUComputationRenderer.js"></script>
+<script>
+// ═══════════════════════════════════════════════════════════════════════════════
+//  BITMASK KEY STATE
+// ═══════════════════════════════════════════════════════════════════════════════
+var keyMask    = 0;
+var holdStart  = new Array(10).fill(0);
+var holdTime   = new Array(10).fill(0);
+var radLens    = new Array(10).fill(0.0);
+var mode       = 0;
+window._radLens = radLens;
+window._keyMask = keyMask;
+
+var MAX_HOLD_MS = 2000.0;
+
+function setKey(idx, down) {
+    var bit = 1 << idx;
+    if (down) {
+        if (!(keyMask & bit)) {
+            keyMask |= bit;
+            holdStart[idx] = performance.now();
+        }
+    } else {
+        keyMask &= ~bit;
+        holdTime[idx] = 0;
+    }
+    window._keyMask = keyMask;
+}
+
+function setMode(m) {
+    mode = m;
+    var labels = [
+        'MODE A — TAUT MINIMAL SURFACE',
+        'MODE B — PHYSICS BOUNCE + SOAP',
+        'MODE C — 3D CLOSED SHRINK WRAP'
+    ];
+    document.getElementById('lbl').textContent = labels[m];
+}
+
+function updateBitmaskDisplay() {
+    var s = '';
+    for (var i = 9; i >= 0; i--) s += (keyMask >> i) & 1;
+    document.getElementById('bitmask').textContent = 'MASK: ' + s;
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+//  THREE.JS SETUP
+// ═══════════════════════════════════════════════════════════════════════════════
+var renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.setClearColor(0x06060f, 1);
+document.body.appendChild(renderer.domElement);
+
+var scene  = new THREE.Scene();
+var camera = new THREE.PerspectiveCamera(52, innerWidth / innerHeight, 0.1, 300);
+camera.position.set(0, 0, 6.2);
+
+scene.add(new THREE.AmbientLight(0x1a2244, 2.0));
+var dl1 = new THREE.DirectionalLight(0x5577cc, 1.2);
+dl1.position.set(5, 8, 6); scene.add(dl1);
+var dl2 = new THREE.DirectionalLight(0xcc3311, 0.5);
+dl2.position.set(-5, -4, -3); scene.add(dl2);
+
+var BASE_R = 1.8;
+
+var DIRS = (function() {
+    var phi = Math.PI * (3.0 - Math.sqrt(5.0)), a = [];
+    for (var i = 0; i < 10; i++) {
+        var y = 1.0 - (i / 9.0) * 2.0;
+        var r = Math.sqrt(Math.max(0.0, 1.0 - y * y));
+        var t = phi * i;
+        a.push(new THREE.Vector3(Math.cos(t) * r, y, Math.sin(t) * r).normalize());
+    }
+    return a;
+})();
+
+var worldQuat = new THREE.Quaternion();
+var sceneGroup = new THREE.Group();
+scene.add(sceneGroup);
+
+// Base Solid Sphere (Hidden in Mode C)
+var solidSphereGeo = new THREE.SphereGeometry(BASE_R * 0.98, 32, 32);
+var solidSphereMat = new THREE.MeshPhongMaterial({
+    color: 0x112244, transparent: true, opacity: 0.5, wireframe: true
+});
+var solidSphere = new THREE.Mesh(solidSphereGeo, solidSphereMat);
+sceneGroup.add(solidSphere);
+
+// Visual Needles (For Mode C)
+var needlesMat = new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9, linewidth: 2 });
+var needlesGeo = new THREE.BufferGeometry();
+var needlesPos = new Float32Array(10 * 2 * 3);
+needlesGeo.setAttribute('position', new THREE.BufferAttribute(needlesPos, 3));
+var needlesMesh = new THREE.LineSegments(needlesGeo, needlesMat);
+sceneGroup.add(needlesMesh);
+
+// ═══════════════════════════════════════════════════════════════════════════════
+//  MODE A: GPGPU EXACT TAUT SHEET (Mathematical Projection)
+// ═══════════════════════════════════════════════════════════════════════════════
+var sharedUniforms = {
+    u_radLens: { value: radLens },
+    u_dirs: { value: DIRS },
+    u_baseR: { value: BASE_R },
+    u_mode: { value: mode }
+};
+
+var sheetGeo = new THREE.SphereGeometry(BASE_R, 256, 128);
+var sheetMat = new THREE.MeshPhongMaterial({
+    side: THREE.DoubleSide, transparent: true, opacity: 0.95,
+    shininess: 90, specular: new THREE.Color(0x4466cc),
+});
+
+sheetMat.onBeforeCompile = function(shader) {
+    shader.uniforms.u_radLens = sharedUniforms.u_radLens;
+    shader.uniforms.u_dirs = sharedUniforms.u_dirs;
+    shader.uniforms.u_baseR = sharedUniforms.u_baseR;
+    sheetMat.userData.shader = shader;
+
+    shader.vertexShader = 'uniform float u_radLens[10];' +
+        'uniform vec3 u_dirs[10];' +
+        'uniform float u_baseR;' +
+        'varying float vStretch;'
+        + shader.vertexShader;
+    shader.vertexShader = shader.vertexShader.replace(
+        '#include <begin_vertex>', document.getElementById('shaderA_vert').textContent
+    );
+
+    shader.fragmentShader = 'varying float vStretch;\n' + document.getElementById('shader_heatmap_frag').textContent + shader.fragmentShader;
+    shader.fragmentShader = shader.fragmentShader.replace(
+        'vec4 diffuseColor = vec4( diffuse, opacity );',
+        'vec3 tensionCol = getTensionColor(vStretch);\nvec4 diffuseColor = vec4( tensionCol, opacity );'
+    );
+};
+var sheetMesh = new THREE.Mesh(sheetGeo, sheetMat);
+sceneGroup.add(sheetMesh);
+
+// ═══════════════════════════════════════════════════════════════════════════════
+//  MODE B & C: GPGPU PHYSICS VOLUME (128x128 Grid)
+// ═══════════════════════════════════════════════════════════════════════════════
+var WIDTH = 128, HEIGHT = 128;
+var gpuCompute, posVariable, velVariable, gpgpuMat, gpgpuMesh;
+
+if ( typeof THREE.GPUComputationRenderer !== 'undefined' ) {
+    gpuCompute = new THREE.GPUComputationRenderer(WIDTH, HEIGHT, renderer);
+    var dtPosition = gpuCompute.createTexture();
+    var dtVelocity = gpuCompute.createTexture();
+    var pArray = dtPosition.image.data;
+    var vArray = dtVelocity.image.data;
+
+    for (var j = 0; j < HEIGHT; j++) {
+        for (var i = 0; i < WIDTH; i++) {
+            var idx = (j * WIDTH + i) * 4;
+            var u = i / (WIDTH - 1);
+            var v = j / (HEIGHT - 1);
+            var phi = v * Math.PI;
+            var theta = u * Math.PI * 2;
+            pArray[idx + 0] = BASE_R;
+            pArray[idx + 1] = Math.sin(phi) * Math.cos(theta);
+            pArray[idx + 2] = Math.cos(phi);
+            pArray[idx + 3] = Math.sin(phi) * Math.sin(theta);
+            vArray[idx + 0] = 0; vArray[idx + 1] = 0; vArray[idx + 2] = 0; vArray[idx + 3] = 0;
+        }
+    }
+
+    velVariable = gpuCompute.addVariable('textureVelocity', document.getElementById('shaderB_vel').textContent, dtVelocity);
+    posVariable = gpuCompute.addVariable('texturePosition', document.getElementById('shaderB_pos').textContent, dtPosition);
+
+    gpuCompute.setVariableDependencies(velVariable, [posVariable, velVariable]);
+    gpuCompute.setVariableDependencies(posVariable, [posVariable, velVariable]);
+
+    velVariable.material.uniforms = sharedUniforms;
+    posVariable.material.uniforms = sharedUniforms;
+    gpuCompute.init();
+
+    // Map 2D Texture to a 3D Sphere Geometry to create the Closed Volume
+    var gpgpuGeo = new THREE.SphereGeometry(BASE_R, WIDTH - 1, HEIGHT - 1);
+
+    gpgpuMat = new THREE.MeshPhongMaterial({
+        side: THREE.DoubleSide, transparent: true, opacity: 0.95,
+        shininess: 90, specular: new THREE.Color(0x4466cc)
+    });
+
+    gpgpuMat.onBeforeCompile = function(shader) {
+        shader.uniforms.texturePosition = { value: null };
+        shader.uniforms.u_baseR = sharedUniforms.u_baseR;
+        shader.uniforms.u_mode = sharedUniforms.u_mode;
+        gpgpuMat.userData.shader = shader;
+
+        shader.vertexShader = 'uniform sampler2D texturePosition;\nuniform float u_baseR;\nuniform float u_mode;\nvarying float vStretch;\n' + shader.vertexShader;
+
+        shader.vertexShader = shader.vertexShader.replace(
+            '#include <begin_vertex>', ''
+        );
+        shader.vertexShader = shader.vertexShader.replace(
+            '#include <project_vertex>', document.getElementById('shaderB_vert').textContent
+        );
+
+        shader.fragmentShader = 'varying float vStretch;\n' + document.getElementById('shader_heatmap_frag').textContent + shader.fragmentShader;
+        shader.fragmentShader = shader.fragmentShader.replace(
+            'vec4 diffuseColor = vec4( diffuse, opacity );',
+            'vec3 tensionCol = getTensionColor(vStretch);\nvec4 diffuseColor = vec4( tensionCol, opacity );'
+        );
+    };
+
+    gpgpuMesh = new THREE.Mesh(gpgpuGeo, gpgpuMat);
+    gpgpuMesh.visible = false;
+    sceneGroup.add(gpgpuMesh);
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+//  ANIMATION LOOP
+// ═══════════════════════════════════════════════════════════════════════════════
+var clock = new THREE.Clock();
+
+function animate() {
+    requestAnimationFrame(animate);
+    var dt = Math.min(clock.getDelta(), 0.05);
+    var now = performance.now();
+
+    // Envelopes based on Bitmask
+    for (var i = 0; i < 10; i++) {
+        var bit = 1 << i;
+        var held = !!(keyMask & bit);
+        if (held) {
+            holdTime[i] = now - holdStart[i];
+            radLens[i] = Math.min(1.0, holdTime[i] / MAX_HOLD_MS);
+        } else {
+            radLens[i] = Math.max(0.0, radLens[i] - dt * 1.8);
+        }
+    }
+    window._radLens = radLens.slice();
+    updateBitmaskDisplay();
+
+    // Rotation Vector Summation
+    var rotAxis = new THREE.Vector3();
+    var totalForce = 0;
+    for (var i = 0; i < 10; i++) {
+        if (radLens[i] > 0.02) {
+            var f = radLens[i] * 1.5;
+            rotAxis.addScaledVector(DIRS[i], f);
+            totalForce += f;
+        }
+    }
+    if (totalForce > 0.01) {
+        rotAxis.normalize();
+        var angle = Math.min(totalForce, 3.0) * dt * 0.4;
+        var q = new THREE.Quaternion().setFromAxisAngle(rotAxis, angle);
+        worldQuat.premultiply(q);
+    } else {
+        var idleQ = new THREE.Quaternion().setFromAxisAngle(
+            new THREE.Vector3(0.2, 1.0, 0.1).normalize(), dt * 0.18
+        );
+        worldQuat.premultiply(idleQ);
+    }
+    worldQuat.normalize();
+    sceneGroup.quaternion.copy(worldQuat);
+
+    // Update Needles for Mode C
+    for(var i=0; i<10; i++) {
+        var D = 1.8 + (1.8 * radLens[i]);
+        needlesPos[i*6 + 0] = 0; needlesPos[i*6 + 1] = 0; needlesPos[i*6 + 2] = 0;
+        needlesPos[i*6 + 3] = DIRS[i].x * D;
+        needlesPos[i*6 + 4] = DIRS[i].y * D;
+        needlesPos[i*6 + 5] = DIRS[i].z * D;
+    }
+    needlesGeo.attributes.position.needsUpdate = true;
+
+    // Mode Dispatch
+    sharedUniforms.u_mode.value = mode;
+
+    if (mode === 0) {
+        solidSphere.visible = true;
+        sheetMesh.visible = true;
+        needlesMesh.visible = false;
+        if(gpgpuMesh) gpgpuMesh.visible = false;
+        if(sheetMat.userData.shader) {
+            sheetMat.userData.shader.uniforms.u_radLens.value = radLens;
+        }
+    } else {
+        solidSphere.visible = (mode === 1);
+        needlesMesh.visible = (mode === 2);
+        sheetMesh.visible = false;
+
+        if(gpuCompute && gpgpuMesh) {
+            gpgpuMesh.visible = true;
+            gpuCompute.compute();
+            if(gpgpuMat.userData.shader) {
+                gpgpuMat.userData.shader.uniforms.texturePosition.value = gpuCompute.getCurrentRenderTarget(posVariable).texture;
+            }
+        }
+    }
+
+    renderer.render(scene, camera);
+}
+
+window.addEventListener('resize', function() {
+    camera.aspect = innerWidth / innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(innerWidth, innerHeight);
+});
+
+animate();
+</script>
+</body>
+</html>

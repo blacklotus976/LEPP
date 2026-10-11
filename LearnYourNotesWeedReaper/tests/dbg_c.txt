@@ -1,0 +1,598 @@
+voicing: s1 f3 = C3
+voicing: s2 f2 = E3
+voicing: s3 f1 = G#3
+voicing: s4 f1 = C4
+voicing: s5 f0 = E4
+t=0.085 rms=0.0012 |
+t=0.097 rms=0.0012 |
+t=0.109 rms=0.0502 |
+t=0.121 rms=0.0942 |
+    voice 0: midi 48 (130.8Hz) score 0.598 (1.00 of first) hits 6 comp 0.83 amp 0.120
+t=0.133 rms=0.1203 | C3(1.00 a=0.120)
+    voice 0: midi 48 (130.8Hz) score 0.895 (1.00 of first) hits 6 comp 0.83 amp 0.266
+t=0.145 rms=0.1597 | C3(1.00 a=0.266)  [ON C3]
+    voice 0: midi 48 (130.8Hz) score 2.155 (1.00 of first) hits 8 comp 1.00 amp 0.444
+    voice 1: midi 52 (164.8Hz) score 0.495 (0.23 of first) hits 4 comp 0.67 amp 0.171
+t=0.157 rms=0.1984 | C3(1.00 a=0.444) E3(0.23 a=0.171)
+    voice 0: midi 48 (130.8Hz) score 1.698 (1.00 of first) hits 7 comp 0.83 amp 0.509
+    voice 1: midi 52 (164.8Hz) score 0.679 (0.40 of first) hits 5 comp 0.67 amp 0.291
+t=0.169 rms=0.2382 | C3(1.00 a=0.509) E3(0.40 a=0.291)  [ON E3]
+    voice 0: midi 48 (130.8Hz) score 1.615 (1.00 of first) hits 6 comp 0.83 amp 0.521
+    voice 1: midi 52 (164.8Hz) score 0.999 (0.62 of first) hits 5 comp 0.67 amp 0.373
+t=0.181 rms=0.2656 | C3(1.00 a=0.521) E3(0.62 a=0.373)
+    voice 0: midi 48 (130.8Hz) score 2.319 (1.00 of first) hits 7 comp 1.00 amp 0.582
+    voice 1: midi 52 (164.8Hz) score 1.568 (0.68 of first) hits 6 comp 0.83 amp 0.462
+    voice 2: midi 56 (207.7Hz) score 0.494 (0.21 of first) hits 4 comp 0.50 amp 0.331
+t=0.193 rms=0.2923 | C3(1.00 a=0.582) E3(0.68 a=0.462) G#3(0.21 a=0.331)
+    voice 0: midi 48 (130.8Hz) score 2.442 (1.00 of first) hits 7 comp 1.00 amp 0.644
+    voice 1: midi 52 (164.8Hz) score 1.604 (0.66 of first) hits 6 comp 0.83 amp 0.490
+    voice 2: midi 56 (207.7Hz) score 0.774 (0.32 of first) hits 5 comp 0.67 amp 0.383
+t=0.205 rms=0.3054 | C3(1.00 a=0.644) E3(0.66 a=0.490) G#3(0.32 a=0.383)  [ON G#3]
+    voice 0: midi 52 (164.8Hz) score 2.898 (1.00 of first) hits 9 comp 1.00 amp 0.723
+    voice 1: midi 56 (207.7Hz) score 1.000 (0.35 of first) hits 5 comp 0.67 amp 0.379
+    voice 2: midi 48 (130.8Hz) score 0.960 (0.33 of first) hits 4 comp 0.67 amp 0.439
+t=0.217 rms=0.3168 | E3(1.00 a=0.723) G#3(0.35 a=0.379) C3(0.33 a=0.439)
+    voice 0: midi 52 (164.8Hz) score 3.088 (1.00 of first) hits 10 comp 1.00 amp 0.764
+    voice 1: midi 48 (130.8Hz) score 1.963 (0.64 of first) hits 9 comp 0.83 amp 0.593
+    voice 2: midi 56 (207.7Hz) score 1.672 (0.54 of first) hits 8 comp 0.83 amp 0.449
+t=0.229 rms=0.3263 | E3(1.00 a=0.764) C3(0.64 a=0.593) G#3(0.54 a=0.449)
+    voice 0: midi 52 (164.8Hz) score 3.068 (1.00 of first) hits 10 comp 1.00 amp 0.752
+    voice 1: midi 48 (130.8Hz) score 2.840 (0.93 of first) hits 10 comp 1.00 amp 0.670
+    voice 2: midi 56 (207.7Hz) score 1.492 (0.49 of first) hits 7 comp 0.83 amp 0.408
+    voice 3: midi 76 (659.3Hz) score 0.314 (0.10 of first) hits 4 comp 0.67 amp 0.112
+t=0.241 rms=0.3326 | E3(1.00 a=0.752) C3(0.93 a=0.670) G#3(0.49 a=0.408)
+    voice 0: midi 48 (130.8Hz) score 3.046 (1.00 of first) hits 10 comp 1.00 amp 0.778
+    voice 1: midi 52 (164.8Hz) score 2.640 (0.87 of first) hits 9 comp 1.00 amp 0.612
+    voice 2: midi 56 (207.7Hz) score 1.667 (0.55 of first) hits 8 comp 0.83 amp 0.446
+    voice 3: midi 76 (659.3Hz) score 0.293 (0.10 of first) hits 4 comp 0.67 amp 0.097
+t=0.253 rms=0.3260 | C3(1.00 a=0.778) E3(0.87 a=0.612) G#3(0.55 a=0.446)
+    voice 0: midi 52 (164.8Hz) score 2.920 (1.00 of first) hits 10 comp 1.00 amp 0.698
+    voice 1: midi 48 (130.8Hz) score 1.897 (0.65 of first) hits 8 comp 0.83 amp 0.613
+    voice 2: midi 56 (207.7Hz) score 1.162 (0.40 of first) hits 7 comp 0.67 amp 0.407
+    voice 3: midi 71 (493.9Hz) score 0.516 (0.18 of first) hits 5 comp 0.83 amp 0.101
+t=0.265 rms=0.3306 | E3(1.00 a=0.698) C3(0.65 a=0.613) G#3(0.40 a=0.407) B4(0.18 a=0.101)
+    voice 0: midi 52 (164.8Hz) score 2.896 (1.00 of first) hits 10 comp 1.00 amp 0.694
+    voice 1: midi 48 (130.8Hz) score 2.052 (0.71 of first) hits 9 comp 0.83 amp 0.655
+    voice 2: midi 56 (207.7Hz) score 1.815 (0.63 of first) hits 9 comp 0.83 amp 0.483
+    voice 3: midi 64 (329.6Hz) score 0.925 (0.32 of first) hits 9 comp 0.83 amp 0.285
+t=0.277 rms=0.3215 | E3(1.00 a=0.694) C3(0.71 a=0.655) G#3(0.63 a=0.483)
+    voice 0: midi 48 (130.8Hz) score 3.104 (1.00 of first) hits 10 comp 1.00 amp 0.820
+    voice 1: midi 52 (164.8Hz) score 2.598 (0.84 of first) hits 9 comp 1.00 amp 0.603
+    voice 2: midi 56 (207.7Hz) score 1.844 (0.59 of first) hits 9 comp 0.83 amp 0.494
+    voice 3: midi 64 (329.6Hz) score 0.674 (0.22 of first) hits 8 comp 0.67 amp 0.284
+    voice 4: midi 79 (784.0Hz) score 0.356 (0.11 of first) hits 4 comp 0.67 amp 0.095
+t=0.289 rms=0.3239 | C3(1.00 a=0.820) E3(0.84 a=0.603) G#3(0.59 a=0.494) G5(0.11 a=0.095)
+    voice 0: midi 48 (130.8Hz) score 3.104 (1.00 of first) hits 10 comp 1.00 amp 0.822
+    voice 1: midi 52 (164.8Hz) score 2.658 (0.86 of first) hits 9 comp 1.00 amp 0.626
+    voice 2: midi 56 (207.7Hz) score 1.699 (0.55 of first) hits 8 comp 0.83 amp 0.461
+    voice 3: midi 64 (329.6Hz) score 0.688 (0.22 of first) hits 8 comp 0.67 amp 0.295
+    voice 4: midi 79 (784.0Hz) score 0.352 (0.11 of first) hits 4 comp 0.67 amp 0.093
+t=0.301 rms=0.3308 | C3(1.00 a=0.822) E3(0.86 a=0.626) G#3(0.55 a=0.461) G5(0.11 a=0.093)
+    voice 0: midi 52 (164.8Hz) score 3.079 (1.00 of first) hits 10 comp 1.00 amp 0.771
+    voice 1: midi 48 (130.8Hz) score 2.096 (0.68 of first) hits 9 comp 0.83 amp 0.672
+    voice 2: midi 56 (207.7Hz) score 1.694 (0.55 of first) hits 8 comp 0.83 amp 0.455
+    voice 3: midi 64 (329.6Hz) score 0.668 (0.22 of first) hits 8 comp 0.67 amp 0.283
+    voice 4: midi 76 (659.3Hz) score 0.163 (0.05 of first) hits 4 comp 0.50 amp 0.062
+t=0.313 rms=0.3290 | E3(1.00 a=0.771) C3(0.68 a=0.672) G#3(0.55 a=0.455)
+    voice 0: midi 52 (164.8Hz) score 3.114 (1.00 of first) hits 10 comp 1.00 amp 0.787
+    voice 1: midi 48 (130.8Hz) score 2.939 (0.94 of first) hits 10 comp 1.00 amp 0.721
+    voice 2: midi 56 (207.7Hz) score 1.650 (0.53 of first) hits 8 comp 0.83 amp 0.434
+    voice 3: midi 76 (659.3Hz) score 0.550 (0.18 of first) hits 6 comp 0.83 amp 0.137
+t=0.325 rms=0.3193 | E3(1.00 a=0.787) C3(0.94 a=0.721) G#3(0.53 a=0.434)
+    voice 0: midi 52 (164.8Hz) score 3.118 (1.00 of first) hits 10 comp 1.00 amp 0.788
+    voice 1: midi 48 (130.8Hz) score 2.893 (0.93 of first) hits 10 comp 1.00 amp 0.701
+    voice 2: midi 56 (207.7Hz) score 1.684 (0.54 of first) hits 9 comp 0.83 amp 0.422
+    voice 3: midi 64 (329.6Hz) score 0.427 (0.14 of first) hits 7 comp 0.50 amp 0.248
+    voice 4: midi 60 (261.6Hz) score 0.345 (0.11 of first) hits 5 comp 0.50 amp 0.249
+t=0.337 rms=0.3232 | E3(1.00 a=0.788) C3(0.93 a=0.701) G#3(0.54 a=0.422)
+    voice 0: midi 52 (164.8Hz) score 3.120 (1.00 of first) hits 10 comp 1.00 amp 0.786
+    voice 1: midi 48 (130.8Hz) score 2.843 (0.91 of first) hits 10 comp 1.00 amp 0.676
+    voice 2: midi 56 (207.7Hz) score 1.436 (0.46 of first) hits 7 comp 0.83 amp 0.376
+    voice 3: midi 72 (523.3Hz) score 0.395 (0.13 of first) hits 7 comp 0.67 amp 0.113
+    voice 4: midi 71 (493.9Hz) score 0.212 (0.07 of first) hits 4 comp 0.50 amp 0.067
+t=0.349 rms=0.3110 | E3(1.00 a=0.786) C3(0.91 a=0.676) G#3(0.46 a=0.376)
+    voice 0: midi 52 (164.8Hz) score 3.090 (1.00 of first) hits 10 comp 1.00 amp 0.771
+    voice 1: midi 48 (130.8Hz) score 1.984 (0.64 of first) hits 9 comp 0.83 amp 0.601
+    voice 2: midi 56 (207.7Hz) score 1.440 (0.47 of first) hits 7 comp 0.83 amp 0.377
+    voice 3: midi 71 (493.9Hz) score 0.342 (0.11 of first) hits 5 comp 0.67 amp 0.080
+    voice 4: midi 72 (523.3Hz) score 0.180 (0.06 of first) hits 4 comp 0.50 amp 0.075
+t=0.361 rms=0.3153 | E3(1.00 a=0.771) C3(0.64 a=0.601) G#3(0.47 a=0.377) B4(0.11 a=0.080)
+    voice 0: midi 52 (164.8Hz) score 3.022 (1.00 of first) hits 10 comp 1.00 amp 0.740
+    voice 1: midi 48 (130.8Hz) score 2.739 (0.91 of first) hits 10 comp 1.00 amp 0.641
+    voice 2: midi 56 (207.7Hz) score 1.461 (0.48 of first) hits 7 comp 0.83 amp 0.387
+    voice 3: midi 71 (493.9Hz) score 0.351 (0.12 of first) hits 5 comp 0.67 amp 0.084
+    voice 4: midi 67 (392.0Hz) score 0.202 (0.07 of first) hits 4 comp 0.50 amp 0.073
+t=0.373 rms=0.3147 | E3(1.00 a=0.740) C3(0.91 a=0.641) G#3(0.48 a=0.387) B4(0.12 a=0.084)
+    voice 0: midi 48 (130.8Hz) score 2.947 (1.00 of first) hits 10 comp 1.00 amp 0.735
+    voice 1: midi 52 (164.8Hz) score 2.635 (0.89 of first) hits 9 comp 1.00 amp 0.615
+    voice 2: midi 56 (207.7Hz) score 1.642 (0.56 of first) hits 8 comp 0.83 amp 0.432
+    voice 3: midi 79 (784.0Hz) score 0.483 (0.16 of first) hits 5 comp 0.83 amp 0.088
+    voice 4: midi 71 (493.9Hz) score 0.201 (0.07 of first) hits 4 comp 0.50 amp 0.067
+t=0.385 rms=0.3065 | C3(1.00 a=0.735) E3(0.89 a=0.615) G#3(0.56 a=0.432) G5(0.16 a=0.088)
+    voice 0: midi 52 (164.8Hz) score 2.876 (1.00 of first) hits 10 comp 1.00 amp 0.678
+    voice 1: midi 48 (130.8Hz) score 1.985 (0.69 of first) hits 9 comp 0.83 amp 0.606
+    voice 2: midi 56 (207.7Hz) score 1.764 (0.61 of first) hits 9 comp 0.83 amp 0.457
+    voice 3: midi 79 (784.0Hz) score 0.299 (0.10 of first) hits 4 comp 0.67 amp 0.074
+    voice 4: midi 71 (493.9Hz) score 0.204 (0.07 of first) hits 4 comp 0.50 amp 0.070
+t=0.397 rms=0.3017 | E3(1.00 a=0.678) C3(0.69 a=0.606) G#3(0.61 a=0.457) G5(0.10 a=0.074)
+    voice 0: midi 52 (164.8Hz) score 2.847 (1.00 of first) hits 10 comp 1.00 amp 0.663
+    voice 1: midi 48 (130.8Hz) score 1.958 (0.69 of first) hits 9 comp 0.83 amp 0.592
+    voice 2: midi 56 (207.7Hz) score 1.743 (0.61 of first) hits 9 comp 0.83 amp 0.448
+    voice 3: midi 71 (493.9Hz) score 0.414 (0.15 of first) hits 6 comp 0.67 amp 0.102
+t=0.409 rms=0.3030 | E3(1.00 a=0.663) C3(0.69 a=0.592) G#3(0.61 a=0.448) B4(0.15 a=0.102)
+    voice 0: midi 52 (164.8Hz) score 2.845 (1.00 of first) hits 10 comp 1.00 amp 0.663
+    voice 1: midi 48 (130.8Hz) score 2.676 (0.94 of first) hits 9 comp 1.00 amp 0.639
+    voice 2: midi 56 (207.7Hz) score 1.093 (0.38 of first) hits 7 comp 0.67 amp 0.364
+    voice 3: midi 64 (329.6Hz) score 0.416 (0.15 of first) hits 7 comp 0.50 amp 0.238
+    voice 4: midi 79 (784.0Hz) score 0.293 (0.10 of first) hits 4 comp 0.67 amp 0.066
+t=0.421 rms=0.2924 | E3(1.00 a=0.663) C3(0.94 a=0.639) G#3(0.38 a=0.364) G5(0.10 a=0.066)
+    voice 0: midi 48 (130.8Hz) score 2.936 (1.00 of first) hits 10 comp 1.00 amp 0.720
+    voice 1: midi 52 (164.8Hz) score 2.388 (0.81 of first) hits 9 comp 1.00 amp 0.525
+    voice 2: midi 56 (207.7Hz) score 1.541 (0.52 of first) hits 8 comp 0.83 amp 0.387
+    voice 3: midi 79 (784.0Hz) score 0.472 (0.16 of first) hits 5 comp 0.83 amp 0.085
+    voice 4: midi 64 (329.6Hz) score 0.373 (0.13 of first) hits 6 comp 0.50 amp 0.220
+t=0.433 rms=0.2976 | C3(1.00 a=0.720) E3(0.81 a=0.525) G#3(0.52 a=0.387) G5(0.16 a=0.085)
+    voice 0: midi 52 (164.8Hz) score 2.791 (1.00 of first) hits 10 comp 1.00 amp 0.648
+    voice 1: midi 56 (207.7Hz) score 2.062 (0.74 of first) hits 9 comp 1.00 amp 0.397
+    voice 2: midi 48 (130.8Hz) score 1.876 (0.67 of first) hits 9 comp 0.83 amp 0.548
+    voice 3: midi 79 (784.0Hz) score 0.462 (0.17 of first) hits 5 comp 0.83 amp 0.081
+    voice 4: midi 64 (329.6Hz) score 0.372 (0.13 of first) hits 6 comp 0.50 amp 0.220
+t=0.445 rms=0.2944 | E3(1.00 a=0.648) G#3(0.74 a=0.397) C3(0.67 a=0.548) G5(0.17 a=0.081)  [ON G5]
+    voice 0: midi 48 (130.8Hz) score 2.847 (1.00 of first) hits 10 comp 1.00 amp 0.687
+    voice 1: midi 52 (164.8Hz) score 2.392 (0.84 of first) hits 9 comp 1.00 amp 0.525
+    voice 2: midi 56 (207.7Hz) score 1.454 (0.51 of first) hits 8 comp 0.83 amp 0.355
+    voice 3: midi 71 (493.9Hz) score 0.656 (0.23 of first) hits 7 comp 0.83 amp 0.133
+    voice 4: midi 79 (784.0Hz) score 0.374 (0.13 of first) hits 4 comp 0.67 amp 0.061
+t=0.457 rms=0.2879 | C3(1.00 a=0.687) E3(0.84 a=0.525) G#3(0.51 a=0.355) B4(0.23 a=0.133) G5(0.13 a=0.061)
+    voice 0: midi 48 (130.8Hz) score 2.834 (1.00 of first) hits 10 comp 1.00 amp 0.684
+    voice 1: midi 52 (164.8Hz) score 2.442 (0.86 of first) hits 9 comp 1.00 amp 0.541
+    voice 2: midi 56 (207.7Hz) score 1.375 (0.49 of first) hits 7 comp 0.83 amp 0.346
+    voice 3: midi 71 (493.9Hz) score 0.645 (0.23 of first) hits 7 comp 0.83 amp 0.127
+    voice 4: midi 60 (261.6Hz) score 0.314 (0.11 of first) hits 5 comp 0.50 amp 0.218
+t=0.469 rms=0.2887 | C3(1.00 a=0.684) E3(0.86 a=0.541) G#3(0.49 a=0.346) B4(0.23 a=0.127)  [ON B4]
+    voice 0: midi 52 (164.8Hz) score 2.880 (1.00 of first) hits 10 comp 1.00 amp 0.678
+    voice 1: midi 48 (130.8Hz) score 2.706 (0.94 of first) hits 10 comp 1.00 amp 0.619
+    voice 2: midi 56 (207.7Hz) score 1.346 (0.47 of first) hits 7 comp 0.83 amp 0.336
+    voice 3: midi 71 (493.9Hz) score 0.748 (0.26 of first) hits 6 comp 0.83 amp 0.111
+    voice 4: midi 60 (261.6Hz) score 0.356 (0.12 of first) hits 6 comp 0.50 amp 0.240
+t=0.481 rms=0.2892 | E3(1.00 a=0.678) C3(0.94 a=0.619) G#3(0.47 a=0.336) B4(0.26 a=0.111)
+    voice 0: midi 52 (164.8Hz) score 2.930 (1.00 of first) hits 10 comp 1.00 amp 0.702
+    voice 1: midi 48 (130.8Hz) score 1.958 (0.67 of first) hits 9 comp 0.83 amp 0.588
+    voice 2: midi 56 (207.7Hz) score 1.481 (0.51 of first) hits 8 comp 0.83 amp 0.362
+    voice 3: midi 71 (493.9Hz) score 0.530 (0.18 of first) hits 6 comp 0.67 amp 0.099
+t=0.493 rms=0.2903 | E3(1.00 a=0.702) C3(0.67 a=0.588) G#3(0.51 a=0.362) B4(0.18 a=0.099)
+    voice 0: midi 52 (164.8Hz) score 2.960 (1.00 of first) hits 10 comp 1.00 amp 0.718
+    voice 1: midi 48 (130.8Hz) score 2.698 (0.91 of first) hits 9 comp 1.00 amp 0.649
+    voice 2: midi 56 (207.7Hz) score 1.036 (0.35 of first) hits 7 comp 0.67 amp 0.332
+    voice 3: midi 79 (784.0Hz) score 0.557 (0.19 of first) hits 5 comp 0.83 amp 0.071
+    voice 4: midi 71 (493.9Hz) score 0.472 (0.16 of first) hits 6 comp 0.67 amp 0.083
+t=0.505 rms=0.2954 | E3(1.00 a=0.718) C3(0.91 a=0.649) G#3(0.35 a=0.332) G5(0.19 a=0.071) B4(0.16 a=0.083)
+    voice 0: midi 52 (164.8Hz) score 2.969 (1.00 of first) hits 10 comp 1.00 amp 0.726
+    voice 1: midi 48 (130.8Hz) score 2.834 (0.95 of first) hits 10 comp 1.00 amp 0.671
+    voice 2: midi 56 (207.7Hz) score 1.483 (0.50 of first) hits 8 comp 0.83 amp 0.364
+    voice 3: midi 79 (784.0Hz) score 0.380 (0.13 of first) hits 4 comp 0.67 amp 0.065
+    voice 4: midi 71 (493.9Hz) score 0.235 (0.08 of first) hits 4 comp 0.50 amp 0.057
+t=0.517 rms=0.2919 | E3(1.00 a=0.726) C3(0.95 a=0.671) G#3(0.50 a=0.364) G5(0.13 a=0.065)
+    voice 0: midi 52 (164.8Hz) score 2.965 (1.00 of first) hits 10 comp 1.00 amp 0.725
+    voice 1: midi 48 (130.8Hz) score 2.020 (0.68 of first) hits 9 comp 0.83 amp 0.620
+    voice 2: midi 56 (207.7Hz) score 1.571 (0.53 of first) hits 9 comp 0.83 amp 0.374
+    voice 3: midi 79 (784.0Hz) score 0.372 (0.13 of first) hits 4 comp 0.67 amp 0.062
+    voice 4: midi 76 (659.3Hz) score 0.174 (0.06 of first) hits 4 comp 0.50 amp 0.063
+t=0.529 rms=0.2871 | E3(1.00 a=0.725) C3(0.68 a=0.620) G#3(0.53 a=0.374) G5(0.13 a=0.062)
+    voice 0: midi 52 (164.8Hz) score 2.930 (1.00 of first) hits 10 comp 1.00 amp 0.709
+    voice 1: midi 48 (130.8Hz) score 1.912 (0.65 of first) hits 8 comp 0.83 amp 0.597
+    voice 2: midi 56 (207.7Hz) score 1.038 (0.35 of first) hits 7 comp 0.67 amp 0.331
+    voice 3: midi 64 (329.6Hz) score 0.359 (0.12 of first) hits 7 comp 0.50 amp 0.189
+    voice 4: midi 79 (784.0Hz) score 0.343 (0.12 of first) hits 4 comp 0.67 amp 0.053
+t=0.541 rms=0.2885 | E3(1.00 a=0.709) C3(0.65 a=0.597) G#3(0.35 a=0.331) G5(0.12 a=0.053)
+    voice 0: midi 48 (130.8Hz) score 2.872 (1.00 of first) hits 10 comp 1.00 amp 0.705
+    voice 1: midi 52 (164.8Hz) score 2.508 (0.87 of first) hits 9 comp 1.00 amp 0.567
+    voice 2: midi 56 (207.7Hz) score 1.477 (0.51 of first) hits 8 comp 0.83 amp 0.356
+    voice 3: midi 71 (493.9Hz) score 0.447 (0.16 of first) hits 6 comp 0.67 amp 0.071
+    voice 4: midi 72 (523.3Hz) score 0.173 (0.06 of first) hits 5 comp 0.50 amp 0.058
+t=0.553 rms=0.2823 | C3(1.00 a=0.705) E3(0.87 a=0.567) G#3(0.51 a=0.356) B4(0.16 a=0.071)
+    voice 0: midi 48 (130.8Hz) score 2.784 (1.00 of first) hits 10 comp 1.00 amp 0.670
+    voice 1: midi 52 (164.8Hz) score 2.457 (0.88 of first) hits 9 comp 1.00 amp 0.545
+    voice 2: midi 56 (207.7Hz) score 1.320 (0.47 of first) hits 7 comp 0.83 amp 0.322
+    voice 3: midi 71 (493.9Hz) score 0.718 (0.26 of first) hits 7 comp 0.83 amp 0.090
+    voice 4: midi 67 (392.0Hz) score 0.175 (0.06 of first) hits 5 comp 0.50 amp 0.060
+t=0.565 rms=0.2801 | C3(1.00 a=0.670) E3(0.88 a=0.545) G#3(0.47 a=0.322) B4(0.26 a=0.090)
+    voice 0: midi 52 (164.8Hz) score 2.673 (1.00 of first) hits 10 comp 1.00 amp 0.604
+    voice 1: midi 48 (130.8Hz) score 1.779 (0.67 of first) hits 8 comp 0.83 amp 0.535
+    voice 2: midi 56 (207.7Hz) score 0.993 (0.37 of first) hits 7 comp 0.67 amp 0.311
+    voice 3: midi 71 (493.9Hz) score 0.742 (0.28 of first) hits 7 comp 0.83 amp 0.098
+    voice 4: midi 72 (523.3Hz) score 0.162 (0.06 of first) hits 5 comp 0.50 amp 0.050
+t=0.577 rms=0.2736 | E3(1.00 a=0.604) C3(0.67 a=0.535) G#3(0.37 a=0.311) B4(0.28 a=0.098)
+    voice 0: midi 48 (130.8Hz) score 2.649 (1.00 of first) hits 10 comp 1.00 amp 0.620
+    voice 1: midi 52 (164.8Hz) score 2.434 (0.92 of first) hits 10 comp 1.00 amp 0.508
+    voice 2: midi 56 (207.7Hz) score 1.052 (0.40 of first) hits 8 comp 0.67 amp 0.318
+    voice 3: midi 71 (493.9Hz) score 0.508 (0.19 of first) hits 6 comp 0.67 amp 0.096
+    voice 4: midi 72 (523.3Hz) score 0.262 (0.10 of first) hits 6 comp 0.67 amp 0.058
+t=0.589 rms=0.2648 | C3(1.00 a=0.620) E3(0.92 a=0.508) G#3(0.40 a=0.318) B4(0.19 a=0.096)
+    voice 0: midi 48 (130.8Hz) score 2.656 (1.00 of first) hits 10 comp 1.00 amp 0.619
+    voice 1: midi 52 (164.8Hz) score 2.239 (0.84 of first) hits 9 comp 1.00 amp 0.472
+    voice 2: midi 56 (207.7Hz) score 1.352 (0.51 of first) hits 8 comp 0.83 amp 0.314
+    voice 3: midi 71 (493.9Hz) score 0.514 (0.19 of first) hits 6 comp 0.67 amp 0.101
+    voice 4: midi 79 (784.0Hz) score 0.312 (0.12 of first) hits 4 comp 0.67 amp 0.043
+t=0.601 rms=0.2675 | C3(1.00 a=0.619) E3(0.84 a=0.472) G#3(0.51 a=0.314) B4(0.19 a=0.101) G5(0.12 a=0.043)
+    voice 0: midi 48 (130.8Hz) score 2.666 (1.00 of first) hits 10 comp 1.00 amp 0.617
+    voice 1: midi 52 (164.8Hz) score 2.211 (0.83 of first) hits 9 comp 1.00 amp 0.463
+    voice 2: midi 56 (207.7Hz) score 1.388 (0.52 of first) hits 8 comp 0.83 amp 0.323
+    voice 3: midi 71 (493.9Hz) score 0.505 (0.19 of first) hits 6 comp 0.67 amp 0.098
+    voice 4: midi 79 (784.0Hz) score 0.317 (0.12 of first) hits 4 comp 0.67 amp 0.045
+t=0.613 rms=0.2628 | C3(1.00 a=0.617) E3(0.83 a=0.463) G#3(0.52 a=0.323) B4(0.19 a=0.098) G5(0.12 a=0.045)
+    voice 0: midi 52 (164.8Hz) score 2.585 (1.00 of first) hits 10 comp 1.00 amp 0.562
+    voice 1: midi 48 (130.8Hz) score 1.810 (0.70 of first) hits 9 comp 0.83 amp 0.513
+    voice 2: midi 56 (207.7Hz) score 1.387 (0.54 of first) hits 8 comp 0.83 amp 0.323
+    voice 3: midi 79 (784.0Hz) score 0.775 (0.30 of first) hits 6 comp 1.00 amp 0.070
+    voice 4: midi 71 (493.9Hz) score 0.427 (0.17 of first) hits 5 comp 0.67 amp 0.082
+t=0.625 rms=0.2608 | E3(1.00 a=0.562) C3(0.70 a=0.513) G#3(0.54 a=0.323) G5(0.30 a=0.070) B4(0.17 a=0.082)
+    voice 0: midi 48 (130.8Hz) score 2.724 (1.00 of first) hits 10 comp 1.00 amp 0.628
+    voice 1: midi 56 (207.7Hz) score 2.141 (0.79 of first) hits 10 comp 1.00 amp 0.378
+    voice 2: midi 71 (493.9Hz) score 1.220 (0.45 of first) hits 8 comp 1.00 amp 0.160
+    voice 3: midi 52 (164.8Hz) score 0.569 (0.21 of first) hits 5 comp 0.50 amp 0.289
+    voice 4: midi 79 (784.0Hz) score 0.321 (0.12 of first) hits 4 comp 0.67 amp 0.049
+t=0.637 rms=0.2593 | C3(1.00 a=0.628) G#3(0.79 a=0.378) B4(0.45 a=0.160) E3(0.21 a=0.289) G5(0.12 a=0.049)  [off B4]  [ON B4]
+    voice 0: midi 48 (130.8Hz) score 2.725 (1.00 of first) hits 10 comp 1.00 amp 0.629
+    voice 1: midi 56 (207.7Hz) score 2.180 (0.80 of first) hits 10 comp 1.00 amp 0.390
+    voice 2: midi 71 (493.9Hz) score 1.194 (0.44 of first) hits 8 comp 1.00 amp 0.153
+    voice 3: midi 52 (164.8Hz) score 0.574 (0.21 of first) hits 5 comp 0.50 amp 0.290
+    voice 4: midi 79 (784.0Hz) score 0.312 (0.11 of first) hits 4 comp 0.67 amp 0.046
+t=0.649 rms=0.2601 | C3(1.00 a=0.629) G#3(0.80 a=0.390) B4(0.44 a=0.153) E3(0.21 a=0.290) G5(0.11 a=0.046)
+    voice 0: midi 52 (164.8Hz) score 2.602 (1.00 of first) hits 10 comp 1.00 amp 0.565
+    voice 1: midi 48 (130.8Hz) score 1.749 (0.67 of first) hits 8 comp 0.83 amp 0.515
+    voice 2: midi 56 (207.7Hz) score 0.948 (0.36 of first) hits 7 comp 0.67 amp 0.289
+    voice 3: midi 79 (784.0Hz) score 0.737 (0.28 of first) hits 6 comp 1.00 amp 0.065
+    voice 4: midi 71 (493.9Hz) score 0.342 (0.13 of first) hits 5 comp 0.67 amp 0.048
+t=0.661 rms=0.2526 | E3(1.00 a=0.565) C3(0.67 a=0.515) G#3(0.36 a=0.289) G5(0.28 a=0.065) B4(0.13 a=0.048)  [off E3]  [ON E3]
+    voice 0: midi 52 (164.8Hz) score 2.616 (1.00 of first) hits 10 comp 1.00 amp 0.570
+    voice 1: midi 48 (130.8Hz) score 1.798 (0.69 of first) hits 9 comp 0.83 amp 0.518
+    voice 2: midi 56 (207.7Hz) score 1.288 (0.49 of first) hits 7 comp 0.83 amp 0.312
+    voice 3: midi 79 (784.0Hz) score 0.727 (0.28 of first) hits 6 comp 1.00 amp 0.063
+    voice 4: midi 71 (493.9Hz) score 0.326 (0.12 of first) hits 5 comp 0.67 amp 0.044
+t=0.673 rms=0.2566 | E3(1.00 a=0.570) C3(0.69 a=0.518) G#3(0.49 a=0.312) G5(0.28 a=0.063) B4(0.12 a=0.044)
+    voice 0: midi 48 (130.8Hz) score 2.686 (1.00 of first) hits 10 comp 1.00 amp 0.621
+    voice 1: midi 52 (164.8Hz) score 2.377 (0.89 of first) hits 10 comp 1.00 amp 0.489
+    voice 2: midi 56 (207.7Hz) score 1.281 (0.48 of first) hits 7 comp 0.83 amp 0.307
+    voice 3: midi 79 (784.0Hz) score 0.448 (0.17 of first) hits 5 comp 0.83 amp 0.046
+    voice 4: midi 71 (493.9Hz) score 0.331 (0.12 of first) hits 5 comp 0.67 amp 0.045
+t=0.685 rms=0.2583 | C3(1.00 a=0.621) E3(0.89 a=0.489) G#3(0.48 a=0.307) G5(0.17 a=0.046) B4(0.12 a=0.045)
+    voice 0: midi 52 (164.8Hz) score 2.589 (1.00 of first) hits 10 comp 1.00 amp 0.564
+    voice 1: midi 48 (130.8Hz) score 2.444 (0.94 of first) hits 9 comp 1.00 amp 0.550
+    voice 2: midi 56 (207.7Hz) score 0.955 (0.37 of first) hits 7 comp 0.67 amp 0.288
+    voice 3: midi 79 (784.0Hz) score 0.447 (0.17 of first) hits 5 comp 0.83 amp 0.046
+    voice 4: midi 71 (493.9Hz) score 0.191 (0.07 of first) hits 4 comp 0.50 amp 0.037
+t=0.697 rms=0.2583 | E3(1.00 a=0.564) C3(0.94 a=0.550) G#3(0.37 a=0.288) G5(0.17 a=0.046)
+    voice 0: midi 52 (164.8Hz) score 2.612 (1.00 of first) hits 10 comp 1.00 amp 0.572
+    voice 1: midi 48 (130.8Hz) score 1.831 (0.70 of first) hits 9 comp 0.83 amp 0.523
+    voice 2: midi 56 (207.7Hz) score 1.437 (0.55 of first) hits 9 comp 0.83 amp 0.318
+    voice 3: midi 79 (784.0Hz) score 0.428 (0.16 of first) hits 5 comp 0.83 amp 0.042
+    voice 4: midi 71 (493.9Hz) score 0.184 (0.07 of first) hits 4 comp 0.50 amp 0.035
+t=0.709 rms=0.2596 | E3(1.00 a=0.572) C3(0.70 a=0.523) G#3(0.55 a=0.318) G5(0.16 a=0.042)
+    voice 0: midi 48 (130.8Hz) score 2.707 (1.00 of first) hits 10 comp 1.00 amp 0.632
+    voice 1: midi 52 (164.8Hz) score 2.223 (0.82 of first) hits 9 comp 1.00 amp 0.460
+    voice 2: midi 56 (207.7Hz) score 1.326 (0.49 of first) hits 8 comp 0.83 amp 0.299
+    voice 3: midi 79 (784.0Hz) score 0.406 (0.15 of first) hits 5 comp 0.83 amp 0.039
+    voice 4: midi 71 (493.9Hz) score 0.174 (0.06 of first) hits 4 comp 0.50 amp 0.031
+t=0.721 rms=0.2511 | C3(1.00 a=0.632) E3(0.82 a=0.460) G#3(0.49 a=0.299) G5(0.15 a=0.039)
+    voice 0: midi 48 (130.8Hz) score 2.631 (1.00 of first) hits 9 comp 1.00 amp 0.631
+    voice 1: midi 52 (164.8Hz) score 2.199 (0.84 of first) hits 9 comp 1.00 amp 0.450
+    voice 2: midi 56 (207.7Hz) score 1.283 (0.49 of first) hits 8 comp 0.83 amp 0.286
+    voice 3: midi 79 (784.0Hz) score 0.398 (0.15 of first) hits 5 comp 0.83 amp 0.038
+    voice 4: midi 71 (493.9Hz) score 0.313 (0.12 of first) hits 5 comp 0.67 amp 0.041
+t=0.733 rms=0.2523 | C3(1.00 a=0.631) E3(0.84 a=0.450) G#3(0.49 a=0.286) G5(0.15 a=0.038) B4(0.12 a=0.041)
+    voice 0: midi 52 (164.8Hz) score 2.572 (1.00 of first) hits 10 comp 1.00 amp 0.562
+    voice 1: midi 48 (130.8Hz) score 1.869 (0.73 of first) hits 9 comp 0.83 amp 0.542
+    voice 2: midi 56 (207.7Hz) score 1.299 (0.51 of first) hits 8 comp 0.83 amp 0.290
+    voice 3: midi 79 (784.0Hz) score 0.412 (0.16 of first) hits 5 comp 0.83 amp 0.040
+    voice 4: midi 71 (493.9Hz) score 0.333 (0.13 of first) hits 5 comp 0.67 amp 0.047
+t=0.745 rms=0.2549 | E3(1.00 a=0.562) C3(0.73 a=0.542) G#3(0.51 a=0.290) G5(0.16 a=0.040) B4(0.13 a=0.047)
+    voice 0: midi 52 (164.8Hz) score 2.495 (1.00 of first) hits 10 comp 1.00 amp 0.536
+    voice 1: midi 48 (130.8Hz) score 1.872 (0.75 of first) hits 9 comp 0.83 amp 0.542
+    voice 2: midi 56 (207.7Hz) score 1.388 (0.56 of first) hits 9 comp 0.83 amp 0.304
+    voice 3: midi 79 (784.0Hz) score 0.431 (0.17 of first) hits 5 comp 0.83 amp 0.044
+    voice 4: midi 71 (493.9Hz) score 0.353 (0.14 of first) hits 5 comp 0.67 amp 0.054
+t=0.757 rms=0.2532 | E3(1.00 a=0.536) C3(0.75 a=0.542) G#3(0.56 a=0.304) G5(0.17 a=0.044) B4(0.14 a=0.054)
+    voice 0: midi 48 (130.8Hz) score 2.697 (1.00 of first) hits 10 comp 1.00 amp 0.626
+    voice 1: midi 52 (164.8Hz) score 2.084 (0.77 of first) hits 9 comp 1.00 amp 0.413
+    voice 2: midi 56 (207.7Hz) score 1.339 (0.50 of first) hits 8 comp 0.83 amp 0.304
+    voice 3: midi 71 (493.9Hz) score 0.615 (0.23 of first) hits 7 comp 0.83 amp 0.069
+    voice 4: midi 79 (784.0Hz) score 0.292 (0.11 of first) hits 4 comp 0.67 amp 0.040
+t=0.769 rms=0.2472 | C3(1.00 a=0.626) E3(0.77 a=0.413) G#3(0.50 a=0.304) B4(0.23 a=0.069) G5(0.11 a=0.040)
+    voice 0: midi 48 (130.8Hz) score 2.675 (1.00 of first) hits 10 comp 1.00 amp 0.618
+    voice 1: midi 52 (164.8Hz) score 2.064 (0.77 of first) hits 9 comp 1.00 amp 0.406
+    voice 2: midi 56 (207.7Hz) score 1.269 (0.47 of first) hits 7 comp 0.83 amp 0.297
+    voice 3: midi 71 (493.9Hz) score 0.606 (0.23 of first) hits 7 comp 0.83 amp 0.067
+    voice 4: midi 79 (784.0Hz) score 0.281 (0.11 of first) hits 4 comp 0.67 amp 0.037
+t=0.781 rms=0.2487 | C3(1.00 a=0.618) E3(0.77 a=0.406) G#3(0.47 a=0.297) B4(0.23 a=0.067) G5(0.11 a=0.037)
+    voice 0: midi 52 (164.8Hz) score 2.424 (1.00 of first) hits 10 comp 1.00 amp 0.501
+    voice 1: midi 48 (130.8Hz) score 1.804 (0.74 of first) hits 9 comp 0.83 amp 0.514
+    voice 2: midi 56 (207.7Hz) score 1.269 (0.52 of first) hits 7 comp 0.83 amp 0.298
+    voice 3: midi 71 (493.9Hz) score 0.580 (0.24 of first) hits 7 comp 0.83 amp 0.060
+    voice 4: midi 64 (329.6Hz) score 0.292 (0.12 of first) hits 7 comp 0.50 amp 0.140
+    voice 5: midi 79 (784.0Hz) score 0.247 (0.10 of first) hits 4 comp 0.67 amp 0.029
+t=0.793 rms=0.2387 | E3(1.00 a=0.501) C3(0.74 a=0.514) G#3(0.52 a=0.298) B4(0.24 a=0.060) G5(0.10 a=0.029)
+    voice 0: midi 52 (164.8Hz) score 2.426 (1.00 of first) hits 10 comp 1.00 amp 0.500
+    voice 1: midi 48 (130.8Hz) score 1.793 (0.74 of first) hits 9 comp 0.83 amp 0.504
+    voice 2: midi 56 (207.7Hz) score 1.318 (0.54 of first) hits 8 comp 0.83 amp 0.297
+    voice 3: midi 71 (493.9Hz) score 0.376 (0.16 of first) hits 7 comp 0.67 amp 0.046
+    voice 4: midi 79 (784.0Hz) score 0.250 (0.10 of first) hits 4 comp 0.67 amp 0.030
+t=0.805 rms=0.2411 | E3(1.00 a=0.500) C3(0.74 a=0.504) G#3(0.54 a=0.297) B4(0.16 a=0.046) G5(0.10 a=0.030)
+    voice 0: midi 48 (130.8Hz) score 2.541 (1.00 of first) hits 9 comp 1.00 amp 0.582
+    voice 1: midi 52 (164.8Hz) score 1.485 (0.58 of first) hits 8 comp 0.83 amp 0.384
+    voice 2: midi 56 (207.7Hz) score 0.885 (0.35 of first) hits 7 comp 0.67 amp 0.256
+    voice 3: midi 79 (784.0Hz) score 0.374 (0.15 of first) hits 5 comp 0.83 amp 0.033
+    voice 4: midi 71 (493.9Hz) score 0.205 (0.08 of first) hits 6 comp 0.50 amp 0.032
+t=0.817 rms=0.2379 | C3(1.00 a=0.582) E3(0.58 a=0.384) G#3(0.35 a=0.256) G5(0.15 a=0.033)
+    voice 0: midi 48 (130.8Hz) score 2.579 (1.00 of first) hits 10 comp 1.00 amp 0.570
+    voice 1: midi 56 (207.7Hz) score 1.987 (0.77 of first) hits 10 comp 1.00 amp 0.334
+    voice 2: midi 71 (493.9Hz) score 1.048 (0.41 of first) hits 9 comp 1.00 amp 0.109
+    voice 3: midi 64 (329.6Hz) score 0.317 (0.12 of first) hits 7 comp 0.50 amp 0.208
+    voice 4: midi 79 (784.0Hz) score 0.228 (0.09 of first) hits 4 comp 0.67 amp 0.024
+t=0.829 rms=0.2380 | C3(1.00 a=0.570) G#3(0.77 a=0.334) B4(0.41 a=0.109) E4(0.12 a=0.208)  [off B4]  [ON B4]
+    voice 0: midi 64 (329.6Hz) score 2.021 (1.00 of first) hits 10 comp 1.00 amp 0.376
+    voice 1: midi 56 (207.7Hz) score 1.847 (0.91 of first) hits 9 comp 1.00 amp 0.316
+    voice 2: midi 48 (130.8Hz) score 1.074 (0.53 of first) hits 7 comp 0.67 amp 0.393
+    voice 3: midi 71 (493.9Hz) score 0.376 (0.19 of first) hits 7 comp 0.67 amp 0.057
+    voice 4: midi 79 (784.0Hz) score 0.232 (0.11 of first) hits 4 comp 0.67 amp 0.025
+t=0.841 rms=0.2317 | E4(1.00 a=0.376) G#3(0.91 a=0.316) C3(0.53 a=0.393) B4(0.19 a=0.057) G5(0.11 a=0.025)  [off E3]  [ON E3]
+    voice 0: midi 48 (130.8Hz) score 2.417 (1.00 of first) hits 9 comp 1.00 amp 0.534
+    voice 1: midi 56 (207.7Hz) score 1.974 (0.82 of first) hits 10 comp 1.00 amp 0.329
+    voice 2: midi 71 (493.9Hz) score 1.025 (0.42 of first) hits 9 comp 1.00 amp 0.106
+    voice 3: midi 64 (329.6Hz) score 0.491 (0.20 of first) hits 7 comp 0.50 amp 0.210
+    voice 4: midi 79 (784.0Hz) score 0.235 (0.10 of first) hits 4 comp 0.67 amp 0.026
+t=0.853 rms=0.2331 | C3(1.00 a=0.534) G#3(0.82 a=0.329) B4(0.42 a=0.106) E4(0.20 a=0.210)
+    voice 0: midi 48 (130.8Hz) score 2.464 (1.00 of first) hits 10 comp 1.00 amp 0.527
+    voice 1: midi 56 (207.7Hz) score 1.964 (0.80 of first) hits 10 comp 1.00 amp 0.326
+    voice 2: midi 71 (493.9Hz) score 1.020 (0.41 of first) hits 9 comp 1.00 amp 0.103
+    voice 3: midi 64 (329.6Hz) score 0.485 (0.20 of first) hits 7 comp 0.50 amp 0.208
+    voice 4: midi 79 (784.0Hz) score 0.233 (0.09 of first) hits 4 comp 0.67 amp 0.026
+t=0.865 rms=0.2240 | C3(1.00 a=0.527) G#3(0.80 a=0.326) B4(0.41 a=0.103) E4(0.20 a=0.208)
+    voice 0: midi 56 (207.7Hz) score 1.960 (1.00 of first) hits 10 comp 1.00 amp 0.325
+    voice 1: midi 64 (329.6Hz) score 1.844 (0.94 of first) hits 10 comp 1.00 amp 0.330
+    voice 2: midi 48 (130.8Hz) score 1.051 (0.54 of first) hits 7 comp 0.67 amp 0.382
+    voice 3: midi 71 (493.9Hz) score 0.528 (0.27 of first) hits 7 comp 0.83 amp 0.060
+    voice 4: midi 79 (784.0Hz) score 0.228 (0.12 of first) hits 4 comp 0.67 amp 0.025
+t=0.877 rms=0.2302 | G#3(1.00 a=0.325) E4(0.94 a=0.330) C3(0.54 a=0.382) B4(0.27 a=0.060) G5(0.12 a=0.025)
+    voice 0: midi 56 (207.7Hz) score 1.933 (1.00 of first) hits 10 comp 1.00 amp 0.321
+    voice 1: midi 64 (329.6Hz) score 1.826 (0.94 of first) hits 10 comp 1.00 amp 0.327
+    voice 2: midi 48 (130.8Hz) score 0.997 (0.52 of first) hits 6 comp 0.67 amp 0.372
+    voice 3: midi 71 (493.9Hz) score 0.528 (0.27 of first) hits 7 comp 0.83 amp 0.060
+    voice 4: midi 79 (784.0Hz) score 0.224 (0.12 of first) hits 4 comp 0.67 amp 0.025
+t=0.889 rms=0.2265 | G#3(1.00 a=0.321) E4(0.94 a=0.327) C3(0.52 a=0.372) B4(0.27 a=0.060) G5(0.12 a=0.025)
+    voice 0: midi 48 (130.8Hz) score 2.476 (1.00 of first) hits 10 comp 1.00 amp 0.532
+    voice 1: midi 56 (207.7Hz) score 1.870 (0.76 of first) hits 10 comp 1.00 amp 0.303
+    voice 2: midi 71 (493.9Hz) score 0.954 (0.39 of first) hits 8 comp 1.00 amp 0.097
+    voice 3: midi 64 (329.6Hz) score 0.466 (0.19 of first) hits 7 comp 0.50 amp 0.199
+    voice 4: midi 79 (784.0Hz) score 0.220 (0.09 of first) hits 4 comp 0.67 amp 0.024
+t=0.901 rms=0.2286 | C3(1.00 a=0.532) G#3(0.76 a=0.303) B4(0.39 a=0.097) E4(0.19 a=0.199)
+    voice 0: midi 48 (130.8Hz) score 2.506 (1.00 of first) hits 10 comp 1.00 amp 0.543
+    voice 1: midi 56 (207.7Hz) score 1.842 (0.74 of first) hits 10 comp 1.00 amp 0.297
+    voice 2: midi 71 (493.9Hz) score 0.976 (0.39 of first) hits 9 comp 1.00 amp 0.096
+    voice 3: midi 64 (329.6Hz) score 0.461 (0.18 of first) hits 7 comp 0.50 amp 0.197
+    voice 4: midi 60 (261.6Hz) score 0.277 (0.11 of first) hits 6 comp 0.50 amp 0.163
+t=0.913 rms=0.2231 | C3(1.00 a=0.543) G#3(0.74 a=0.297) B4(0.39 a=0.096) E4(0.18 a=0.197)
+    voice 0: midi 64 (329.6Hz) score 1.903 (1.00 of first) hits 10 comp 1.00 amp 0.349
+    voice 1: midi 56 (207.7Hz) score 1.718 (0.90 of first) hits 9 comp 1.00 amp 0.284
+    voice 2: midi 60 (261.6Hz) score 1.133 (0.60 of first) hits 8 comp 1.00 amp 0.347
+    voice 3: midi 71 (493.9Hz) score 0.347 (0.18 of first) hits 7 comp 0.67 amp 0.051
+    voice 4: midi 82 (932.3Hz) score 0.075 (0.04 of first) hits 3 comp 0.50 amp 0.012
+t=0.925 rms=0.2200 | E4(1.00 a=0.349) G#3(0.90 a=0.284) C4(0.60 a=0.347) B4(0.18 a=0.051)
+    voice 0: midi 60 (261.6Hz) score 2.054 (1.00 of first) hits 10 comp 1.00 amp 0.396
+    voice 1: midi 52 (164.8Hz) score 1.343 (0.65 of first) hits 9 comp 1.00 amp 0.411
+    voice 2: midi 56 (207.7Hz) score 0.792 (0.39 of first) hits 6 comp 0.67 amp 0.230
+    voice 3: midi 64 (329.6Hz) score 0.724 (0.35 of first) hits 8 comp 0.67 amp 0.174
+    voice 4: midi 79 (784.0Hz) score 0.161 (0.08 of first) hits 4 comp 0.67 amp 0.013
+t=0.937 rms=0.2174 | C4(1.00 a=0.396) E3(0.65 a=0.411) G#3(0.39 a=0.230)
+    voice 0: midi 52 (164.8Hz) score 2.254 (1.00 of first) hits 10 comp 1.00 amp 0.446
+    voice 1: midi 60 (261.6Hz) score 1.968 (0.87 of first) hits 10 comp 1.00 amp 0.374
+    voice 2: midi 56 (207.7Hz) score 0.833 (0.37 of first) hits 7 comp 0.67 amp 0.232
+    voice 3: midi 64 (329.6Hz) score 0.464 (0.21 of first) hits 7 comp 0.67 amp 0.175
+    voice 4: midi 75 (622.3Hz) score 0.082 (0.04 of first) hits 5 comp 0.50 amp 0.009
+t=0.949 rms=0.2240 | E3(1.00 a=0.446) C4(0.87 a=0.374) G#3(0.37 a=0.232)  [off G5]
+    voice 0: midi 52 (164.8Hz) score 2.264 (1.00 of first) hits 10 comp 1.00 amp 0.448
+    voice 1: midi 60 (261.6Hz) score 1.913 (0.85 of first) hits 10 comp 1.00 amp 0.360
+    voice 2: midi 56 (207.7Hz) score 0.780 (0.34 of first) hits 6 comp 0.67 amp 0.225
+    voice 3: midi 64 (329.6Hz) score 0.453 (0.20 of first) hits 7 comp 0.67 amp 0.172
+    voice 4: midi 82 (932.3Hz) score 0.072 (0.03 of first) hits 3 comp 0.50 amp 0.011
+t=0.961 rms=0.2187 | E3(1.00 a=0.448) C4(0.85 a=0.360) G#3(0.34 a=0.225)
+    voice 0: midi 52 (164.8Hz) score 2.253 (1.00 of first) hits 10 comp 1.00 amp 0.444
+    voice 1: midi 60 (261.6Hz) score 1.834 (0.81 of first) hits 10 comp 1.00 amp 0.342
+    voice 2: midi 56 (207.7Hz) score 0.772 (0.34 of first) hits 6 comp 0.67 amp 0.222
+    voice 3: midi 64 (329.6Hz) score 0.306 (0.14 of first) hits 6 comp 0.50 amp 0.167
+    voice 4: midi 82 (932.3Hz) score 0.070 (0.03 of first) hits 3 comp 0.50 amp 0.011
+t=0.973 rms=0.2173 | E3(1.00 a=0.444) C4(0.81 a=0.342) G#3(0.34 a=0.222)
+    voice 0: midi 52 (164.8Hz) score 2.263 (1.00 of first) hits 10 comp 1.00 amp 0.445
+    voice 1: midi 60 (261.6Hz) score 1.811 (0.80 of first) hits 10 comp 1.00 amp 0.339
+    voice 2: midi 56 (207.7Hz) score 1.028 (0.45 of first) hits 7 comp 0.83 amp 0.220
+    voice 3: midi 64 (329.6Hz) score 0.437 (0.19 of first) hits 7 comp 0.67 amp 0.164
+    voice 4: midi 71 (493.9Hz) score 0.123 (0.05 of first) hits 5 comp 0.50 amp 0.012
+t=0.985 rms=0.2158 | E3(1.00 a=0.445) C4(0.80 a=0.339) G#3(0.45 a=0.220)  [off B4]
+    voice 0: midi 52 (164.8Hz) score 2.242 (1.00 of first) hits 10 comp 1.00 amp 0.439
+    voice 1: midi 60 (261.6Hz) score 1.825 (0.81 of first) hits 10 comp 1.00 amp 0.339
+    voice 2: midi 56 (207.7Hz) score 0.708 (0.32 of first) hits 5 comp 0.67 amp 0.210
+    voice 3: midi 76 (659.3Hz) score 0.461 (0.21 of first) hits 7 comp 1.00 amp 0.069
+    voice 4: midi 67 (392.0Hz) score 0.395 (0.18 of first) hits 7 comp 0.83 amp 0.058
+    voice 5: midi 71 (493.9Hz) score 0.154 (0.07 of first) hits 5 comp 0.67 amp 0.017
+t=0.997 rms=0.2106 | E3(1.00 a=0.439) C4(0.81 a=0.339) G#3(0.32 a=0.210) G4(0.18 a=0.058)
+    voice 0: midi 52 (164.8Hz) score 2.218 (1.00 of first) hits 10 comp 1.00 amp 0.432
+    voice 1: midi 60 (261.6Hz) score 1.836 (0.83 of first) hits 10 comp 1.00 amp 0.338
+    voice 2: midi 56 (207.7Hz) score 0.798 (0.36 of first) hits 7 comp 0.67 amp 0.219
+    voice 3: midi 76 (659.3Hz) score 0.317 (0.14 of first) hits 6 comp 0.83 amp 0.059
+    voice 4: midi 75 (622.3Hz) score 0.069 (0.03 of first) hits 4 comp 0.50 amp 0.008
+t=1.009 rms=0.2145 | E3(1.00 a=0.432) C4(0.83 a=0.338) G#3(0.36 a=0.219)
+    voice 0: midi 52 (164.8Hz) score 2.241 (1.00 of first) hits 10 comp 1.00 amp 0.436
+    voice 1: midi 60 (261.6Hz) score 1.886 (0.84 of first) hits 10 comp 1.00 amp 0.349
+    voice 2: midi 56 (207.7Hz) score 0.798 (0.36 of first) hits 7 comp 0.67 amp 0.219
+    voice 3: midi 64 (329.6Hz) score 0.280 (0.12 of first) hits 6 comp 0.50 amp 0.143
+    voice 4: midi 82 (932.3Hz) score 0.068 (0.03 of first) hits 3 comp 0.50 amp 0.010
+t=1.021 rms=0.2132 | E3(1.00 a=0.436) C4(0.84 a=0.349) G#3(0.36 a=0.219)
+    voice 0: midi 52 (164.8Hz) score 2.233 (1.00 of first) hits 10 comp 1.00 amp 0.432
+    voice 1: midi 60 (261.6Hz) score 1.916 (0.86 of first) hits 10 comp 1.00 amp 0.357
+    voice 2: midi 56 (207.7Hz) score 0.756 (0.34 of first) hits 6 comp 0.67 amp 0.213
+    voice 3: midi 67 (392.0Hz) score 0.303 (0.14 of first) hits 7 comp 0.67 amp 0.059
+    voice 4: midi 82 (932.3Hz) score 0.066 (0.03 of first) hits 3 comp 0.50 amp 0.009
+t=1.033 rms=0.2118 | E3(1.00 a=0.432) C4(0.86 a=0.357) G#3(0.34 a=0.213) G4(0.14 a=0.059)
+    voice 0: midi 52 (164.8Hz) score 2.210 (1.00 of first) hits 10 comp 1.00 amp 0.424
+    voice 1: midi 60 (261.6Hz) score 1.913 (0.87 of first) hits 10 comp 1.00 amp 0.357
+    voice 2: midi 56 (207.7Hz) score 0.753 (0.34 of first) hits 6 comp 0.67 amp 0.211
+    voice 3: midi 64 (329.6Hz) score 0.271 (0.12 of first) hits 6 comp 0.50 amp 0.135
+    voice 4: midi 82 (932.3Hz) score 0.065 (0.03 of first) hits 3 comp 0.50 amp 0.009
+t=1.045 rms=0.2103 | E3(1.00 a=0.424) C4(0.87 a=0.357) G#3(0.34 a=0.211)
+    voice 0: midi 52 (164.8Hz) score 2.177 (1.00 of first) hits 10 comp 1.00 amp 0.414
+    voice 1: midi 60 (261.6Hz) score 1.924 (0.88 of first) hits 10 comp 1.00 amp 0.359
+    voice 2: midi 56 (207.7Hz) score 0.778 (0.36 of first) hits 7 comp 0.67 amp 0.212
+    voice 3: midi 64 (329.6Hz) score 0.402 (0.18 of first) hits 8 comp 0.67 amp 0.132
+    voice 4: midi 79 (784.0Hz) score 0.100 (0.05 of first) hits 4 comp 0.67 amp 0.008
+t=1.057 rms=0.2050 | E3(1.00 a=0.414) C4(0.88 a=0.359) G#3(0.36 a=0.212)
+    voice 0: midi 52 (164.8Hz) score 2.110 (1.00 of first) hits 10 comp 1.00 amp 0.394
+    voice 1: midi 60 (261.6Hz) score 1.888 (0.90 of first) hits 10 comp 1.00 amp 0.348
+    voice 2: midi 56 (207.7Hz) score 0.815 (0.39 of first) hits 8 comp 0.67 amp 0.214
+    voice 3: midi 64 (329.6Hz) score 0.414 (0.20 of first) hits 8 comp 0.67 amp 0.137
+    voice 4: midi 79 (784.0Hz) score 0.102 (0.05 of first) hits 4 comp 0.67 amp 0.009
+t=1.069 rms=0.2013 | E3(1.00 a=0.394) C4(0.90 a=0.348) G#3(0.39 a=0.214)
+    voice 0: midi 52 (164.8Hz) score 2.066 (1.00 of first) hits 10 comp 1.00 amp 0.382
+    voice 1: midi 60 (261.6Hz) score 1.837 (0.89 of first) hits 10 comp 1.00 amp 0.336
+    voice 2: midi 56 (207.7Hz) score 0.779 (0.38 of first) hits 7 comp 0.67 amp 0.209
+    voice 3: midi 64 (329.6Hz) score 0.417 (0.20 of first) hits 7 comp 0.67 amp 0.143
+    voice 4: midi 82 (932.3Hz) score 0.063 (0.03 of first) hits 3 comp 0.50 amp 0.009
+t=1.081 rms=0.2054 | E3(1.00 a=0.382) C4(0.89 a=0.336) G#3(0.38 a=0.209)
+    voice 0: midi 52 (164.8Hz) score 2.073 (1.00 of first) hits 10 comp 1.00 amp 0.382
+    voice 1: midi 60 (261.6Hz) score 1.812 (0.87 of first) hits 10 comp 1.00 amp 0.329
+    voice 2: midi 56 (207.7Hz) score 0.680 (0.33 of first) hits 5 comp 0.67 amp 0.196
+    voice 3: midi 64 (329.6Hz) score 0.593 (0.29 of first) hits 8 comp 0.83 amp 0.149
+    voice 4: midi 82 (932.3Hz) score 0.062 (0.03 of first) hits 3 comp 0.50 amp 0.008
+t=1.093 rms=0.2035 | E3(1.00 a=0.382) C4(0.87 a=0.329) G#3(0.33 a=0.196)
+    voice 0: midi 52 (164.8Hz) score 2.083 (1.00 of first) hits 10 comp 1.00 amp 0.384
+    voice 1: midi 60 (261.6Hz) score 1.783 (0.86 of first) hits 10 comp 1.00 amp 0.322
+    voice 2: midi 56 (207.7Hz) score 0.947 (0.45 of first) hits 6 comp 0.83 amp 0.200
+    voice 3: midi 64 (329.6Hz) score 0.423 (0.20 of first) hits 7 comp 0.67 amp 0.147
+    voice 4: midi 62 (293.7Hz) score 0.089 (0.04 of first) hits 4 comp 0.50 amp 0.012
+t=1.105 rms=0.1983 | E3(1.00 a=0.384) C4(0.86 a=0.322) G#3(0.45 a=0.200)
+    voice 0: midi 52 (164.8Hz) score 2.103 (1.00 of first) hits 10 comp 1.00 amp 0.392
+    voice 1: midi 60 (261.6Hz) score 1.778 (0.85 of first) hits 10 comp 1.00 amp 0.322
+    voice 2: midi 56 (207.7Hz) score 0.992 (0.47 of first) hits 7 comp 0.83 amp 0.203
+    voice 3: midi 64 (329.6Hz) score 0.439 (0.21 of first) hits 8 comp 0.67 amp 0.147
+    voice 4: midi 75 (622.3Hz) score 0.069 (0.03 of first) hits 4 comp 0.50 amp 0.007
+t=1.117 rms=0.2014 | E3(1.00 a=0.392) C4(0.85 a=0.322) G#3(0.47 a=0.203)
+    voice 0: midi 52 (164.8Hz) score 2.143 (1.00 of first) hits 10 comp 1.00 amp 0.404
+    voice 1: midi 60 (261.6Hz) score 1.816 (0.85 of first) hits 10 comp 1.00 amp 0.331
+    voice 2: midi 64 (329.6Hz) score 0.793 (0.37 of first) hits 10 comp 1.00 amp 0.151
+    voice 3: midi 56 (207.7Hz) score 0.723 (0.34 of first) hits 6 comp 0.67 amp 0.198
+    voice 4: midi 67 (392.0Hz) score 0.169 (0.08 of first) hits 6 comp 0.50 amp 0.045
+t=1.129 rms=0.1979 | E3(1.00 a=0.404) C4(0.85 a=0.331) G#3(0.34 a=0.198)
+    voice 0: midi 52 (164.8Hz) score 2.163 (1.00 of first) hits 10 comp 1.00 amp 0.410
+    voice 1: midi 60 (261.6Hz) score 1.815 (0.84 of first) hits 10 comp 1.00 amp 0.331
+    voice 2: midi 56 (207.7Hz) score 0.749 (0.35 of first) hits 7 comp 0.67 amp 0.200
+    voice 3: midi 64 (329.6Hz) score 0.409 (0.19 of first) hits 7 comp 0.67 amp 0.141
+t=1.141 rms=0.1989 | E3(1.00 a=0.410) C4(0.84 a=0.331) G#3(0.35 a=0.200)
+    voice 0: midi 52 (164.8Hz) score 2.175 (1.00 of first) hits 10 comp 1.00 amp 0.413
+    voice 1: midi 60 (261.6Hz) score 1.827 (0.84 of first) hits 10 comp 1.00 amp 0.332
+    voice 2: midi 56 (207.7Hz) score 0.719 (0.33 of first) hits 6 comp 0.67 amp 0.196
+    voice 3: midi 64 (329.6Hz) score 0.406 (0.19 of first) hits 7 comp 0.67 amp 0.141
+t=1.153 rms=0.2029 | E3(1.00 a=0.413) C4(0.84 a=0.332) G#3(0.33 a=0.196)
+    voice 0: midi 52 (164.8Hz) score 2.172 (1.00 of first) hits 10 comp 1.00 amp 0.412
+    voice 1: midi 60 (261.6Hz) score 1.814 (0.84 of first) hits 10 comp 1.00 amp 0.329
+    voice 2: midi 56 (207.7Hz) score 0.998 (0.46 of first) hits 7 comp 0.83 amp 0.202
+    voice 3: midi 64 (329.6Hz) score 0.267 (0.12 of first) hits 6 comp 0.50 amp 0.133
+t=1.165 rms=0.1961 | E3(1.00 a=0.412) C4(0.84 a=0.329) G#3(0.46 a=0.202)
+    voice 0: midi 52 (164.8Hz) score 2.127 (1.00 of first) hits 10 comp 1.00 amp 0.400
+    voice 1: midi 60 (261.6Hz) score 1.765 (0.83 of first) hits 10 comp 1.00 amp 0.317
+    voice 2: midi 56 (207.7Hz) score 0.997 (0.47 of first) hits 7 comp 0.83 amp 0.201
+    voice 3: midi 64 (329.6Hz) score 0.282 (0.13 of first) hits 7 comp 0.50 amp 0.137
+t=1.177 rms=0.1956 | E3(1.00 a=0.400) C4(0.83 a=0.317) G#3(0.47 a=0.201)
+    voice 0: midi 52 (164.8Hz) score 2.098 (1.00 of first) hits 10 comp 1.00 amp 0.393
+    voice 1: midi 60 (261.6Hz) score 1.723 (0.82 of first) hits 10 comp 1.00 amp 0.309
+    voice 2: midi 56 (207.7Hz) score 0.982 (0.47 of first) hits 7 comp 0.83 amp 0.197
+    voice 3: midi 64 (329.6Hz) score 0.599 (0.29 of first) hits 9 comp 0.83 amp 0.149
+t=1.189 rms=0.1988 | E3(1.00 a=0.393) C4(0.82 a=0.309) G#3(0.47 a=0.197)
+    voice 0: midi 52 (164.8Hz) score 2.093 (1.00 of first) hits 10 comp 1.00 amp 0.389
+    voice 1: midi 60 (261.6Hz) score 1.697 (0.81 of first) hits 10 comp 1.00 amp 0.303
+    voice 2: midi 64 (329.6Hz) score 0.762 (0.36 of first) hits 9 comp 1.00 amp 0.149
+    voice 3: midi 56 (207.7Hz) score 0.654 (0.31 of first) hits 5 comp 0.67 amp 0.183
+    voice 4: midi 71 (493.9Hz) score 0.088 (0.04 of first) hits 5 comp 0.50 amp 0.010
+t=1.201 rms=0.1932 | E3(1.00 a=0.389) C4(0.81 a=0.303) G#3(0.31 a=0.183)
+    voice 0: midi 52 (164.8Hz) score 2.076 (1.00 of first) hits 10 comp 1.00 amp 0.382
+    voice 1: midi 60 (261.6Hz) score 1.683 (0.81 of first) hits 10 comp 1.00 amp 0.297
+    voice 2: midi 56 (207.7Hz) score 0.674 (0.32 of first) hits 6 comp 0.67 amp 0.183
+    voice 3: midi 64 (329.6Hz) score 0.410 (0.20 of first) hits 7 comp 0.67 amp 0.143
+    voice 4: midi 62 (293.7Hz) score 0.083 (0.04 of first) hits 4 comp 0.50 amp 0.010
+t=1.213 rms=0.1954 | E3(1.00 a=0.382) C4(0.81 a=0.297) G#3(0.32 a=0.183)
+    voice 0: midi 52 (164.8Hz) score 2.054 (1.00 of first) hits 10 comp 1.00 amp 0.378
+    voice 1: midi 60 (261.6Hz) score 1.679 (0.82 of first) hits 10 comp 1.00 amp 0.296
+    voice 2: midi 56 (207.7Hz) score 0.714 (0.35 of first) hits 7 comp 0.67 amp 0.185
+    voice 3: midi 64 (329.6Hz) score 0.413 (0.20 of first) hits 7 comp 0.67 amp 0.142
+t=1.225 rms=0.1949 | E3(1.00 a=0.378) C4(0.82 a=0.296) G#3(0.35 a=0.185)
+    voice 0: midi 52 (164.8Hz) score 2.028 (1.00 of first) hits 10 comp 1.00 amp 0.371
+    voice 1: midi 60 (261.6Hz) score 1.675 (0.83 of first) hits 10 comp 1.00 amp 0.296
+    voice 2: midi 56 (207.7Hz) score 0.949 (0.47 of first) hits 7 comp 0.83 amp 0.189
+    voice 3: midi 64 (329.6Hz) score 0.586 (0.29 of first) hits 8 comp 0.83 amp 0.148
+t=1.237 rms=0.1869 | E3(1.00 a=0.371) C4(0.83 a=0.296) G#3(0.47 a=0.189)
+    voice 0: midi 52 (164.8Hz) score 1.979 (1.00 of first) hits 10 comp 1.00 amp 0.358
+    voice 1: midi 60 (261.6Hz) score 1.669 (0.84 of first) hits 10 comp 1.00 amp 0.293
+    voice 2: midi 64 (329.6Hz) score 0.802 (0.41 of first) hits 10 comp 1.00 amp 0.154
+    voice 3: midi 56 (207.7Hz) score 0.690 (0.35 of first) hits 6 comp 0.67 amp 0.183
+t=1.249 rms=0.1881 | E3(1.00 a=0.358) C4(0.84 a=0.293) G#3(0.35 a=0.183)
+    voice 0: midi 52 (164.8Hz) score 1.960 (1.00 of first) hits 10 comp 1.00 amp 0.352
+    voice 1: midi 60 (261.6Hz) score 1.672 (0.85 of first) hits 10 comp 1.00 amp 0.293
+    voice 2: midi 56 (207.7Hz) score 0.722 (0.37 of first) hits 7 comp 0.67 amp 0.185
+    voice 3: midi 64 (329.6Hz) score 0.402 (0.21 of first) hits 7 comp 0.67 amp 0.137
+t=1.261 rms=0.1861 | E3(1.00 a=0.352) C4(0.85 a=0.293) G#3(0.37 a=0.185)
+    voice 0: midi 52 (164.8Hz) score 1.933 (1.00 of first) hits 10 comp 1.00 amp 0.342
+    voice 1: midi 60 (261.6Hz) score 1.658 (0.86 of first) hits 10 comp 1.00 amp 0.290
+    voice 2: midi 56 (207.7Hz) score 0.683 (0.35 of first) hits 6 comp 0.67 amp 0.180
+    voice 3: midi 64 (329.6Hz) score 0.392 (0.20 of first) hits 7 comp 0.67 amp 0.133
+t=1.273 rms=0.1863 | E3(1.00 a=0.342) C4(0.86 a=0.290) G#3(0.35 a=0.180)
+    voice 0: midi 52 (164.8Hz) score 1.915 (1.00 of first) hits 10 comp 1.00 amp 0.337
+    voice 1: midi 60 (261.6Hz) score 1.629 (0.85 of first) hits 10 comp 1.00 amp 0.284
+    voice 2: midi 56 (207.7Hz) score 0.677 (0.35 of first) hits 6 comp 0.67 amp 0.178
+    voice 3: midi 64 (329.6Hz) score 0.380 (0.20 of first) hits 7 comp 0.67 amp 0.126
+t=1.285 rms=0.1859 | E3(1.00 a=0.337) C4(0.85 a=0.284) G#3(0.35 a=0.178)
+    voice 0: midi 52 (164.8Hz) score 1.939 (1.00 of first) hits 10 comp 1.00 amp 0.340
+    voice 1: midi 60 (261.6Hz) score 1.618 (0.83 of first) hits 10 comp 1.00 amp 0.284
+    voice 2: midi 56 (207.7Hz) score 0.649 (0.33 of first) hits 6 comp 0.67 amp 0.172
+    voice 3: midi 64 (329.6Hz) score 0.515 (0.27 of first) hits 8 comp 0.83 amp 0.123
+    voice 4: midi 67 (392.0Hz) score 0.125 (0.06 of first) hits 4 comp 0.50 amp 0.031
+t=1.297 rms=0.1846 | E3(1.00 a=0.340) C4(0.83 a=0.284) G#3(0.33 a=0.172)
+    voice 0: midi 52 (164.8Hz) score 1.946 (1.00 of first) hits 10 comp 1.00 amp 0.342
+    voice 1: midi 60 (261.6Hz) score 1.623 (0.83 of first) hits 10 comp 1.00 amp 0.283
+    voice 2: midi 56 (207.7Hz) score 0.627 (0.32 of first) hits 5 comp 0.67 amp 0.171
+    voice 3: midi 64 (329.6Hz) score 0.366 (0.19 of first) hits 8 comp 0.67 amp 0.114
+    voice 4: midi 71 (493.9Hz) score 0.053 (0.03 of first) hits 4 comp 0.50 amp 0.005
+t=1.309 rms=0.1753 | E3(1.00 a=0.342) C4(0.83 a=0.283) G#3(0.32 a=0.171)
+    voice 0: midi 52 (164.8Hz) score 1.961 (1.00 of first) hits 10 comp 1.00 amp 0.345
+    voice 1: midi 60 (261.6Hz) score 1.642 (0.84 of first) hits 10 comp 1.00 amp 0.284
+    voice 2: midi 56 (207.7Hz) score 0.623 (0.32 of first) hits 5 comp 0.67 amp 0.169
+    voice 3: midi 64 (329.6Hz) score 0.349 (0.18 of first) hits 7 comp 0.67 amp 0.112
+t=1.321 rms=0.1815 | E3(1.00 a=0.345) C4(0.84 a=0.284) G#3(0.32 a=0.169)
+    voice 0: midi 52 (164.8Hz) score 1.978 (1.00 of first) hits 10 comp 1.00 amp 0.352
+    voice 1: midi 60 (261.6Hz) score 1.658 (0.84 of first) hits 10 comp 1.00 amp 0.287
+    voice 2: midi 56 (207.7Hz) score 0.665 (0.34 of first) hits 6 comp 0.67 amp 0.173
+    voice 3: midi 64 (329.6Hz) score 0.340 (0.17 of first) hits 7 comp 0.67 amp 0.109
+t=1.333 rms=0.1773 | E3(1.00 a=0.352) C4(0.84 a=0.287) G#3(0.34 a=0.173)
+    voice 0: midi 52 (164.8Hz) score 1.980 (1.00 of first) hits 10 comp 1.00 amp 0.352
+    voice 1: midi 60 (261.6Hz) score 1.636 (0.83 of first) hits 10 comp 1.00 amp 0.283
+    voice 2: midi 56 (207.7Hz) score 0.661 (0.33 of first) hits 6 comp 0.67 amp 0.171
+    voice 3: midi 64 (329.6Hz) score 0.510 (0.26 of first) hits 8 comp 0.83 amp 0.119
+t=1.345 rms=0.1826 | E3(1.00 a=0.352) C4(0.83 a=0.283) G#3(0.33 a=0.171)
+    voice 0: midi 52 (164.8Hz) score 1.973 (1.00 of first) hits 10 comp 1.00 amp 0.350
+    voice 1: midi 60 (261.6Hz) score 1.594 (0.81 of first) hits 10 comp 1.00 amp 0.276
+    voice 2: midi 56 (207.7Hz) score 0.660 (0.33 of first) hits 6 comp 0.67 amp 0.170
+    voice 3: midi 64 (329.6Hz) score 0.537 (0.27 of first) hits 8 comp 0.83 amp 0.127
+t=1.357 rms=0.1797 | E3(1.00 a=0.350) C4(0.81 a=0.276) G#3(0.33 a=0.170)
+    voice 0: midi 52 (164.8Hz) score 1.955 (1.00 of first) hits 10 comp 1.00 amp 0.345
+    voice 1: midi 60 (261.6Hz) score 1.562 (0.80 of first) hits 10 comp 1.00 amp 0.271
+    voice 2: midi 56 (207.7Hz) score 0.929 (0.48 of first) hits 8 comp 0.83 amp 0.174
+    voice 3: midi 64 (329.6Hz) score 0.556 (0.28 of first) hits 9 comp 0.83 amp 0.129
+t=1.369 rms=0.1752 | E3(1.00 a=0.345) C4(0.80 a=0.271) G#3(0.48 a=0.174)
+    voice 0: midi 52 (164.8Hz) score 1.913 (1.00 of first) hits 10 comp 1.00 amp 0.335
+    voice 1: midi 60 (261.6Hz) score 1.540 (0.81 of first) hits 10 comp 1.00 amp 0.265
+    voice 2: midi 64 (329.6Hz) score 0.721 (0.38 of first) hits 10 comp 1.00 amp 0.130
+    voice 3: midi 56 (207.7Hz) score 0.671 (0.35 of first) hits 7 comp 0.67 amp 0.169
+    voice 4: midi 67 (392.0Hz) score 0.106 (0.06 of first) hits 3 comp 0.50 amp 0.028
+t=1.381 rms=0.1718 | E3(1.00 a=0.335) C4(0.81 a=0.265) G#3(0.35 a=0.169)
+    voice 0: midi 52 (164.8Hz) score 1.875 (1.00 of first) hits 10 comp 1.00 amp 0.326
+    voice 1: midi 60 (261.6Hz) score 1.547 (0.82 of first) hits 10 comp 1.00 amp 0.264
+    voice 2: midi 56 (207.7Hz) score 0.646 (0.34 of first) hits 6 comp 0.67 amp 0.165
+    voice 3: midi 64 (329.6Hz) score 0.541 (0.29 of first) hits 8 comp 0.83 amp 0.132
+t=1.393 rms=0.1766 | E3(1.00 a=0.326) C4(0.82 a=0.264) G#3(0.34 a=0.165)

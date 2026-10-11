@@ -1,0 +1,57 @@
+// WasapiAPI.h
+// Native WASAPI output (no PortAudio). One render thread at MMCSS "Pro Audio" /
+// critical priority, event-driven.
+//
+//   EXCLUSIVE : the hardware runs at the engine rate in our format, one period
+//               per event, the whole period refilled each time (double-buffered
+//               by WASAPI) -> latency ~ 2 periods.
+//   SHARED    : at the device's own rate the Windows mixer does no conversion;
+//               IAudioClient3 asks for its smallest engine period (e.g. 2-3 ms
+//               instead of 10 ms). Only a rate DIFFERENT from the device's
+//               uses Windows' converter (AUTOCONVERTPCM) -- reported loudly.
+//
+// Params (apiconfig "WASAPI_Exclusive"):
+//   device       "default" | name substring | index   (render endpoint)
+//   exclusive    "true" | "false"
+//   buffer_size  frames; 0 = the device minimum period
+//   sample_rate  "device" = run the whole engine at the device's current rate
+//                (zero conversions anywhere), "engine" = use the rate the
+//                Runtime asks for. An explicit setAudioAPISampleRate() always wins.
+#pragma once
+#include "IAudioAPI.h"
+#include <Audioclient.h>
+#include <mmdeviceapi.h>
+#include <thread>
+#include <atomic>
+#include <vector>
+#include <string>
+
+#include "../ComScope.h"
+
+class WasapiAPI : public IAudioAPI {
+public:
+    WasapiAPI();
+    ~WasapiAPI() override;
+    bool initialize(std::unique_ptr<IMusicEngine> synth_engine,
+                    const std::map<std::string, std::string>& params,
+                    const std::map<std::string, std::string>& synth_params) override;
+private:
+    ComScope m_com;   // FIRST member: COM outlives every COM object below (ComScope.h)
+    std::atomic<bool> keepRunning{true};
+    std::thread renderThread;
+    IMMDevice*          pDevice       = nullptr;
+    IAudioClient*       pAudioClient  = nullptr;
+    IAudioRenderClient* pRenderClient = nullptr;
+    HANDLE              hEvent        = nullptr;
+
+    bool   m_exclusive = false;
+    UINT32 m_bufferFrames = 0;
+    UINT32 m_sharedFill = 0;            // shared mode: frames kept queued (= latency)
+    int    m_devChannels = 2;           // channels of the opened format
+    int    m_devBits = 32;              // container bits
+    bool   m_devFloat = true;
+    std::vector<float> m_scratch;       // stereo float render target (preallocated)
+
+    void renderLoop();
+    void writeFrames(BYTE* dst, const float* stereo, UINT32 frames) const;
+};

@@ -1,0 +1,286 @@
+// lepp_sdk.h
+// Step 7 of the DAW/SDK reorg: the plain-C ABI over lepp::Runtime. This is
+// the ONLY header an external SDK consumer needs -- it has no struct
+// definitions beyond the opaque LeppRuntime handle, and every function
+// param/return is a C primitive (int/size_t/const char*/const void*), so it
+// links against any language/compiler, not just this codebase's own C++.
+//
+// Two callers, two paths (see IMusicEngine.h/ITranslationLayer.h/
+// IInputHandler.h's own comments on this):
+//   - Internal callers (this binary's own inputs/layers/games) use
+//     lepp::Runtime's real C++ API directly (Runtime.h) -- typed params,
+//     zero overhead, never touches this file.
+//   - External callers (a different binary/process/language) use ONLY what's
+//     declared here. lepp_note_on/off take an opaque `const void*` because
+//     an external caller can't know this engine's real C++ types; whichever
+//     engine is active casts it to whatever struct it declares support for
+//     (see IMusicEngine::isRawAware()/noteOnRaw()).
+//
+// Every function is a thin, same-thread forward into the one lepp::Runtime
+// instance `rt` names -- no parsing, no rules, no buffering beyond what
+// Runtime/IAudioAPI already do. WINDOWS_EXPORT_ALL_SYMBOLS (lepp_sdk's own
+// CMakeLists) exports every symbol in this DLL automatically; no .def file.
+#pragma once
+#include <stddef.h>
+#include <stdint.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+// Exported while building lepp.dll (LEPP_SDK_BUILD), imported by everyone
+// who includes this header to use it.
+#if defined(_WIN32)
+  #if defined(LEPP_SDK_BUILD)
+    #define LEPP_SDK_API __declspec(dllexport)
+  #else
+    #define LEPP_SDK_API __declspec(dllimport)
+  #endif
+#else
+  #define LEPP_SDK_API __attribute__((visibility("default")))
+#endif
+
+typedef struct LeppRuntime LeppRuntime;
+
+// ── Lifecycle ────────────────────────────────────────────────────────────
+LEPP_SDK_API LeppRuntime* lepp_runtime_create(void);
+LEPP_SDK_API void         lepp_runtime_destroy(LeppRuntime* rt);
+// Actually destroys whatever a slot setter below just swapped out. Same
+// "call once per frame/tick, never from inside a callback" rule
+// lepp::Runtime::flushPendingDestroy()'s own comment documents.
+LEPP_SDK_API void         lepp_runtime_flush_pending_destroy(LeppRuntime* rt);
+
+// Non-empty after any function below returns failure (0/nullptr); empty
+// otherwise. Valid until the next call on this `rt`. Never null.
+LEPP_SDK_API const char* lepp_last_error(LeppRuntime* rt);
+
+// ── Discovery -- the same name lists ComponentRegistry feeds ControlPanel's
+//    own dropdowns, so an external caller can offer identical choices. ────
+LEPP_SDK_API size_t      lepp_music_engine_count(void);
+LEPP_SDK_API const char* lepp_music_engine_name(size_t index);
+LEPP_SDK_API size_t      lepp_audio_api_count(void);
+LEPP_SDK_API const char* lepp_audio_api_name(size_t index);
+LEPP_SDK_API size_t      lepp_input_mode_count(void);
+LEPP_SDK_API const char* lepp_input_mode_name(size_t index);
+LEPP_SDK_API size_t      lepp_sound_effect_count(void);
+LEPP_SDK_API const char* lepp_sound_effect_name(size_t index);
+LEPP_SDK_API size_t      lepp_translation_layer_count(void);
+LEPP_SDK_API const char* lepp_translation_layer_name(size_t index);
+
+// ── Slot setters. Return 1 on success (slot now holds the new object), 0 on
+//    rejection (slot UNTOUCHED, still whatever it was before -- call
+//    lepp_last_error() for why). Exactly lepp::Runtime::setXxx()'s own
+//    contract, just with std::string collapsed to a bool + out-of-band
+//    error string. ───────────────────────────────────────────────────────
+LEPP_SDK_API int lepp_set_audio_api(LeppRuntime* rt, const char* name);
+LEPP_SDK_API int lepp_set_audio_api_sample_rate(LeppRuntime* rt, int sampleRate);   // 8000..384000 Hz
+LEPP_SDK_API int lepp_set_music_engine(LeppRuntime* rt, const char* name);
+LEPP_SDK_API int lepp_set_input(LeppRuntime* rt, const char* name);
+LEPP_SDK_API int lepp_set_translation_layer(LeppRuntime* rt, const char* name);
+
+// ── Slot queries ─────────────────────────────────────────────────────────
+LEPP_SDK_API const char* lepp_current_audio_api(LeppRuntime* rt);
+LEPP_SDK_API const char* lepp_current_music_engine(LeppRuntime* rt);
+LEPP_SDK_API int         lepp_current_music_engine_is_vst3(LeppRuntime* rt);
+LEPP_SDK_API int         lepp_get_sample_rate(LeppRuntime* rt);
+// Whether the CURRENTLY ACTIVE engine accepts the raw event path below
+// (IMusicEngine::isRawAware()) -- an external caller should check this
+// before relying on lepp_note_on/off actually doing anything.
+LEPP_SDK_API int         lepp_engine_is_raw_aware(LeppRuntime* rt);
+
+// ── Mute / recording ─────────────────────────────────────────────────────
+LEPP_SDK_API void lepp_set_muted(LeppRuntime* rt, int muted);
+LEPP_SDK_API int  lepp_is_muted(LeppRuntime* rt);
+LEPP_SDK_API int  lepp_start_recording(LeppRuntime* rt);
+LEPP_SDK_API void lepp_stop_recording(LeppRuntime* rt);
+LEPP_SDK_API int  lepp_is_recording(LeppRuntime* rt);
+
+// ── GraphicsInfo ─────────────────────────────────────────────────────────
+// Setting the impl name or the enabled flag does NOT re-wrap the engine by
+// itself (same as ControlPanel's own GRAPHICSINFO row) -- it takes effect
+// the next time lepp_set_music_engine()/lepp_set_audio_api() rebuilds the
+// engine. Call lepp_set_music_engine(rt, lepp_current_music_engine(rt)) to
+// re-wrap in place without actually changing engines, exactly what
+// ControlPanel's own "On" checkbox handler does.
+LEPP_SDK_API void        lepp_set_graphics_info_enabled(LeppRuntime* rt, int enabled);
+LEPP_SDK_API int         lepp_graphics_info_enabled(LeppRuntime* rt);
+LEPP_SDK_API void        lepp_set_graphics_info_impl(LeppRuntime* rt, const char* name);
+LEPP_SDK_API const char* lepp_graphics_info_impl(LeppRuntime* rt);
+LEPP_SDK_API void        lepp_set_graphics_max_kb(LeppRuntime* rt, int kb);
+LEPP_SDK_API int         lepp_graphics_max_kb(LeppRuntime* rt);
+LEPP_SDK_API void        lepp_set_graphics_max_seconds(LeppRuntime* rt, float seconds);
+LEPP_SDK_API float       lepp_graphics_max_seconds(LeppRuntime* rt);
+// Applies graphicsMaxKb/graphicsMaxSeconds to the CURRENTLY ACTIVE
+// GraphicsInfo worker in place (no engine rebuild) -- mirrors
+// lepp::Runtime::applyGraphicsBudgets().
+LEPP_SDK_API void        lepp_apply_graphics_budgets(LeppRuntime* rt);
+
+// Every GraphicsInfo implementation name (built-ins + DLL-provided ones),
+// for lepp_set_graphics_info_impl().
+LEPP_SDK_API size_t      lepp_graphics_info_impl_count(void);
+LEPP_SDK_API const char* lepp_graphics_info_impl_name(size_t index);
+
+// ── Games (IGame) ────────────────────────────────────────────────────────
+// A game is created from its name (built-in or DLL-provided), wired to the
+// pipeline (its notes go through the translation layer to the engine), the
+// active engine and the GraphicsInfo cache -- kept current across every
+// swap -- and its screen is shown. "None" closes it. Same 1/0 +
+// lepp_last_error() contract as the slot setters. Call lepp_game_tick()
+// once per frame from the thread that owns your UI.
+LEPP_SDK_API size_t      lepp_game_count(void);
+LEPP_SDK_API const char* lepp_game_name(size_t index);
+LEPP_SDK_API int         lepp_set_game(LeppRuntime* rt, const char* name);
+LEPP_SDK_API const char* lepp_current_game(LeppRuntime* rt);
+LEPP_SDK_API void        lepp_game_tick(LeppRuntime* rt);
+// The runtime that is hosting the current game (the one lepp_set_game() last
+// started a game on), or NULL. A game that is a component DLL uses this to
+// reach the pipeline it runs in -- e.g. to pick the GraphicsInfo
+// implementation that feeds it. Call the setters from the host's UI thread
+// (inside the game's tick()), like the host's own UI does.
+LEPP_SDK_API LeppRuntime* lepp_game_host(void);
+// Name of the selected INPUT MODE ("" or "None" when no input is on).
+LEPP_SDK_API const char* lepp_current_input(LeppRuntime* rt);
+
+// ── Event plane (external/SDK callers only -- see this file's own top
+//    comment) ────────────────────────────────────────────────────────────
+// Synchronous: the payload is handed to the active engine before the call
+// returns (serialized with the audio thread, after any queued notes), so it
+// only has to live for the call and MAY contain pointers.
+LEPP_SDK_API void lepp_note_on (LeppRuntime* rt, const void* anything);
+LEPP_SDK_API void lepp_note_off(LeppRuntime* rt, const void* anything);
+// Non-blocking: `size` bytes are COPIED and delivered at the top of the next
+// audio block -- never waits on the audio thread. Only for self-contained
+// payloads (no pointers into your memory). Returns 0 if not taken (muted, no
+// engine, or the engine isn't raw-aware).
+LEPP_SDK_API int  lepp_note_on_copy (LeppRuntime* rt, const void* data, size_t size);
+LEPP_SDK_API int  lepp_note_off_copy(LeppRuntime* rt, const void* data, size_t size);
+
+// ── Audio plane ──────────────────────────────────────────────────────────
+// LiveAudioBus is the SAME single global producer/consumer ring buffer
+// GuitarInputCaptureMode (producer) and IdentityForwardEngine (consumer)
+// already use in-process -- `rt` is accepted for API symmetry/future
+// per-runtime buses but the bus itself is process-global today, exactly as
+// LiveAudioBus::instance()'s own header documents.
+LEPP_SDK_API void   lepp_bus_push(LeppRuntime* rt, const float* data, size_t n);
+LEPP_SDK_API size_t lepp_bus_pull(LeppRuntime* rt, float* out, size_t n);
+// Copies the newest `n` samples the bus holds WITHOUT consuming them (the
+// audio path is untouched). For displays and analysers: a GraphicsInfo
+// implementation can read the live guitar signal here off the audio thread.
+// Returns the number of samples copied (0 if the bus is empty/unconfigured).
+LEPP_SDK_API size_t lepp_bus_peek(LeppRuntime* rt, float* out, size_t n);
+
+// ── Configuration ────────────────────────────────────────────────────────
+// Loads config.json (paths: samples, apiconfig.json, recordings...) into the
+// engine DLL's runtime parameters. Call once before creating runtimes if the
+// defaults don't match the install. 1 = loaded, 0 = not found/invalid.
+LEPP_SDK_API int lepp_load_configuration(const char* configJsonPath);
+
+// ── Component DLLs (see lepp_plugin.h) ───────────────────────────────────
+// Registers component `componentName` (kind = LeppComponentKind) exported by
+// the DLL at `dllPath` under `displayName`; it then appears in the discovery
+// lists above and is selectable with the slot setters like any built-in.
+// Lazy: the DLL loads when the component is first selected -- if it has moved
+// by then, that setter fails and lepp_last_error() says why. 1 = registered.
+LEPP_SDK_API int  lepp_register_plugin(LeppRuntime* rt, int kind, const char* displayName,
+                                       const char* dllPath, const char* componentName);
+LEPP_SDK_API void lepp_unregister_plugin(int kind, const char* displayName);
+
+// Opens a component DLL and lists what it offers (any kind). Returns the
+// component count, or -1 if it's not a LEPP component DLL (reason in
+// lepp_plugin_probe_error()). Results stay valid until the next probe.
+LEPP_SDK_API int         lepp_plugin_probe(const char* dllPath);
+LEPP_SDK_API int         lepp_plugin_probe_kind(int index);     // LeppComponentKind
+LEPP_SDK_API const char* lepp_plugin_probe_name(int index);
+LEPP_SDK_API const char* lepp_plugin_probe_error(void);
+// Non-empty (once) if the last selection of `displayName` failed because its
+// DLL/component could not be loaded (moved, deleted...). Valid until the next call.
+LEPP_SDK_API const char* lepp_plugin_take_load_error(int kind, const char* displayName);
+
+// ── Notes by name ────────────────────────────────────────────────────────
+// "C4" / "note_C#4" style names through the active translation layer to the
+// engine, exactly like a key press. velocity 0..127.
+LEPP_SDK_API void lepp_note_named(LeppRuntime* rt, const char* name, int isOn, int velocity127, int channel);
+
+// ── Component screens ────────────────────────────────────────────────────
+// Every component may have its own window (IVisualizable). action:
+// LEPP_UI_HIDE / LEPP_UI_SHOW / LEPP_UI_TOGGLE / LEPP_UI_QUERY. Returns 1 if the
+// window is visible afterwards, 0 if not, -1 if the slot is empty.
+enum { LEPP_SLOT_INPUT = 1, LEPP_SLOT_LAYER = 2, LEPP_SLOT_AUDIO_API = 3, LEPP_SLOT_ENGINE = 4, LEPP_SLOT_GAME = 5 };
+enum { LEPP_UI_HIDE = 0, LEPP_UI_SHOW = 1, LEPP_UI_TOGGLE = 2, LEPP_UI_QUERY = 3 };
+LEPP_SDK_API int lepp_component_ui(LeppRuntime* rt, int slot, int action);
+LEPP_SDK_API int lepp_component_has_ui(LeppRuntime* rt, int slot);   // 1 if the slot's component can show a screen
+
+// ── Engine channels / resources ──────────────────────────────────────────
+LEPP_SDK_API int       lepp_engine_channel_count(LeppRuntime* rt);          // 0 if no engine
+LEPP_SDK_API void      lepp_engine_set_channel_muted(LeppRuntime* rt, int channel, int muted);
+LEPP_SDK_API long long lepp_engine_memory_bytes(LeppRuntime* rt);           // -1 if the engine doesn't report
+// Loads a VST3 instrument as the engine, by its class name (see lepp_vst3_scan).
+LEPP_SDK_API int       lepp_set_music_engine_vst3(LeppRuntime* rt, const char* vst3Path, const char* className);
+// Re-applies the GraphicsInfo selection/on-off to the current engine (VST3 too).
+LEPP_SDK_API int       lepp_reapply_graphics(LeppRuntime* rt);
+
+// ── Effect chain (owned by the runtime: survives audio-API swaps) ────────
+// Returns a stable effect id (> 0), or 0 on failure (lepp_last_error()).
+LEPP_SDK_API int lepp_effect_add(LeppRuntime* rt, const char* effectName);
+LEPP_SDK_API int lepp_effect_add_vst3(LeppRuntime* rt, const char* vst3Path, const char* className);
+LEPP_SDK_API int lepp_effect_remove(LeppRuntime* rt, int effectId);
+LEPP_SDK_API int lepp_effect_ui(LeppRuntime* rt, int effectId, int action);  // like lepp_component_ui
+
+// ── VST3 discovery ───────────────────────────────────────────────────────
+// Scans a .vst3 bundle/file. kind: 1 = instruments, 2 = effects. Returns the
+// number of matching classes, or -1 (reason in lepp_vst3_scan_error()).
+LEPP_SDK_API int         lepp_vst3_scan(const char* vst3Path, int kind);
+LEPP_SDK_API const char* lepp_vst3_class_name(int index);
+LEPP_SDK_API const char* lepp_vst3_scan_error(void);
+
+// ── GraphicsInfo cache, read from any language ───────────────────────────
+// The active GraphicsInfo implementation's cache: entries newer than
+// `sinceSeq` as one packed blob ([u64 seq][u64 timestamp_us][u32 bytes][payload]...).
+// Returns 1 and fills `out` (valid until the next read), 0 if GraphicsInfo is off.
+typedef struct LeppGraphicsBlob {
+    const void* data;
+    size_t      totalBytes;
+    size_t      entryCount;
+    uint64_t    oldestAvailableSeq;
+    uint64_t    newestSeq;
+    uint64_t    requestedSinceSeq;
+} LeppGraphicsBlob;
+LEPP_SDK_API int      lepp_graphics_read(LeppRuntime* rt, uint64_t sinceSeq, LeppGraphicsBlob* out);
+LEPP_SDK_API uint64_t lepp_graphics_last_seq(LeppRuntime* rt);
+
+// ── Recording location ───────────────────────────────────────────────────
+LEPP_SDK_API const char* lepp_recording_folder(void);
+
+// ── Loop pedal (a footswitch on an audio input) + the Identity looper ────
+// Devices are capture endpoints: open one, run calibration (press the pedal
+// when asked), then every press increments lepp_pedal_press_count().
+LEPP_SDK_API int         lepp_pedal_device_count(void);            // refreshes the list
+LEPP_SDK_API const char* lepp_pedal_device_name(int index);
+LEPP_SDK_API int         lepp_pedal_open(LeppRuntime* rt, int deviceIndex);
+LEPP_SDK_API int         lepp_pedal_is_open(LeppRuntime* rt);
+LEPP_SDK_API void        lepp_pedal_begin_calibration(LeppRuntime* rt);
+LEPP_SDK_API int         lepp_pedal_is_calibrated(LeppRuntime* rt);
+LEPP_SDK_API const char* lepp_pedal_instruction(LeppRuntime* rt);
+LEPP_SDK_API float       lepp_pedal_level(LeppRuntime* rt);
+LEPP_SDK_API float       lepp_pedal_threshold(LeppRuntime* rt);
+LEPP_SDK_API uint64_t    lepp_pedal_press_count(LeppRuntime* rt);
+// Looper: needs IdentityForwardEngine as the active engine (lepp_loop_available).
+LEPP_SDK_API int    lepp_loop_available(LeppRuntime* rt);
+LEPP_SDK_API int    lepp_loop_start_recording(LeppRuntime* rt);
+LEPP_SDK_API int    lepp_loop_is_recording(LeppRuntime* rt);
+// Stops recording; returns the take's length in mono samples (kept inside the
+// runtime until copied out with lepp_loop_copy_take).
+LEPP_SDK_API size_t lepp_loop_stop_recording(LeppRuntime* rt);
+LEPP_SDK_API size_t lepp_loop_copy_take(LeppRuntime* rt, float* out, size_t maxSamples);
+LEPP_SDK_API int    lepp_loop_set_buffer(LeppRuntime* rt, const float* mono, size_t n);   // n = 0 clears
+LEPP_SDK_API int    lepp_loop_set_playing(LeppRuntime* rt, int playing);
+LEPP_SDK_API int    lepp_loop_is_playing(LeppRuntime* rt);
+LEPP_SDK_API int    lepp_loop_has_buffer(LeppRuntime* rt);
+LEPP_SDK_API int    lepp_loop_play_preview(LeppRuntime* rt, const float* mono, size_t n);
+
+// lepp.dll also exports lepp_plugin.h's five lepp_plugin_* functions for
+// all built-in components -- the main DLL is itself a loadable component DLL.
+
+#ifdef __cplusplus
+} // extern "C"
+#endif

@@ -1,0 +1,26 @@
+
+--- 1. Configuring LearnYourNotesWeedReaper ---
+-- Selecting Windows SDK version 10.0.26100.0 to target Windows 10.0.26200.
+-- Configuring done (0.2s)
+-- Generating done (0.1s)
+-- Build files have been written to: C:/Users/james/PycharmProjects/LEPP/AUDIO_ENGINE_CPP/LearnYourNotesWeedReaper/build
+
+--- 2. Building weedreaper_game.dll ---
+MSBuild version 17.14.23+b0019275e for .NET Framework
+
+  PluginExport.cpp
+  PolyPitch.cpp
+  selftest.cpp
+  WeedReaperGame.cpp
+  Generating Code...
+  weedreaper_selftest.vcxproj -> C:\Users\james\PycharmProjects\LEPP\AUDIO_ENGINE_CPP\LearnYourNotesWeedReaper\build\Release\weedreaper_selftest.exe
+  WeedReaperUi.cpp
+  Generating Code...
+     Creating library C:/Users/james/PycharmProjects/LEPP/AUDIO_ENGINE_CPP/LearnYourNotesWeedReaper/build/Release/weedreaper_game.lib and object C:/Users/james/PycharmProjects/LEPP/AUDIO_ENGINE_CPP/LearnYourNotesWeedReaper/build/Release/weedreaper_game.exp
+  weedreaper_game.vcxproj -> C:\Users\james\PycharmProjects\LEPP\AUDIO_ENGINE_CPP\LearnYourNotesWeedReaper\build\Release\weedreaper_game.dll
+  	Copying raylib.dll next to weedreaper_game.dll	Copying the reaper renders next to weedreaper_game.dll
+
+========================================================
+[READY] C:\Users\james\PycharmProjects\LEPP\AUDIO_ENGINE_CPP\LearnYourNotesWeedReaper\build\Release\weedreaper_game.dll
+In LEPP Control: GAME -> Browse DLL... -> pick this file.
+========================================================

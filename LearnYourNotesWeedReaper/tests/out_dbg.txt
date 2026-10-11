@@ -1,0 +1,5 @@
+debug_detect.cpp
+Theory.cpp
+PolyPitch.cpp
+..\src\PolyPitch.cpp(293): warning C4996: 'getenv': This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details.
+Generating Code...

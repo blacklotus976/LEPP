@@ -1,0 +1,102 @@
+{
+  "shaders": [
+    {
+      "name": "Ring Warp",
+      "file": "warp.qsb",
+      "comments": "Creates a polar coordinate ring effect. 'Ratio' adjusts aspect correction.",
+      "parameters": [
+        { "name": "ratio", "type": "real", "default": 1.0 },
+        { "name": "innerRadius", "type": "real", "default": 0.2 },
+        { "name": "outerRadius", "type": "real", "default": 0.5 }
+      ]
+    },
+    {
+      "name": "Complex Power",
+      "file": "complex_powers.qsb",
+      "comments": "Transforms the texture using z^n mapping.",
+      "parameters": [
+        { "name": "n", "type": "real", "default": 2.0 }
+      ]
+    },
+    {
+      "name": "Fisheye",
+      "file": "fisheye.qsb",
+      "comments": "Retro CRT bulge. 'n' is distortion strength.",
+      "parameters": [{ "name": "n", "type": "real", "default": 0.2 }]
+    },
+    {
+      "name": "Kaleidoscope",
+      "file": "kaleidoscope.qsb",
+      "comments": "Symmetric reflection. 'n' is number of slices.",
+      "parameters": [{ "name": "n", "type": "real", "default": 6.0 }]
+    },
+    {
+      "name": "Chromatic",
+      "file": "chromatic.qsb",
+      "comments": "RGB color splitting. 'n' is offset distance.",
+      "parameters": [{ "name": "n", "type": "real", "default": 0.02 }]
+    },
+    {
+      "name": "Wave",
+      "file": "wave.qsb",
+      "comments": "Animated liquid effect. Link 'n' to a timer.",
+      "parameters": [{ "name": "n", "type": "real", "default": 0.0 }]
+    },
+    {
+      "name": "Lorenzo von Matterhorn",
+      "file": "Lorenz2.qsb",
+      "comments": "Stateless attractor warp. Sigma/Rho/Beta define the wing shapes.",
+      "parameters": [
+        { "name": "sigma", "type": "real", "default": 10.0 },
+        { "name": "rho", "type": "real", "default": 28.0 },
+        { "name": "beta", "type": "real", "default": 2.66 },
+        { "name": "dt", "type": "real", "default": 0.005 },
+        {
+          "name": "n",
+          "type": "NumberAnimation",
+          "default": {
+            "target_property": "n",
+            "from": 0,
+            "to": 6.283,
+            "duration": 10000,
+            "loops": "Animation.Infinite",
+            "running": true
+          }
+        }
+      ]
+    },
+    {
+      "name": "Möbius Cassette",
+      "file": "MobiusTape.qsb",
+      "comments": "A 3D twisted tape. Your screen is on the white side; the back is black plastic.",
+      "parameters": [
+        {
+          "name": "beta",
+          "type": "real",
+          "default": 0.8,
+          "comment": "Width of the tape"
+        },
+        {
+          "name": "dt",
+          "type": "real",
+          "default": 0.2,
+          "comment": "Scrolling speed of the piano film"
+        },
+        {
+          "name": "n",
+          "type": "NumberAnimation",
+          "default": {
+            "target_property": "n",
+            "from": 0,
+            "to": 6.283,
+            "duration": 15000,
+            "loops": "Animation.Infinite",
+            "running": true
+          }
+        },
+        { "name": "sigma", "type": "real", "default": 0.0 },
+        { "name": "rho", "type": "real", "default": 0.0 }
+      ]
+    }
+  ]
+}

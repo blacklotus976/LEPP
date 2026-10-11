@@ -1,0 +1,375 @@
+import QtQuick 6.5
+import QtQuick.Controls 6.5
+import QtQuick.Window 6.5
+import QtQuick.Dialogs 6.5
+import QtQuick.Layouts 6.5
+import Qt.labs.folderlistmodel 2.15
+
+ApplicationWindow {
+    id: root
+    width: 1800
+    height: 900
+    title: "LEPP Piano | Modular Workspace"
+    visible: true
+    color: "#111"
+
+    // --- State Properties ---
+    property bool show2D: true
+    property bool show3D: true
+    property bool lockResizer: false
+    property var config: ({})
+    property var whiteKeys: []
+    property var blackKeys: []
+    property var keyMap: ({})
+    property bool showLabels: true
+    property var keyRects: ({})
+
+    // --- NEW: Schema & Plugin Storage ---
+    property var interfaceRules: ({}) // Format: { "2D Free Play": ["onNoteEvent", ...], ... }
+    property var validPlugins: ({})   // Format: { "2D Free Play": [{name: "Hearts", url: "..."}, ...], ... }
+    property var categories: []       // Helper list for Menu iteration
+    property bool interfacesLoaded: false // NEW: Gatekeeper flag
+
+
+    ListModel {
+        id: workspaceModel
+        Component.onCompleted: {
+            append({ "name": "Area 1", "pluginSource": "", "active": true, "pluginName": "" });
+        }
+    }
+
+    // --- Step 1: Interface Scanner ---
+    // --- Step 1: Interface Scanner ---
+    FolderListModel {
+        id: interfaceFolderModel
+        folder: "file:./plugin_interfaces"
+        nameFilters: ["*.qml"]
+        showDirs: false
+    }
+
+    Instantiator {
+        id: interfaceInstantiator
+        model: interfaceFolderModel
+        delegate: Loader {
+            active: true
+            source: model.fileUrl
+            onLoaded: {
+                let obj = item;
+                let cat = (obj.interfaceType || "Unknown") + (obj.isTraining ? " Training" : " Free Play");
+                console.log('>>> Found interface of:', cat)
+
+                let functions = [];
+                for (let prop in obj) {
+                    if (typeof obj[prop] === "function") functions.push(prop);
+                }
+
+                let rules = root.interfaceRules;
+                rules[cat] = functions;
+                root.interfaceRules = rules;
+
+                if (!root.categories.includes(cat)) {
+                    let cats = root.categories;
+                    cats.push(cat);
+                    root.categories = cats;
+                }
+
+                // CRITICAL: Set the flag when the LAST interface is loaded to trigger Step 2
+                if (index === interfaceFolderModel.count - 1) {
+                    console.log(">>> Interfaces registration complete. Unlocking Plugin Scanner...");
+                    root.interfacesLoaded = true;
+                }
+                active = false;
+            }
+        }
+    }
+
+    // --- Step 2: Plugin Scanner ---
+    FolderListModel {
+        id: pluginFolderModel
+        folder: "file:./plugins"
+        nameFilters: ["*.qml"]
+        showDirs: false
+    }
+
+    Instantiator {
+        id: pluginScanner
+        model: pluginFolderModel
+        // This only activates once Step 1 is finished
+        active: root.interfacesLoaded && pluginFolderModel.status === FolderListModel.Ready
+        delegate: Loader {
+            active: true
+            source: model.fileUrl
+            onLoaded: {
+                let obj = item;
+                let cat = (obj.interfaceType || "Unknown") + (obj.isTraining ? " Training" : " Free Play");
+                console.log('>>> Peeking plugin candidate:', obj.pluginName, "for category:", cat)
+
+                if (root.interfaceRules[cat]) {
+                    let required = root.interfaceRules[cat];
+                    let isValid = required.every(fnName => typeof obj[fnName] === "function");
+
+                    if (isValid) {
+                        let groups = root.validPlugins;
+                        if (!groups[cat]) groups[cat] = [];
+
+                        if (!groups[cat].some(p => p.fileSource === model.fileUrl)) {
+                            groups[cat].push({ "displayName": obj.pluginName, "fileSource": model.fileUrl });
+
+                            // REPLACEMENT START: Force QML to see the change
+                            root.validPlugins = groups;
+                            root.validPluginsChanged(); // Manually trigger the signal
+
+                            // Do the same for categories to be safe
+                            let cats = root.categories;
+                            root.categories = []; // Momentarily clear
+                            root.categories = cats;
+                            // REPLACEMENT END
+
+                            console.log(">>> SUCCESS: Validated " + obj.pluginName);
+                        }
+                    } else {
+                        console.log(">>> FAILURE: Plugin", obj.pluginName, "missing functions for", cat);
+                    }
+                } else {
+                    console.log(">>> REJECTED: No interface rule found for", cat);
+                }
+                active = false;
+            }
+        }
+    }
+
+    // --- Plugin & Interface Logic ---
+    function broadcastNote(note, isPressed) {
+        let loaders = [pluginLoader2D, pluginLoader3D];
+        loaders.forEach(loader => {
+            if (loader && loader.active && loader.item && typeof loader.item.onNoteEvent === "function") {
+                loader.item.onNoteEvent(note, isPressed);
+            }
+        });
+    }
+
+    function initializePlugin(loader, errorTextItem) {
+        let item = loader.item;
+        if (!item) return;
+
+        let isValid = item.hasOwnProperty("pluginName") &&
+                      item.hasOwnProperty("onNoteEvent") &&
+                      item.hasOwnProperty("keys");
+
+        if (isValid) {
+            errorTextItem.visible = false;
+            item.keys = root.keyRects;
+            // Feb 3rd Fix: Calibrate height to prevent off-screen spikes
+            if (item.hasOwnProperty("maxHeight")) item.maxHeight = 0.7;
+            console.log(">>> Verified " + item.pluginName);
+        } else {
+            errorTextItem.text = "INCOMPATIBLE PLUGIN\nMissing Interface Props";
+            errorTextItem.visible = true;
+        }
+    }
+
+    // --- Graphics Settings Popup ---
+    Popup {
+        id: graphicsPopup
+        x: parent.width - width - 20; y: 60; width: 350
+        height: Math.min(650, root.height - 100)
+        modal: true; focus: true
+        closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
+        background: Rectangle { color: "#222"; border.color: "#00ffff"; radius: 8 }
+
+        ScrollView {
+            anchors.fill: parent; clip: true
+            ScrollBar.vertical.policy: ScrollBar.AsNeeded
+
+            ColumnLayout {
+                width: parent.width - 25; anchors.margins: 10; spacing: 15
+
+                Label { text: "WORKSPACE SETTINGS"; color: "#00ffff"; font.bold: true; Layout.alignment: Qt.AlignHCenter }
+                Rectangle { Layout.fillWidth: true; height: 1; color: "#444" }
+
+                CheckBox {
+                    text: "Lock Area Resizers"; checked: root.lockResizer
+                    onCheckedChanged: root.lockResizer = checked; palette.text: "white"
+                }
+
+                // --- TOP SCREEN SELECTOR ---
+                // --- TOP SCREEN SELECTOR ---
+                CheckBox { id: check2D; text: "Enable Top Screen"; checked: root.show2D; onCheckedChanged: root.show2D = checked; palette.text: "white" }
+                Button {
+                    id: btn2D
+                    visible: check2D.checked; Layout.fillWidth: true; Layout.leftMargin: 20
+                    text: pluginLoader2D.item ? "Change: " + pluginLoader2D.item.pluginName : "Add Top Plugin +"
+                    onClicked: menu2D.popup()
+
+                    Menu {
+                        id: menu2D
+                        // Use Instantiator to generate Menu objects (Categories)
+                        Instantiator {
+                            model: root.categories
+                            // contentData is the magic "catch-all" for Menu items
+                            onObjectAdded: (index, obj) => menu2D.contentData.push(obj)
+                            onObjectRemoved: (index, obj) => { /* QML handles cleanup */ }
+
+                            delegate: Menu {
+                                id: categorySubMenu
+                                title: modelData // e.g., "2D Free Play"
+
+                                // Nested Instantiator for the actual plugins
+                                Instantiator {
+                                    model: root.validPlugins[modelData] || []
+                                    onObjectAdded: (index, obj) => categorySubMenu.contentData.push(obj)
+
+                                    delegate: MenuItem {
+                                        text: modelData.displayName
+                                        onTriggered: {
+                                            pluginLoader2D.source = modelData.fileSource
+                                            console.log(">>> Loading Top Area: " + modelData.displayName)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // --- BOTTOM SCREEN SELECTOR ---
+                CheckBox { id: check3D; text: "Enable Bottom Screen"; checked: root.show3D; onCheckedChanged: root.show3D = checked; palette.text: "white" }
+                Button {
+                    id: btn3D
+                    visible: check3D.checked; Layout.fillWidth: true; Layout.leftMargin: 20
+                    text: pluginLoader3D.item ? "Change: " + pluginLoader3D.item.pluginName : "Add Bottom Plugin +"
+                    onClicked: menu3D.popup()
+
+                    Menu {
+                        id: menu3D
+                        Instantiator {
+                            model: root.categories
+                            onObjectAdded: (index, obj) => menu3D.contentData.push(obj)
+
+                            delegate: Menu {
+                                id: categorySubMenu3D
+                                title: modelData
+                                Instantiator {
+                                    model: root.validPlugins[modelData] || []
+                                    onObjectAdded: (index, obj) => categorySubMenu3D.contentData.push(obj)
+
+                                    delegate: MenuItem {
+                                        text: modelData.displayName
+                                        onTriggered: {
+                                            pluginLoader3D.source = modelData.fileSource
+                                            console.log(">>> Loading Bottom Area: " + modelData.displayName)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    header: ToolBar {
+        background: Rectangle { color: "#222" }
+        RowLayout {
+            anchors.fill: parent; anchors.leftMargin: 10; anchors.rightMargin: 10
+            Label { text: "LEPP PIANO"; color: "#00ffff"; font.bold: true; font.pixelSize: 16 }
+            Item { Layout.fillWidth: true }
+            Button { text: "⚙ Graphics"; onClicked: graphicsPopup.open() }
+            Button { text: "Settings"; onClicked: if(backend) backend.showSettings() }
+        }
+    }
+
+    SplitView {
+        anchors.fill: parent; orientation: Qt.Vertical
+        handle: Rectangle {
+            implicitHeight: root.lockResizer ? 1 : 4
+            color: root.lockResizer ? "transparent" : (SplitHandle.pressed ? "#00ffff" : "#333")
+            MouseArea { anchors.fill: parent; enabled: !root.lockResizer; cursorShape: root.lockResizer ? Qt.ArrowCursor : Qt.SplitVCursor }
+        }
+
+        Rectangle {
+            id: area2D; visible: root.show2D; SplitView.preferredHeight: 300; SplitView.fillHeight: true; color: "transparent"; clip: true
+            Loader { id: pluginLoader2D; anchors.fill: parent; active: root.show2D; onLoaded: root.initializePlugin(pluginLoader2D, err2D) }
+            Text { id: err2D; anchors.centerIn: parent; color: "#ff4444"; font.bold: true; visible: false; horizontalAlignment: Text.AlignHCenter }
+        }
+
+        Rectangle {
+            id: area3D; visible: root.show3D; SplitView.preferredHeight: 300; SplitView.fillHeight: true; color: "transparent"; clip: true
+            Loader { id: pluginLoader3D; anchors.fill: parent; active: root.show3D; onLoaded: root.initializePlugin(pluginLoader3D, err3D) }
+            Text { id: err3D; anchors.centerIn: parent; color: "#ff4444"; font.bold: true; visible: false; horizontalAlignment: Text.AlignHCenter }
+        }
+
+        Item {
+            id: pianoSection; SplitView.preferredHeight: 250; SplitView.fillHeight: false
+            Rectangle { anchors.fill: parent; color: "#151515"; z: -1 }
+            Row {
+                id: whiteKeysRow; anchors.fill: parent
+                Repeater {
+                    model: whiteKeys.length
+                    Rectangle {
+                        id: wKey; width: pianoSection.width / whiteKeys.length; height: pianoSection.height
+                        border.color: "black"; radius: 2; color: pressed ? "darkgray" : "white"
+                        property bool pressed: false; property string note: whiteKeys[index]
+                        Component.onCompleted: root.keyRects[note] = wKey
+                        Text { anchors.bottom: parent.bottom; anchors.bottomMargin: 5; anchors.horizontalCenter: parent.horizontalCenter; text: showLabels ? note : ""; color: "black"; font.pixelSize: 10 }
+                        MouseArea {
+                            anchors.fill: parent
+                            onPressed: { wKey.pressed = true; root.broadcastNote(wKey.note, true); if(backend) backend.note_on(wKey.note); }
+                            onReleased: { wKey.pressed = false; root.broadcastNote(wKey.note, false); if(backend) backend.note_off(wKey.note); }
+                        }
+                    }
+                }
+            }
+            Repeater {
+                model: blackKeys.length
+                Rectangle {
+                    id: bKey; width: (pianoSection.width / whiteKeys.length) * 0.7; height: pianoSection.height * 0.6; z: 2; radius: 2
+                    color: pressed ? "#333" : "black"; property bool pressed: false; property string note: blackKeys[index]
+                    Component.onCompleted: root.keyRects[note] = bKey
+                    x: {
+                        let blackMap = { "C#": "C", "D#": "D", "F#": "F", "G#": "G", "A#": "A" }
+                        let noteName = note.includes("#") ? note.slice(0,2) : note.slice(0,1)
+                        let leftWhite = blackMap[noteName] + note.slice(noteName.length)
+                        let idx = whiteKeys.indexOf(leftWhite)
+                        return idx >= 0 ? (idx + 1) * parent.width / whiteKeys.length - width / 2 : 0
+                    }
+                    MouseArea {
+                        anchors.fill: parent
+                        onPressed: { bKey.pressed = true; if(backend) backend.note_on(bKey.note); root.broadcastNote(bKey.note, true); }
+                        onReleased: { bKey.pressed = false; if(backend) backend.note_off(bKey.note); root.broadcastNote(bKey.note, false); }
+                    }
+                }
+            }
+        }
+    }
+
+    Component.onCompleted: {
+        if (backend) {
+            config = backend.backendConfig; whiteKeys = config.WHITE_KEYS;
+            blackKeys = config.BLACK_KEYS.filter(n => n !== ""); keyMap = config.KEYBOARD_BINDINGS; showLabels = config.SHOW_NOTE_LABELS;
+        }
+    }
+
+    Item {
+        focus: true
+        Keys.onPressed: (event) => {
+            if (!event.isAutoRepeat) {
+                let noteName = keyMap[event.text.toUpperCase()];
+                if (noteName && root.keyRects[noteName]) {
+                    root.keyRects[noteName].pressed = true; root.broadcastNote(noteName, true);
+                    if (backend) backend.note_on(noteName);
+                }
+            }
+        }
+        Keys.onReleased: (event) => {
+            if (!event.isAutoRepeat) {
+                let noteName = keyMap[event.text.toUpperCase()];
+                if (noteName && root.keyRects[noteName]) {
+                    root.keyRects[noteName].pressed = false; root.broadcastNote(noteName, false);
+                    if (backend) backend.note_off(noteName);
+                }
+            }
+        }
+    }
+}

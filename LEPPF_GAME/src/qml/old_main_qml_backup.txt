@@ -1,0 +1,537 @@
+import QtQuick 6.5
+import QtQuick.Controls 6.5
+import QtQuick.Window 6.5
+import QtQuick.Dialogs 6.5   // <-- correct for Qt 6.5
+import 'SoundEngine'   1.0
+
+ApplicationWindow {
+    id: root
+    width: 1800
+    height: 600
+    title: "LEPP Piano"
+    visible: true
+    color: "#222"
+
+
+    // Instantiate C++ backend
+    // Instantiate C++ backend
+    // AudioEngine {
+    //     id: audioBackend
+    //     Component.onCompleted: {
+    //         noteOn("C4")
+    //         noteOff("C4")
+    //     }
+    // }
+
+
+    // -----------------------------
+    // Config dictionary from backend
+    // -----------------------------
+    property var config: {}
+    property var whiteKeys: []
+    property var blackKeys: []
+    property var keyMap: {}
+    property bool showLabels: true
+    property string mode: "freeplay"  // "freeplay" or "computer_practice"
+    property string selectedMidi: ""
+    property var fallingNotes: []
+    property real playStartTime: 0
+    property var keyRects: {}  // maps note name -> rectangle
+
+
+
+
+    function pressKey(noteName, duration=200) {
+        var keyRect = keyRects[noteName]
+        if (!keyRect) return
+
+        keyRect.pressed = true
+        // Qt.callLater(function() {
+        //     keyRect.pressed = false
+        // }, duration)
+    }
+    function scheduleNotePress(noteObj) {
+        var now = Date.now()/1000
+        var delay = (noteObj.start_time - (now - playStartTime)) * 1000
+        if (delay < 0) delay = 0
+
+        Qt.callLater(function() {
+            var keyRect = keyRects[noteObj.note]
+            if (!keyRect) return
+
+            keyRect.pressed = true
+
+            backend.note_on(noteObj.note)
+
+            // release after note duration
+            Qt.callLater(function() {
+                keyRect.pressed = false
+                backend.note_off(noteObj.note)
+
+            }, noteObj.duration * 1000)
+        }, delay)
+    }
+
+
+
+
+
+
+    FileDialog {
+        id: midiFileDialog
+        title: "Select MIDI File"
+        nameFilters: ["MIDI files (*.mid *.midi)"]
+
+        onAccepted: {
+            if (selectedFiles.length > 0) {
+                selectedMidi = selectedFiles[0]
+                // console.log("Loading MIDI:", selectedMidi)
+                backend.loadMidiFile(selectedMidi)
+                // console.log("Waiting for backend.fallingNotes to update...")
+
+                // start play in the signal callback (after fallingNotesUpdatedSignal)
+                if (mode === "computer_practice") {
+                    backend.startComputerPlay()
+                    playStartTime = Date.now() / 1000
+                    fallingTimer.start()
+                }
+            }
+        }
+
+
+        onRejected: {
+            console.log("File selection cancelled")
+        }
+    }
+
+    Timer {
+        id: fallingTimer
+        interval: 16  // ~60 FPS
+        repeat: true
+        running: false
+        onTriggered: {
+            // console.log("Falling timer triggered")
+            fallingNotesCanvas.requestPaint()
+        }
+    }
+
+
+    Component.onCompleted: {
+        if (backend) {
+            config = backend.backendConfig
+            whiteKeys = config.WHITE_KEYS
+            blackKeys = config.BLACK_KEYS.filter(n => n !== "")
+            keyMap = config.KEYBOARD_BINDINGS
+            showLabels = config.SHOW_NOTE_LABELS
+
+
+            config = backend.backendConfig
+            whiteKeys = config.WHITE_KEYS
+            blackKeys = config.BLACK_KEYS.filter(n => n !== "")
+            keyMap = config.KEYBOARD_BINDINGS
+            showLabels = config.SHOW_NOTE_LABELS
+
+            // Initialize keyRects upfront
+            keyRects = {}
+            for (var i = 0; i < whiteKeys.length; i++) keyRects[whiteKeys[i]] = null
+            for (var j = 0; j < blackKeys.length; j++) keyRects[blackKeys[j]] = null
+        }
+    }
+
+    Column {
+        anchors.fill: parent
+        spacing: 0
+
+        // -----------------------------
+        // Top section
+        // -----------------------------
+        Rectangle {
+            width: parent.width
+            height: parent.height * 0.6
+            color: "#333"
+
+            Row {
+                anchors.top: parent.top
+                anchors.left: parent.left
+                spacing: 10
+
+                Rectangle {
+                    width: 120
+                    height: 40
+                    color: "#4CAF50"
+                    radius: 5
+                    Text { anchors.centerIn: parent; text: "Settings"; color: "black" }
+                    MouseArea { anchors.fill: parent; onClicked: backend.showSettings() }
+                }
+
+                Rectangle {
+                    width: 120
+                    height: 40
+                    color: "#2196F3"
+                    radius: 5
+                    Text { anchors.centerIn: parent; text: mode === "freeplay" ? "Freeplay" : "Computer Practice"; color: "black" }
+                    MouseArea {
+                        anchors.fill: parent
+                        onClicked: {
+                            if (mode === "freeplay") {
+                                mode = "computer_practice"
+                            } else {
+                                mode = "freeplay"
+                            }
+                        }
+                    }
+                }
+
+                // -----------------------------
+                // Select MIDI button (only for Computer Practice)
+                // -----------------------------
+                Rectangle {
+                    width: 150
+                    height: 40
+                    visible: mode === "computer_practice"
+                    color: "#FF9800"
+                    radius: 5
+                    Text { anchors.centerIn: parent; text: selectedMidi === "" ? "Select MIDI" : selectedMidi.split("/").pop(); color: "black" }
+
+                    MouseArea {
+                        anchors.fill: parent
+                        onClicked: {
+                            midiFileDialog.open()
+                        }
+                    }
+
+
+
+                }
+
+                // -----------------------------
+                // Play MIDI button
+                // -----------------------------
+                Rectangle {
+                    width: 120
+                    height: 40
+                    visible: mode === "computer_practice" && selectedMidi !== ""
+                    color: "#FF5722"
+                    radius: 5
+                    Text { anchors.centerIn: parent; text: "Play MIDI"; color: "black" }
+
+                    MouseArea {
+                        anchors.fill: parent
+                        onClicked: {
+                            backend.startComputerPlay()
+                            playStartTime = Date.now() / 1000
+                            for (var i = 0; i < fallingNotes.length; i++) {
+                                fallingNotes[i].active = true
+                                fallingNotes[i].y = undefined
+                            }
+                            fallingTimer.start()
+
+                        }
+                    }
+                }
+
+            }
+        }
+
+
+
+        // -----------------------------
+        // Piano section
+        // -----------------------------
+        Item {
+            id: pianoSection
+            width: parent.width
+            height: parent.height * 0.4
+            focus: true
+
+            Canvas {
+                id: fallingNotesCanvas
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.top: parent.top
+                height: parent.height
+                z: 10
+                focus: true
+
+                onPaint: {
+                    var ctx = getContext("2d")
+                    ctx.clearRect(0, 0, width, height)
+
+                    if (!fallingNotes || fallingNotes.length === 0) {
+                        // console.log("No falling notes to draw")
+                        return
+                    }
+
+                    var now = Date.now() / 1000
+                    var currentTime = now - playStartTime
+
+                    var keyTop = whiteKeysRow.y
+                    var keyHeight = whiteKeysRow.height
+                    var speed = 200
+                    var whiteKeyWidth = whiteKeysRow.width / whiteKeys.length
+
+                    // ===== DEBUG BORDERS =====
+                    ctx.strokeStyle = "red"
+                    ctx.lineWidth = 2
+                    ctx.strokeRect(0, 0, width, height)
+
+                    ctx.strokeStyle = "yellow"
+                    ctx.beginPath()
+                    ctx.moveTo(0, keyTop)
+                    ctx.lineTo(width, keyTop)
+                    ctx.stroke()
+
+                    ctx.strokeStyle = "cyan"
+                    ctx.beginPath()
+                    ctx.moveTo(0, 0)
+                    ctx.lineTo(width, 0)
+                    ctx.stroke()
+
+                    for (var i = 0; i < fallingNotes.length; i++) {
+                        var note = fallingNotes[i]
+                        if (!note.active)
+                            continue
+                        if (note.active && note.start_time <= (Date.now()/1000 - playStartTime)) {
+                            pressKey(note.note, note.duration * 1000)  // duration in ms
+    }
+
+                        // --- compute elapsed EARLY ---
+                        var elapsed = currentTime - note.start_time
+
+                        // DEBUG EVEN IF NOT STARTED
+                        if (i < 5) {
+                            // console.log(
+                            //     "NOTE RAW",
+                            //     note.note,
+                            //     "start:", note.start_time.toFixed(2),
+                            //     "elapsed:", elapsed.toFixed(2),
+                            //     "key_index:", note.key_index
+                            // )
+                        }
+
+                        // Spawn notes BEFORE they start
+                        var noteHeight = keyHeight * note.duration
+                        var noteWidth = note.is_black ? whiteKeyWidth * 0.7 : whiteKeyWidth
+                        var x = note.key_index * whiteKeyWidth
+
+                        // Start above canvas
+                        var y = keyTop - elapsed * speed - noteHeight
+
+                        // Skip if totally offscreen
+                        if (y > height || y + noteHeight < -200)
+                            continue
+
+                        if (i < 5) {
+                            // console.log(
+                            //     "DRAW",
+                            //     note.note,
+                            //     "x:", x.toFixed(1),
+                            //     "y:", y.toFixed(1),
+                            //     "h:", noteHeight.toFixed(1)
+                            // )
+                        }
+
+                        ctx.fillStyle = "red" //note.colour || "orange"
+                        ctx.fillRect(x, y, noteWidth, noteHeight)
+                    }
+                }
+
+
+
+
+            }
+
+
+
+            // Keyboard input
+            Keys.onPressed: (event) => {
+                if (!event.isAutoRepeat) {
+                    let key = event.text.toUpperCase()
+                    if (keyMap[key]) backend.note_on(keyMap[key])
+                }
+            }
+            Keys.onReleased: (event) => {
+                if (!event.isAutoRepeat) {
+                    let key = event.text.toUpperCase()
+                    if (keyMap[key]) backend.note_off(keyMap[key])
+                }
+            }
+            Component.onCompleted: {
+                Qt.callLater(() => {
+                    // console.log("Layout ready, requesting paint")
+                    fallingNotesCanvas.requestPaint()
+                })
+            }
+
+            // -----------------------------
+            // White keys
+            // -----------------------------
+            Row {
+                id: whiteKeysRow
+                anchors.bottom: parent.bottom
+                spacing: 0
+
+                Repeater {
+                    model: whiteKeys.length
+                    Rectangle {
+                        width: pianoSection.width / whiteKeys.length
+                        height: pianoSection.height
+                        border.color: "black"
+                        border.width: 1
+                        radius: 3
+
+                        property bool pressed: false
+                        property string note: whiteKeys[index]
+
+                        // assign this rectangle to keyRects for animation
+                        Component.onCompleted: {
+                            keyRects[note] = Qt.binding(() => this)
+                        }
+
+                        color: pressed ? (config.LARGE_KEY_PRESSED_COLOUR || "darkgray")
+                                        : (config.LARGE_KEYS_COLOUR || "white")
+
+                        Text {
+                            anchors.bottom: parent.bottom
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            text: showLabels ? note : ""
+                            color: "black"
+                            font.pixelSize: Math.max(10, parent.width / whiteKeys.length * 0.25)
+                        }
+
+                        MouseArea {
+                            anchors.fill: parent
+                            onPressed: {
+                                parent.pressed = true
+
+                                backend.note_on(parent.note)
+                            }
+                            onReleased: {
+                                parent.pressed = false
+
+                                backend.note_off(parent.note)
+                            }
+                            onExited: {
+                                if (parent.pressed) {
+                                    parent.pressed = false
+
+                                    backend.note_off(parent.note)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+
+            // -----------------------------
+            // Black keys
+            // -----------------------------
+            Repeater {
+                model: blackKeys.length
+                Rectangle {
+                    width: pianoSection.width / whiteKeys.length * 0.7
+                    height: pianoSection.height * 0.6
+                    z: 2
+                    radius: 3
+
+                    property bool pressed: false
+                    property string note: blackKeys[index]
+
+                    // assign this rectangle to keyRects for animation
+                    Component.onCompleted: {
+                        keyRects[note] = Qt.binding(() => this)
+                    }
+
+                    color: pressed ? (config.SMALL_KEY_PRESSED_COLOUR || "darkgray")
+                                    : (config.SMALL_KEYS_COLOUR || "black")
+
+                    // position black keys over correct white keys
+                    x: {
+                        let blackMap = { "C#": "C", "D#": "D", "F#": "F", "G#": "G", "A#": "A" }
+                        let noteName = note.includes("#") ? note.slice(0,2) : note.slice(0,1)
+                        let octave = note.slice(noteName.length)
+                        let leftWhite = blackMap[noteName] + octave
+                        let idx = whiteKeys.indexOf(leftWhite)
+                        return idx >= 0
+                            ? (idx + 1) * parent.width / whiteKeys.length - width / 2
+                            : 0
+                    }
+
+                    Text {
+                        anchors.bottom: parent.bottom
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        color: "white"
+                        font.pixelSize: Math.max(10, parent.width / whiteKeys.length * 0.2)
+                        text: showLabels ? note : ""
+                    }
+
+                    MouseArea {
+                        anchors.fill: parent
+                        onPressed: {
+                            parent.pressed = true
+
+                            backend.note_on(parent.note)
+                        }
+                        onReleased: {
+                            parent.pressed = false
+
+                            backend.note_off(parent.note)
+                        }
+                        onExited: {
+                            if (parent.pressed) {
+                                parent.pressed = false
+
+                                backend.note_off(parent.note)
+                            }
+                        }
+                    }
+                }
+            }
+
+
+
+        }
+    }
+
+    // -----------------------------
+    // Reload config dynamically
+    // -----------------------------
+    Connections {
+        target: backend
+        onConfigUpdatedSignal: {
+            if (backend) {
+                config = backend.backendConfig
+                whiteKeys = config.WHITE_KEYS
+                blackKeys = config.BLACK_KEYS.filter(n => n !== "")
+                keyMap = config.KEYBOARD_BINDINGS
+                showLabels = config.SHOW_NOTE_LABELS
+            }
+        }
+
+        onFallingNotesUpdatedSignal: {
+            // console.log("QML received falling notes:", backend.fallingNotes.length)
+
+            fallingNotes = backend.fallingNotes.map(n => ({
+                note: n.note,
+                start_time: Number(n.start_time),
+                duration: Number(n.duration),
+                key_index: Number(n.key_index),
+                is_black: n.is_black,
+                colour: n.colour || "orange",
+                active: true,
+                y: undefined
+            }))
+
+            // Schedule each note press
+            for (var i = 0; i < fallingNotes.length; i++) {
+                scheduleNotePress(fallingNotes[i])
+            }
+            //
+            // console.log("QML fallingNotes copied:", fallingNotes.length)
+            // immediately trigger a repaint
+            fallingNotesCanvas.requestPaint()
+        }
+    }
+
+}

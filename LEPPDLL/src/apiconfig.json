@@ -1,0 +1,340 @@
+{
+  "AUDIO_DRIVERS": {
+    "PortAudio_STABLE_V0": {
+      "metadata": {
+        "os": "All",
+        "description": "Legacy Monolithic PortAudio.\n• Maximum compatibility across all hardware and OS types.\n• Best used as a bulletproof fallback if native drivers fail."
+      },
+      "params": {
+        "buffer_size": 2048,
+        "device_id": -1
+      }
+    },
+    "PortAudio": {
+      "metadata": {
+        "os": "All",
+        "description": "Standard shared mode audio through the OS mixer.\n• Moderate latency.)."
+      },
+      "params": {
+        "buffer_size": 2048,
+        "device_id": -1
+      }
+    },
+    "WASAPI_Exclusive": {
+      "metadata": {
+        "os": "Windows",
+        "description": "Native Windows Core Audio.\n• Attempts EXCLUSIVE MODE for ultra-low latency (~3ms to 5ms).\n• Takes complete control of the soundcard (mutes other apps while active).\n• If your hardware rejects it, it falls back to Shared Mode at the device's own rate (low-latency period, no conversion).\n• device: 'default', an index, or part of the name (e.g. 'UGM192'). buffer_size 0 = the device minimum. sample_rate 'device' = the whole engine runs at the device's rate.\n• Best for high-performance Windows native audio."
+      },
+      "params": {
+        "device": "default",
+        "exclusive": "true",
+        "buffer_size": 0,
+        "sample_rate": "device"
+      }
+    },
+    "ASIO_Engine": {
+      "metadata": {
+        "os": "Windows",
+        "description": "Native Direct-to-Metal ASIO Backend. Built for professional external audio interfaces.\n\n[DRIVERS (Change in params)]\n• 'FlexASIO': Highly recommended. Safe, polite, and routes audio perfectly while letting other apps play.\n• 'ASIO4ALL v2': Aggressive, ultra-low latency. Will mute all other Windows apps.\n\n[ROUTING / NO SOUND?]\nWe do not control ASIO4ALL routing (yet). If audio plays from your monitor instead of headphones, open the green ASIO4ALL system tray icon (bottom right of Windows) and manually turn on your headphones.\n\n[CRASH RECOVERY]\nIf a hard crash leaves a permanent buzzing sound in your ears:\n1. Click Start and type 'Services'.\n2. Find 'Windows Audio', right-click, and select 'Restart'.\n\n[FIND INSTALLED DRIVERS]\nTo see all drivers installed on your PC, paste this into PowerShell:\nGet-ChildItem -Path HKLM:\\SOFTWARE\\ASIO"
+      },
+      "params": {
+        "driver_name": "ASIO 2.0 - ESI UGM192",
+        "buffer_size": 64,
+        "sample_rate": "device",
+        "guitar_input": "auto",
+        "input_gain_db": "0"
+      }
+    }
+  },
+  "MUSIC_ENGINES": {
+    "LEPPEW": {
+      "metadata": {
+        "description": "High-performance native SoA sampler."
+      },
+      "params": {}
+    },
+    "LEPPEW_Legacy": {
+      "metadata": {
+        "description": "High-performance native SoA sampler."
+      },
+      "params": {}
+    },
+    "SpectralEngine": {
+      "metadata": {
+        "description": "Fourier-based Spectral Synthesis Engine."
+      },
+      "params": {
+        "soft_volume_drop": "0.6",
+        "soft_lpf_cutoff": "2000.0",
+        "sostenuto_tolerance_ms": "10.0"
+      }
+    },
+    "Maximilian": {
+      "metadata": {
+        "description": "Algorithmic synthesis engine."
+      },
+      "params": {
+        "wave_type": "1",
+        "attack": "10.0",
+        "decay": "10.0",
+        "sustain": "1.0",
+        "release": "300.0",
+        "filter_cutoff": "20000.0",
+        "filter_resonance": "1.0",
+        "lfo_freq": "0.0",
+        "lfo_pitch_depth": "0.0",
+        "glide_time_ms": "0.0",
+        "volume": "0.20",
+        "soft_volume_drop": "0.6"
+      }
+    },
+    "SoundFontEngine": {
+      "metadata": {
+        "description": "Professional SF2 MIDI Instrument Player."
+      },
+      "params": {
+        "sf2_file": "C:\\Users\\james\\Downloads\\FluidR3_GM.sf2",
+        "preset": "0",
+        "volume": "1.0",
+        "velocity": "0.85",
+        "max_voices": "64",
+        "tuning": "0.0",
+        "pan": "0.5",
+        "soft_volume_drop": "0.6",
+        "soft_lpf_cutoff": "2000.0",
+        "sostenuto_tolerance_ms": "10.0",
+        "_comment_alternate_sf2": "C:\\Users\\james\\Downloads\\SALC5-Light-SF-v2_7\\SalC5Light2.sf2"
+      }
+    },
+    "EMAEngine": {
+      "metadata": {
+        "description": "True track-coupled matrix derivative EMA instrument engine."
+      },
+      "params": {
+        "ema_file": "C:\\Users\\james\\PycharmProjects\\hedging\\Futures_Statistics\\NN\\Xristoforia_collections\\MODELS_FROM_MY_GRANDPAS_BASEMENT\\Utilities\\instrument.ema",
+        "open_ui": "1",
+        "use_residual": "0",
+        "use_residual_to_interpolation": "1",
+        "interpolation_mode": "imagination",
+        "WeightDistanceRelationLever": "1.0",
+        "WeightStrictLever": "0.25",
+        "ClashingClonesLever": "0.5",
+        "master_volume": "0.7",
+        "lpf_cutoff_hz": "20000.0",
+        "soft_clip": "0.8",
+        "_example_sound_effects_water": "[{\"type\":\"water\",\"open_ui\":\"1\",\"mix\":\"0.7\",\"murk\":\"850\",\"resonance\":\"1.6\",\"sway\":\"0.55\",\"sway_rate\":\"0.28\",\"wobble\":\"0.30\",\"wobble_rate\":\"1.2\",\"bubbles\":\"0.4\",\"bubble_rate\":\"3\",\"bubble_tone\":\"0.5\",\"flow\":\"0.25\",\"flow_rate\":\"0.5\",\"space\":\"0.3\",\"drive\":\"0.25\"}]",
+        "_example_sound_effects_amp": "[{\"type\":\"amp\",\"open_ui\":\"1\",\"amp_model\":\"clean\",\"drive\":\"1.5\",\"output_volume\":\"0.7\"}]",
+        "_note_sound_effects": "Rename an _example_* key to 'sound_effects' to apply it, or pick it live from the VisualTest 'Sound Effect' combo. Effects are source-agnostic (work on any engine)."
+      }
+    },
+    "ExperimentalMathEngine": {
+      "metadata": {
+        "description": "Fractional / complex / matrix-order derivative synth."
+      },
+      "params": {
+        "mode": "sin_spectrum",
+        "ema_file": "C:\\Users\\james\\party\\piano_sin_spectrum.ema",
+        "total_waves": "32",
+        "fractal_a": "-1 - 0.7i",
+        "matrix": "[[0.15+0.05i, 0.08-0.02i, 0.04, 0.02, 0.01], [0.08+0.02i, 0.15-0.05i, 0.08+0.01i, 0.04, 0.02], [0.04, 0.08-0.01i, 0.15+0.04i, 0.08-0.02i, 0.04], [0.02, 0.04, 0.08+0.02i, 0.15-0.04i, 0.08+0.01i], [0.01, 0.02, 0.04, 0.08-0.01i, 0.15+0.03i]]",
+        "matrix_mutation": "A0 * (1 + 0.05 * sin(2 * pi * 3 * t) + 0.02 * exp(-2 * t))",
+        "matrix_scale": "0.12",
+        "buffer_size": "512",
+        "adsr_attack": "0.95",
+        "adsr_decay": "0.845",
+        "adsr_sustain": "0.4475",
+        "adsr_release": "2.127",
+        "adsr_attack_expr": "A * (1 + (-0.000081) * k / total_waves) * exp(0.484 * log(f / 440))",
+        "adsr_decay_expr": "D * exp(0.4999 * k / total_waves) * exp((-0.2227) * log(f / 440))",
+        "adsr_sustain_expr": "",
+        "adsr_release_expr": "R",
+        "envelope_expr": "",
+        "sawtooth_k": "1.09088 - 0.072414i",
+        "adsr_max_note_sec": "4.0",
+        "inharm_stretch": "0.00041",
+        "preserve_phase_limit_on_mutation_expr": "0",
+        "master_volume": "0.4",
+        "lpf_cutoff_hz": "5999.91",
+        "soft_clip_amount": "1.316",
+        "synthesis_gain": "0.15482",
+        "respect_nyquist": "1",
+        "total_waves_expr": "",
+        "circle_point": "6283",
+        "base_series_expr": "exp(3.78e-07 + (-1.20045)*log(n) + (-0.00058)*log(n)*log(n) + (-0.00094)*n + (-0.00456)*n*n + 1i*((-0.05953) + (-0.000045)*log(n) + (-0.05953)*n + (-0.000070)*sin(1.0*log(n))))",
+        "noise_gain": "0.0",
+        "noise_attack": "0.002",
+        "noise_decay": "0.3",
+        "noise_lowcut": "500.0",
+        "noise_highcut": "8000.0"
+      }
+    },
+    "DrumEngine": {
+      "metadata": {
+        "description": "Modal-synthesis drums: each key = a circular membrane whose radius(width)/height(shell)/material/shape set its inharmonic modes. Opens an editable panel (add drums, set geometry, HIT to test). e.g. radius 6 + height 10 = boomy marching bass drum; radius 3 + height 2 = thin tight drum."
+      },
+      "params": {
+        "num_drums": "3",
+        "open_ui": "1",
+        "master_volume": "0.7",
+        "soft_clip": "0.7"
+      }
+    },
+    "GuitarStringEngine": {
+      "metadata": {
+        "description": "From-scratch waveguide (Karplus-Strong) string engine: N independent plucked strings, live fret retune with energy carry-over. Fractional-delay tuning (accurate pitch), optional 'stiffness' for inharmonic partials. BARE by default; add a 'sound_effects' amp chain to colour it."
+      },
+      "params": {
+        "num_strings": "3",
+        "loop_gain": "0.998",
+        "brightness": "0.30",
+        "stiffness": "0.0",
+        "pluck_level": "0.5",
+        "swell_drive": "0.0030",
+        "rehit_damp": "0.30",
+        "min_freq_hz": "40.0",
+        "master_volume": "0.6",
+        "soft_clip": "0.8"
+      }
+    },
+    "IdentityForwardEngine": {
+      "metadata": {
+        "description": "Live passthrough: forwards a plugged-in guitar (captured via the GuitarInputCapture input mode) straight into the sound-effect chain — i.e. a real amp-modeling path. Pair with input mode 'GuitarInputCapture'."
+      },
+      "params": {
+        "input_trim": "1.0",
+        "sound_effects": "[{\"type\":\"amp\",\"open_ui\":\"1\",\"amp_model\":\"lead\",\"drive\":\"3.0\",\"bass\":\"5\",\"mid\":\"6\",\"treble\":\"6\",\"master\":\"6\",\"sag\":\"0.3\",\"presence\":\"6\",\"resonance\":\"5\",\"cabinet_type\":\"4x12\",\"mic_axis\":\"0.6\",\"room\":\"0.1\",\"width\":\"0.3\",\"output_volume\":\"0.7\"}]"
+      }
+    }
+  },
+  "INPUT_MODES": {
+    "NativeKeyboardHook": {
+      "metadata": {
+        "os": "Windows",
+        "description": "Low-level global keyboard hook."
+      },
+      "params": {
+        "Space": "sustain",
+        "Shift": "sostenuto",
+        "Ctrl": "soft",
+        "Z": "note_C3",
+        "S": "note_C#3",
+        "X": "note_D3",
+        "D": "note_D#3",
+        "C": "note_E3",
+        "V": "note_F3",
+        "G": "note_F#3",
+        "B": "note_G3",
+        "H": "note_G#3",
+        "N": "note_A3",
+        "J": "note_A#3",
+        "M": "note_B3",
+        ",": "note_C4",
+        "L": "note_C#4",
+        ".": "note_D4",
+        ";": "note_D#4",
+        "/": "note_E4",
+        "Q": "note_F4",
+        "2": "note_F#4",
+        "W": "note_G4",
+        "3": "note_G#4",
+        "E": "note_A4",
+        "4": "note_A#4",
+        "R": "note_B4",
+        "T": "note_C5",
+        "6": "note_C#5",
+        "Y": "note_D5",
+        "7": "note_D#5",
+        "U": "note_E5",
+        "I": "note_F5",
+        "9": "note_F#5",
+        "O": "note_G5",
+        "0": "note_G#5",
+        "P": "note_A5",
+        "[": "note_A#5",
+        "]": "note_B5",
+        "'": "note_C6",
+        "A": "note_C#6",
+        "F": "note_D6",
+        "K": "note_D#6",
+        "1": "note_E6",
+        "5": "note_F6",
+        "8": "note_F#6",
+        "Tab": "note_G6",
+        "Alt": "note_G#6",
+        "Esc": "note_A6",
+        "Backspace": "note_A#6",
+        "Enter": "note_B6",
+        "Up": "note_C7",
+        "Down": "note_C#7",
+        "Left": "note_D7",
+        "Right": "note_D#7"
+      }
+    },
+    "MIDI": {
+      "metadata": {
+        "os": "All",
+        "description": "Standard MIDI input via RtMidi."
+      },
+      "params": {
+        "port": "-1"
+      }
+    },
+    "GuitarFretboardInput": {
+      "metadata": {
+        "os": "Windows",
+        "description": "QWERTY-as-guitar-fretboard: edge keys per row engage/pick a string, the rest of that row are frets. Pair with the GuitarStringEngine music engine."
+      },
+      "params": {
+        "open_ui": "1",
+        "tuning": "{\"Tab\":\"E2\",\"CapsLock\":\"A2\",\"LeftShift\":\"D3\"}",
+        "fret_rows": "{\"Tab\":[\"Q\",\"W\",\"E\",\"R\",\"T\",\"Y\",\"U\",\"I\",\"O\",\"P\"],\"CapsLock\":[\"A\",\"S\",\"D\",\"F\",\"G\",\"H\",\"J\",\"K\",\"L\"],\"LeftShift\":[\"Z\",\"X\",\"C\",\"V\",\"B\",\"N\",\"M\"]}",
+        "max_frets": "12",
+        "fret_tiebreak": "highest"
+      }
+    },
+    "AsioGuitarInput": {
+      "metadata": {
+        "os": "Windows",
+        "description": "Guitar input through an ASIO driver, INPUT ONLY (output stays on WASAPI/PortAudio). Captured at the driver's rate (or sample_rate), converted automatically to the output rate by LiveAudioBus. Pair with music engine 'IdentityForwardEngine'. Can't be used while the audio API is ASIO_Engine (one ASIO driver per process)."
+      },
+      "params": {
+        "driver_name": "ASIO 2.0 - ESI UGM192",
+        "sample_rate": "device",
+        "buffer_size": "64",
+        "input_channel": "auto",
+        "input_gain_db": "0"
+      }
+    },
+    "GuitarInputCapture": {
+      "metadata": {
+        "os": "Windows",
+        "description": "Captures a real guitar from a sound card with native WASAPI (exclusive or low-latency shared, MMCSS Pro Audio) and feeds it at the capture rate to LiveAudioBus (which converts it to the output rate) to the IdentityForwardEngine so the effect chain processes a live instrument. capture_sample_rate: 'device' = the driver panel's rate, or a number to force one. Pair with music engine 'IdentityForwardEngine'."
+      },
+      "params": {
+        "input_device": "auto",
+        "capture_sample_rate": "device",
+        "input_channel": "auto",
+        "wasapi_exclusive": "true",
+        "raw_mode": "true",
+        "buffer_size": "0",
+        "converter_quality": "12",
+        "converter_always_on": "false",
+        "jitter_margin_ms": "2.0",
+        "monitor_latency_cap": "0"
+      }
+    }
+  },
+  "SOUND_EFFECTS": {
+    "cabinet": {
+      "metadata": {
+        "description": "Speaker-cabinet impulse response (IR) convolution. Load any cab IR .wav (mono or stereo, any rate: it is resampled to the engine rate). Zero added latency. Put it AFTER the amp (or after a VST3 amp without its own cab)."
+      },
+      "params": {
+        "ir_path": "",
+        "mix": "1.0",
+        "output_db": "0",
+        "max_length_ms": "100"
+      }
+    }
+  }
+}

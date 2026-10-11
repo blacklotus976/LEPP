@@ -1,0 +1,255 @@
+#pragma once
+#include <string>
+#include <vector>
+#include <optional>
+#include <atomic>
+#include <unordered_map>
+#include <mutex>
+#include <array>
+#include <memory>
+#include <fstream>
+#include <chrono>
+#include <thread>
+#include <any>
+#include <cstdint>
+#include "Config.h"
+#include "ENGINES_PARAMS.h"
+#include "IMusicEngine.h"
+#include "ISoundEffect.h"
+#include "dr_wav.h"
+
+
+// #if USE_SYNTHESIS_ENGINE != 3
+// #include <immintrin.h>
+// #endif
+
+// using SampleDataMap = SampleStorage;
+
+const float BRIDGE_COMPENSATING_GAIN = 1.75f;
+const float BRIDGE_MASTER_VOLUME_LEVEL = 1.0f;
+const float BRIDGE_FINAL_MIX_GAIN = BRIDGE_COMPENSATING_GAIN * BRIDGE_MASTER_VOLUME_LEVEL;
+
+// --- Shared Note Command Structure ---
+// #if USE_SYNTHESIS_ENGINE != 3
+// struct BRIDGE_NoteCommand {
+//     std::string noteName;
+//     bool isNoteOn;
+//     std::optional<double> timeToNextNote;
+//     std::atomic<bool> isPending { false }; 
+// };
+// #endif
+
+// class CoreSynthesisBridge {
+// public:
+//     CoreSynthesisBridge();
+
+//     // Logic called by any Audio API (PortAudio, WASAPI, etc.)
+//     bool init(const SampleDataMap& samples, int sample_rate, int buffer_size);
+//     void noteOn(const std::string& note_name, std::optional<double> timeToNextNote);
+//     void noteOff(const std::string& note_name);
+//     void render(float* outputBuffer, unsigned long frameCount);
+
+// private:
+//     std::atomic<long long> m_globalSampleCounter{0};
+//     int currentSampleRate = 44100;
+
+// #if USE_SYNTHESIS_ENGINE == 3
+//     std::optional<NoteInstanceType> voiceManager; 
+// #elif USE_SYNTHESIS_ENGINE == 4
+//     maxiOsc maxiOscillators[MAX_POLYPHONY];
+//     maxiEnv maxiEnvelopes[MAX_POLYPHONY];
+//     double maxiFrequencies[MAX_POLYPHONY] = {0.0};
+//     bool maxiVoiceActive[MAX_POLYPHONY] = {false};
+//     std::string maxiNoteNames[MAX_POLYPHONY];
+//     std::unordered_map<std::string, double> maxiPitchMap; 
+//     std::unordered_map<std::string, int> maxiActiveNotes; 
+//     std::recursive_mutex maxiMutex;
+//     double parseNoteToFrequency(const std::string& noteName);
+// #else
+//     using NoteInstance = NoteInstanceType;
+//     std::array<NoteInstance, MAX_POLYPHONY> voicePool;
+//     std::array<std::atomic<int>, MAX_POLYPHONY> voiceStatusTracker; 
+//     std::unordered_map<std::string, int> activeNoteToVoiceIndex;
+//     const SampleDataMap* preloadedSamplesRef = nullptr; 
+//     std::array<std::atomic<int>, MAX_POLYPHONY> freeVoiceStack;
+//     std::atomic<int> freeVoiceStackPointer { MAX_POLYPHONY }; 
+//     std::recursive_mutex audioMutex;
+
+//     static constexpr int COMMAND_QUEUE_SIZE = 16;
+//     std::array<NoteCommand, COMMAND_QUEUE_SIZE> commandQueue; 
+//     std::atomic<int> commandWriteIndex { 0 }; 
+//     std::atomic<int> commandReadIndex { 0 }; 
+
+//     void processNoteOnInternal(const std::string& note_name, std::optional<double> timeToNextNote);
+//     void processNoteOffInternal(const std::string& note_name);
+// #endif
+// };
+
+
+class CoreSynthesisBridge {
+public:
+    CoreSynthesisBridge();
+    ~CoreSynthesisBridge();
+
+    // The Socket accepts a new Engine Cartridge, a folder, and parameters
+    // bool init(std::unique_ptr<IMusicEngine> engine, const std::string& samples_folder, int sample_rate, int buffer_size, const std::map<std::string, std::string>& synth_params);
+    bool init(std::unique_ptr<IMusicEngine> engine, const std::map<std::string, std::string>& synth_params);
+    
+    
+    // Replace the active engine in place. Uses the SAME engineMutex that
+    // render() already holds — so this briefly waits for the current audio
+    // block to finish, exactly like a noteOn does. No stream teardown.
+    bool swapEngine(std::unique_ptr<IMusicEngine> newEngine,
+                    const std::map<std::string, std::string>& params);
+    
+    
+    void noteOn(const std::string& note_name, std::optional<double> timeToNextNote);
+    void noteOff(const std::string& note_name);
+    // Payload-carrying variants (forward `extra` to the engine's std::any overloads).
+    void noteOn(const std::string& note_name, std::optional<double> timeToNextNote, const std::any& extra);
+    // Real-velocity variant — the plain overloads above hardcode 0.85f here;
+    // this one forwards whatever the caller actually measured (MIDI velocity,
+    // keyboard press force if ever supported, etc.) straight to the engine.
+    void noteOn(const std::string& note_name, float velocity, int channel,
+                std::optional<double> timeToNextNote, const std::any& extra);
+    void noteOff(const std::string& note_name, const std::any& extra);
+    // Channel-aware noteOff — the counterpart to the velocity+channel
+    // noteOn above. Previously every noteOff path hardcoded channel 0.
+    void noteOff(const std::string& note_name, int channel, const std::any& extra);
+
+    // Raw (opaque payload) path -- external/SDK callers. Synchronous: takes
+    // engineMutex (after replaying any queued typed notes, so order holds),
+    // so `payload` only needs to live for the call. Returns the engine's
+    // own accept/reject.
+    bool noteOnRaw(const void* payload);
+    void noteOffRaw(const void* payload);
+    // Non-blocking variant for self-contained payloads: `size` bytes are
+    // copied into the command ring and the engine gets a pointer to that
+    // copy at the top of the next block.
+    void noteRawCopy(bool isOn, const void* data, size_t size) { enqueueRaw(isOn, data, size); }
+
+    void render(float* outputBuffer, unsigned long frameCount);
+
+    // ── Engine-level default recording (WAV + a parallel note-events TXT) ──
+    // Lives here, not in GameEngine, so any orchestrator that owns a bridge
+    // (the old GameEngine/VisualTest demo, or the new control panel) gets it
+    // for free — it hooks noteOn/noteOff/render directly instead of reaching
+    // up into a GameEngine singleton.
+    bool startRecording();
+    void stopRecording();
+    bool isRecording() const { return m_recording.load(std::memory_order_relaxed); }
+
+    // IAudioAPI::getEngine() forwards here so callers (the control panel, for
+    // channel count / mute / pause) can reach the live engine without the
+    // bridge exposing its whole internals. Raw pointer: lifetime is owned by
+    // this bridge's activeEngine, never by the caller.
+    IMusicEngine* getActiveEngine() const { return activeEngine.get(); }
+
+    // ── Live effect-chain mutation (control panel's sequential circuit) ────
+    // Unlike buildEffectChain() (JSON blob parsed once at init), these let the
+    // panel add/remove stages while the engine keeps running. Guarded by
+    // engineMutex — the same lock render() already holds for its whole
+    // duration — so a stage never gets torn out mid-buffer.
+    // `channelIndex` is std::nullopt for a plain sequential stage; a real
+    // index (0..N-1) tags a stage as one parallel slot of a multi-channel
+    // fan-out stage — see comment on renderChannel() in IMusicEngine.h for
+    // why that tag doesn't yet change how the audio is actually rendered.
+    struct EffectStageHandle { size_t id; };
+    EffectStageHandle addEffectStage(std::unique_ptr<ISoundEffect> fx, std::optional<int> channelIndex = std::nullopt);
+    void removeEffectStage(EffectStageHandle handle);
+    size_t effectStageCount() const;
+    int sampleRate() const { return m_sampleRate; }
+
+private:
+    std::unique_ptr<IMusicEngine> activeEngine;
+    // Held by render() for its block, and briefly by swap/effect edits. Note
+    // events do NOT take it any more (see the command ring below), so a UI/
+    // input thread can never make the real-time audio thread wait on it.
+    mutable std::mutex engineMutex;
+    std::atomic<long long> m_globalSampleCounter{0};
+
+    // ── Note-command ring (multi-producer -> audio thread) ────────────────
+    // Every noteOn/noteOff overload records WHICH engine overload it maps to
+    // plus its exact arguments, and render() replays them in order at the top
+    // of the next block -- the same moment they took effect before (a note
+    // arriving mid-block used to wait on engineMutex until the block ended).
+    // Producers serialize among themselves on m_cmdProducerMutex, which the
+    // audio thread never touches. Slots are overwritten (never destroyed) by
+    // producers, so no string/any is freed on the audio thread. If the ring
+    // is full (stream paused/not running), the producer falls back to the old
+    // synchronous path: take engineMutex, replay everything pending, apply.
+    struct NoteCmd {
+        enum class Kind : uint8_t { OnFull, OnExtra, OffFull, OffExtra, RawOn, RawOff } kind = Kind::OnFull;
+        std::string name;
+        std::optional<double> timeToNextNote;
+        std::any extra;
+        float velocity = 0.85f;
+        int channel = 0;
+        std::vector<uint8_t> bytes;   // RawOn/RawOff: copied payload (capacity reused)
+    };
+    static constexpr size_t kCmdCapacity = 1024;   // power of two
+    std::vector<NoteCmd> m_cmdRing = std::vector<NoteCmd>(kCmdCapacity);
+    std::atomic<size_t> m_cmdWrite{0};
+    std::atomic<size_t> m_cmdRead{0};
+    std::mutex m_cmdProducerMutex;
+    void enqueueNote(NoteCmd::Kind kind, const std::string& name, float velocity, int channel,
+                     std::optional<double> t, const std::any& extra);
+    void enqueueRaw(bool isOn, const void* data, size_t size);
+    void drainNoteCommands();                       // caller holds engineMutex
+    void applyNoteCommand(const NoteCmd& c);        // caller holds engineMutex
+
+    std::atomic<bool> m_recording{false};
+    std::mutex m_recordMutex;          // guards m_wavWriter only -- never taken by render()
+    drwav m_wavWriter{};
+    std::string m_currentWavPath;
+    std::mutex m_noteLogMutex;         // guards m_noteLogFile across noteOn/noteOff vs start/stop
+    std::ofstream m_noteLogFile;
+    std::string m_currentNoteLogPath;
+    std::chrono::high_resolution_clock::time_point m_recordStartTime;
+
+    void logNoteEvent(const std::string& noteName, bool isDown);
+
+    // ── Real-time-safe recording pipeline ──────────────────────────────────
+    // render() used to call drwav_write_pcm_frames() (blocking disk I/O)
+    // directly on the WASAPI callback thread, while holding engineMutex.
+    // Any disk stall there (seek, AV scan, OS paging) stalled the *live*
+    // audio callback along with it -- that's what produced both the
+    // aliasing/clicking and the stutters, in the recording AND in what you
+    // hear live while recording. Fix (the same shape every real DAW uses):
+    // render() only ever does a lock-free, non-blocking push of samples into
+    // a ring buffer; a dedicated writer thread drains that ring and does the
+    // actual (blocking) file I/O, entirely off the real-time path.
+    // Capacity is a power of two so ring indices can be masked instead of
+    // modulo'd; 1<<20 interleaved-stereo floats is ~10s of headroom at
+    // 48kHz -- comfortably more than any real disk stall should ever need.
+    static constexpr size_t kRecordRingCapacity = 1u << 20;
+    std::vector<float> m_recordRing;
+    std::atomic<size_t> m_recordRingWrite{0}; // producer-owned (render())
+    std::atomic<size_t> m_recordRingRead{0};  // consumer-owned (writer thread)
+    std::atomic<uint64_t> m_recordDroppedSamples{0};
+    std::thread m_recordWriterThread;
+    std::atomic<bool> m_recordWriterRunning{false};
+
+    // Non-blocking: drops (and counts) samples instead of ever stalling the
+    // caller if the writer thread somehow falls more than kRecordRingCapacity
+    // behind. Safe to call from render() unconditionally.
+    void pushRecordSamples(const float* interleaved, size_t sampleCount);
+    // Runs on m_recordWriterThread: drains the ring (blocking file I/O lives
+    // here, never on the audio thread) until told to stop AND the ring is
+    // empty -- so stopRecording() never truncates the tail of the take.
+    void recordWriterLoop();
+
+    // ── Post-render insert effects (default EMPTY == None == unchanged) ───────
+    // Built from a "sound_effects" JSON array in the engine params, e.g.
+    //   "sound_effects": "[{\"type\":\"amp\", \"amp_model\":\"lead\", ...}]"
+    // Applied in order to the rendered stereo buffer before it leaves the bridge.
+    struct EffectEntry {
+        size_t id;
+        std::optional<int> channelIndex;   // see addEffectStage() comment
+        std::unique_ptr<ISoundEffect> fx;
+    };
+    std::vector<EffectEntry> effects;
+    std::atomic<size_t> m_nextEffectStageId{1};
+    int m_sampleRate = SAMPLE_RATE;
+    void buildEffectChain(const std::map<std::string, std::string>& synth_params);
+};

@@ -1,0 +1,16 @@
+{
+  "name": "theory-practice-game",
+  "version": "1.0.0",
+  "dependencies": [
+    "sqlite3",
+    "nlohmann-json",
+    {
+      "name": "imgui",
+      "features": [
+        "glfw-binding",
+        "opengl3-binding"
+      ]
+    },
+    "glfw3"
+  ]
+}

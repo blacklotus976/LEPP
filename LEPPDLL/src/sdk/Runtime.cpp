@@ -1,0 +1,529 @@
+// Runtime.cpp
+#include "Runtime.h"
+#include "ComponentLifetime.h"
+#include "ComponentRegistry.h"
+#include "VST3Browse.h" // ComponentRegistry::createVst3MusicEngine -- declared here, not ComponentRegistry.h
+#include "GraphicsInformations.h"
+#include "ENGINES_PARAMS.h"
+#include "ISoundEffect.h"
+#include "LiveAudioBus.h"
+#include <iostream>
+
+namespace lepp {
+
+// A component's screen (IVisualizable SHOW window) runs on its own thread and
+// calls back into the component every frame. It MUST be closed while the
+// component is still fully alive -- retiring/destroying an object with its
+// window open is a use-after-free. Every retire path goes through this.
+template <typename T>
+static void closeScreens(T* component) {
+    if (auto* v = dynamic_cast<IVisualizable*>(component)) {
+        v->hideUI();
+        v->hideChannelUI();
+    }
+}
+
+Runtime::~Runtime() {
+    LeppScreensPaused paused;   // no component screen runs a frame while we swap/destroy (ComponentLifetime.h)
+    retireGame();
+    if (m_input) { m_input->stop(); closeScreens(m_input.get()); }
+    if (m_layer) closeScreens(m_layer.get());
+    // Explicit teardown order (member order would free the graphics queues
+    // before the stream that still renders into them stops).
+    if (m_api) closeScreens(m_api.get());
+    m_api.reset();
+    teardownGraphics();
+    flushPendingDestroy();
+}
+
+std::unique_ptr<IMusicEngine> Runtime::maybeWrapGraphics(std::unique_ptr<IMusicEngine> engine,
+                                                          const std::string& engineName,
+                                                          std::string& outMismatchMsg) {
+    bool graphicsOn = m_graphicsInfoEnabled
+                   && !m_graphicsInfoImplName.empty()
+                   && m_graphicsInfoImplName != "None"
+                   && m_graphicsMaxKb > 0
+                   && m_graphicsMaxSeconds > 0.0f;
+    if (!graphicsOn) return engine;
+
+    if (!gi::implMatchesEngine(m_graphicsInfoImplName, engineName)) {
+        outMismatchMsg = "GRAPHICSINFO '" + m_graphicsInfoImplName +
+                          "' cannot tap '" + engineName + "'. Turning GRAPHICSINFO off.";
+        m_graphicsInfoEnabled = false;
+        m_graphicsInfoImplName = "None";
+        return engine;
+    }
+
+    auto bundle = gi::makeTap(m_graphicsInfoImplName, engineName, std::move(engine));
+    if (bundle.rejected) {
+        outMismatchMsg = "GRAPHICSINFO '" + m_graphicsInfoImplName +
+                         "' could not be created. Turning GRAPHICSINFO off.";
+        m_graphicsInfoEnabled = false;
+        m_graphicsInfoImplName = "None";
+        return std::move(bundle.rejected);   // engine keeps playing, just untapped
+    }
+    if (!bundle.tap || !bundle.impl || !bundle.queue) {
+        // engine was moved into makeTap() above and is gone even on failure
+        // (makeTap never partially constructs, but also never hands the
+        // inner engine back) -- this is a real "lost the engine" failure.
+        outMismatchMsg = "GRAPHICSINFO build failed for '" + engineName + "' -- engine lost.";
+        m_graphicsInfoEnabled = false;
+        m_graphicsInfoImplName = "None";
+        return nullptr;
+    }
+    bundle.impl->setMaxKB((uint32_t)m_graphicsMaxKb);
+    bundle.impl->setMaxSeconds(m_graphicsMaxSeconds);
+    // m_graphicsQueue MUST be stored here, not left as `bundle`'s local --
+    // both m_graphicsImpl's worker thread and the shim now going into the
+    // engine slot hold a raw SpscQueue<TapRecord,512>* into it; letting
+    // `bundle` (and its queue member) go out of scope at the end of this
+    // function would leave both dangling.
+    m_graphicsQueue = std::move(bundle.queue);
+    m_graphicsImpl  = std::move(bundle.impl);
+    return std::move(bundle.tap); // the shim goes into the slot
+}
+
+// Builds audio API `name` with a fresh engine at `rate` (0 = the API's own
+// choice) and installs it. A device opened in EXCLUSIVE mode can't be opened a
+// second time, so when the new stream is refused while an older API still
+// holds the device, the old one (and any retired ones not yet flushed) is
+// released and the open retried once; if that fails too, the previous
+// API/rate is reopened so the runtime is never left silent by a rate change.
+std::string Runtime::installAudioAPI(const std::string& name, int rate) {
+    teardownGraphics();
+    auto attempt = [&](const std::string& apiName, int r, std::unique_ptr<IAudioAPI>& out) -> std::string {
+        auto api = ComponentRegistry::createAudioAPI(apiName);
+        if (!api) return "Unknown audio API '" + apiName + "'.";
+        std::unique_ptr<IMusicEngine> engine = m_musicEngineIsVst3
+            ? ComponentRegistry::createVst3MusicEngine(m_vst3EnginePath, m_vst3EngineClass)
+            : ComponentRegistry::createMusicEngine(m_musicEngineName);
+        if (!engine) return "Failed to create engine for the audio API.";
+        std::string mismatchMsg;
+        engine = maybeWrapGraphics(std::move(engine), m_musicEngineName, mismatchMsg);
+        if (!mismatchMsg.empty()) std::cerr << "[Runtime] " << mismatchMsg << std::endl;
+        if (!engine) return "Failed to create engine for the audio API.";
+
+        auto apiParams   = ComponentRegistry::defaultParamsFor("AUDIO_DRIVERS", apiName);
+        auto musicParams = m_musicEngineIsVst3
+            ? std::map<std::string,std::string>{}
+            : ComponentRegistry::defaultParamsFor("MUSIC_ENGINES", m_musicEngineName);
+        musicParams["samples_folder"] = SAMPLES_PATH;
+        musicParams["sample_rate"]    = std::to_string(r > 0 ? r : SAMPLE_RATE);
+        if (r > 0) musicParams["sample_rate_explicit"] = "1";   // beats an API's "follow the device rate"
+        if (apiParams.count("buffer_size")) musicParams["buffer_size"] = apiParams.at("buffer_size");
+        if (!api->initialize(std::move(engine), apiParams, musicParams))
+            return "Audio API '" + apiName + "' failed to initialize" +
+                   (r > 0 ? " at " + std::to_string(r) + " Hz" : std::string()) + " — selection rejected.";
+        out = std::move(api);
+        return "";
+    };
+
+    std::unique_ptr<IAudioAPI> api;
+    std::string err = attempt(name, rate, api);
+    if (!err.empty() && (m_api || !m_retiredApis.empty())) {
+        // most likely the old stream still owns the device: let it go, retry
+        const std::string prevName = m_soundApiName;
+        const int prevRate = m_universalRate;
+        const bool hadApi = (m_api != nullptr);
+        if (m_api) { closeScreens(m_api.get()); m_api.reset(); }
+        m_retiredApis.clear();
+        err = attempt(name, rate, api);
+        if (!err.empty()) {
+            std::unique_ptr<IAudioAPI> back;
+            if (hadApi && attempt(prevName, prevRate, back).empty()) {
+                m_api = std::move(back);
+                rebuildEffects(); repointGame(); refreshInputRate();
+                return err + " (previous output restored)";
+            }
+            return err;
+        }
+    }
+    if (!err.empty()) return err;
+
+    if (m_api) { closeScreens(m_api.get()); m_retiredApis.push_back(std::move(m_api)); }
+    m_api = std::move(api);
+    rebuildEffects();     // the effect chain lives in the Runtime: re-create it in the new API
+    repointGame();        // the active game follows the new engine / GraphicsInfo
+    refreshInputRate();   // the live-input bus converts to the new output rate
+    return "";
+}
+
+std::string Runtime::setAudioAPI(const std::string& name) {
+    LeppScreensPaused paused;   // no component screen runs a frame while we swap/destroy (ComponentLifetime.h)
+    // A chosen universal rate survives API swaps.
+    std::string err = installAudioAPI(name, m_universalRate);
+    if (err.empty()) m_soundApiName = name;
+    return err;
+}
+
+std::string Runtime::setAudioAPISampleRate(int sampleRate) {
+    LeppScreensPaused paused;   // no component screen runs a frame while we swap/destroy (ComponentLifetime.h)
+    // Real audio rates only: engines and effects size buffers from the rate,
+    // and some drivers (ASIO) accept any value they are given.
+    if (sampleRate < 8000 || sampleRate > 384000)
+        return "Invalid sample rate " + std::to_string(sampleRate) + " (supported: 8000..384000 Hz).";
+    std::string err = installAudioAPI(m_soundApiName, sampleRate);
+    if (err.empty()) m_universalRate = sampleRate;
+    return err;
+}
+
+std::string Runtime::setMusicEngine(const std::string& name) {
+    LeppScreensPaused paused;   // no component screen runs a frame while we swap/destroy (ComponentLifetime.h)
+    if (!m_api) {
+        std::string err = setAudioAPI("PortAudio"); // matches original "no api yet -> swapAudioAPI(m_soundApiName)" fallback shape
+        if (!err.empty()) return err;
+    }
+
+    teardownGraphics();
+
+    m_musicEngineIsVst3 = false;
+    std::unique_ptr<IMusicEngine> engine = ComponentRegistry::createMusicEngine(name);
+    if (!engine) return "Unknown engine '" + name + "'.";
+
+    std::string mismatchMsg;
+    engine = maybeWrapGraphics(std::move(engine), name, mismatchMsg);
+    if (!engine) return mismatchMsg.empty() ? ("Engine '" + name + "' failed.") : mismatchMsg;
+    if (!mismatchMsg.empty()) std::cerr << "[Runtime] " << mismatchMsg << std::endl;
+
+    auto musicParams = ComponentRegistry::defaultParamsFor("MUSIC_ENGINES", name);
+    musicParams["samples_folder"] = SAMPLES_PATH;
+    // the rate the stream ACTUALLY runs at (a device-rate API may not be at SAMPLE_RATE)
+    musicParams["sample_rate"]    = std::to_string(m_api->getSampleRate() > 0 ? m_api->getSampleRate() : SAMPLE_RATE);
+
+    if (!m_api->swapEngine(std::move(engine), musicParams)) {
+        return "Engine '" + name + "' failed to init — keeping previous.";
+    }
+    m_musicEngineName = name;
+    repointGame();   // the active game follows the new engine / GraphicsInfo
+    return "";
+}
+
+std::string Runtime::setMusicEngineVst3(const std::string& path, const LEPP_VST3::PluginClassInfo& classInfo) {
+    LeppScreensPaused paused;   // no component screen runs a frame while we swap/destroy (ComponentLifetime.h)
+    if (!m_api) {
+        std::string err = setAudioAPI("PortAudio");
+        if (!err.empty()) return err;
+    }
+
+    teardownGraphics();
+
+    m_musicEngineIsVst3 = true;
+    m_vst3EnginePath = path;
+    m_vst3EngineClass = classInfo;
+    std::string name = "VST3: " + classInfo.name;
+
+    std::unique_ptr<IMusicEngine> engine = ComponentRegistry::createVst3MusicEngine(path, classInfo);
+    if (!engine) return "Failed to load VST3 instrument '" + classInfo.name + "'.";
+
+    std::string mismatchMsg;
+    engine = maybeWrapGraphics(std::move(engine), name, mismatchMsg);
+    if (!engine) return mismatchMsg.empty() ? ("VST3 engine '" + name + "' failed.") : mismatchMsg;
+    if (!mismatchMsg.empty()) std::cerr << "[Runtime] " << mismatchMsg << std::endl;
+
+    if (!m_api->swapEngine(std::move(engine), {})) {
+        return "VST3 engine '" + name + "' failed to init — keeping previous.";
+    }
+    m_musicEngineName = name;
+    repointGame();   // the active game follows the new engine / GraphicsInfo
+    return "";
+}
+
+std::string Runtime::setLayer(const std::string& name) {
+    LeppScreensPaused paused;   // no component screen runs a frame while we swap/destroy (ComponentLifetime.h)
+    auto newLayer = ComponentRegistry::createTranslationLayer(name);
+    if (!newLayer) return "Unknown translation layer '" + name + "'.";
+    if (m_layer) { closeScreens(m_layer.get()); m_retiredLayers.push_back(std::move(m_layer)); }
+    m_layer = std::move(newLayer);
+    return "";
+}
+
+std::string Runtime::setInput(const std::string& name) {
+    LeppScreensPaused paused;   // no component screen runs a frame while we swap/destroy (ComponentLifetime.h)
+    auto newInput = ComponentRegistry::createInputHandler(name);
+    if (!newInput) return "Unknown input mode '" + name + "'.";
+    auto params = ComponentRegistry::defaultParamsFor("INPUT_MODES", name);
+    // Audio-capture inputs resample to the rate the output ACTUALLY runs at
+    // (e.g. 48000 when an ASIO / WASAPI device refuses 44100).
+    if (m_api) params["engine_sample_rate"] = std::to_string(m_api->getSampleRate());
+    if (!newInput->init(params)) {
+        return "Input '" + name + "' failed to init — keeping previous.";
+    }
+    newInput->setNoteOnCallback([this](int midiNote, bool isDown, int vel) {
+        InputEvent ev; ev.kind = InputEvent::Kind::MidiNote;
+        ev.midiNote = midiNote; ev.isDown = isDown; ev.velocity127 = vel;
+        dispatchToEngine(ev);
+    });
+    newInput->setEventCallback([this](const std::string& n, bool isDown,
+                                      std::optional<double> t, const std::any& x) {
+        InputEvent ev; ev.kind = InputEvent::Kind::NamedNote;
+        ev.name = n; ev.isDown = isDown; ev.timeToNextNote = t; ev.extra = x;
+        dispatchToEngine(ev);
+    });
+    if (m_input) { m_input->stop(); closeScreens(m_input.get()); m_retiredInputs.push_back(std::move(m_input)); }
+    m_input = std::move(newInput);
+    m_input->start();
+    m_inputName = name;
+    refreshInputRate();   // the bus converts the input to the output rate
+    return "";
+}
+
+void Runtime::refreshInputRate() {
+    // Live input (any rate) -> LiveAudioBus -> engine at the OUTPUT rate: the bus
+    // converts, so a new output rate is one setter, never an input restart.
+    if (!m_api) return;
+    m_inputEngineRate = m_api->getSampleRate();
+    if (m_inputEngineRate > 0) LiveAudioBus::instance().setOutputRate((double)m_inputEngineRate);
+}
+
+// ── The hot path ────────────────────────────────────────────────────────
+// One virtual call into the layer (a pure function, one array index at
+// most), one virtual call into the API. No lock. No atomic. No allocation
+// beyond the InputEvent the caller already constructed.
+//
+// NOTE: the original ControlPanel::dispatchToEngine() reported a
+// translation-layer exception via notifyMismatch() (an on-screen popup).
+// This runs on whatever thread the input handler's own callback fires on
+// (a background OS thread for MIDI/keyboard hooks), and Runtime has no UI
+// to reach into from here -- so this now logs to stderr only. ControlPanel
+// still gets the equivalent on-screen surface for every OTHER rejection
+// path (setAudioAPI/setMusicEngine/etc.'s returned error strings); this is
+// the one path that lost its popup in the move.
+void Runtime::dispatchToEngine(const InputEvent& ev_in) {
+    if (m_muted) return;
+    if (!m_api)  return;
+
+    InputEvent ev = ev_in;
+    if (m_layer) {
+        try { m_layer->transform(ev); }
+        catch (const std::exception& e) {
+            std::cerr << "[Runtime] Translation layer: " << e.what() << std::endl;
+            return;
+        }
+        catch (...) {
+            std::cerr << "[Runtime] Translation layer refused event." << std::endl;
+            return;
+        }
+    }
+
+    const float vel = ev.velocity127 * (1.0f / 127.0f);
+    if (ev.isDown) m_api->noteOn (ev.name, vel, ev.channel, ev.timeToNextNote, ev.extra);
+    else           m_api->noteOff(ev.name, ev.channel, ev.extra);
+}
+
+// ── The raw path ────────────────────────────────────────────────────────
+// Straight to whichever engine is active (via api()->getEngine(), same
+// accessor engine() uses) -- no IAudioAPI hop, since a raw external call
+// has no InputEvent to route through it. transformRaw() runs for its side
+// effect only; the same `anything` pointer always reaches the engine.
+// Raw path: goes through the bridge (IAudioAPI) like typed events, so it is
+// serialized with the audio thread and ordered after any queued typed notes.
+// Synchronous: `anything` only has to live for the duration of the call.
+void Runtime::noteOnRaw(const void* anything) {
+    if (m_muted || !m_api) return;
+    if (m_layer) m_layer->transformRaw(anything);
+    if (!m_api->noteOnRaw(anything))
+        std::cerr << "[Runtime] active engine does not accept raw calls" << std::endl;
+}
+
+void Runtime::noteOffRaw(const void* anything) {
+    if (m_muted || !m_api) return;
+    if (m_layer) m_layer->transformRaw(anything);
+    m_api->noteOffRaw(anything);
+}
+
+// Copying variant: the bytes are copied into the note-command ring and the
+// engine receives a pointer to that copy at the top of the next audio block.
+// Never blocks the caller or the audio thread -- but only valid for
+// self-contained payloads (no pointers into the caller's memory).
+bool Runtime::noteRawCopy(bool isOn, const void* data, size_t size) {
+    if (m_muted || !m_api || !data || size == 0) return false;
+    IMusicEngine* eng = engine();
+    if (!eng || !eng->isRawAware()) return false;
+    if (m_layer) m_layer->transformRaw(data);
+    m_api->noteRawCopy(isOn, data, size);
+    return true;
+}
+
+// ── Game slot ────────────────────────────────────────────────────────────
+std::string Runtime::setGame(const std::string& name) {
+    LeppScreensPaused paused;   // no component screen runs a frame while we swap/destroy (ComponentLifetime.h)
+    if (name.empty() || name == "None") {
+        retireGame();
+        return "";
+    }
+    auto game = ComponentRegistry::createGame(name);
+    if (!game) return "Unknown game '" + name + "'.";
+    if (!game->init({})) return "Game '" + name + "' failed to init.";
+
+    retireGame();
+    const std::string wanted = game->defaultMusicEngine();
+    if (!wanted.empty() && wanted != m_musicEngineName) {
+        std::string err = setMusicEngine(wanted);
+        if (!err.empty()) std::cerr << "[Runtime] game '" << name << "' wanted engine '" << wanted << "': " << err << std::endl;
+    }
+    game->setNoteSink([this](const std::string& n, bool on, float vel, int ch) {
+        InputEvent ev;
+        ev.kind = InputEvent::Kind::NamedNote;
+        ev.name = n; ev.isDown = on; ev.channel = ch;
+        ev.velocity127 = vel <= 0.0f ? 0 : vel >= 1.0f ? 127 : (int)(vel * 127.0f);
+        dispatchToEngine(ev);
+    });
+    m_game = std::move(game);
+    m_gameName = name;
+    repointGame();
+    m_game->showUI();
+    return "";
+}
+
+void Runtime::tickGame() {
+    if (m_game) m_game->tick();
+}
+
+void Runtime::repointGame() {
+    if (!m_game) return;
+    m_game->setActiveEngine(engine());
+    m_game->setGraphicsInfo(m_graphicsImpl.get());
+}
+
+void Runtime::retireGame() {
+    if (!m_game) return;
+    m_game->hideUI();
+    m_game->shutdown();
+    m_retiredGames.push_back(std::move(m_game));
+    m_gameName = "None";
+}
+
+void Runtime::teardownGraphics() {
+    LeppScreensPaused paused;   // no component screen runs a frame while we swap/destroy (ComponentLifetime.h)
+    // Retire, don't destroy: the currently-installed (tapped) engine keeps
+    // pushing into m_graphicsQueue from the audio thread until the caller's
+    // engine swap / API retirement completes. flushPendingDestroy() frees
+    // them later in the safe order: old streams, then the worker (its
+    // destructor joins the thread doing the last pop()), then the queue.
+    if (m_game) m_game->setGraphicsInfo(nullptr);
+    if (m_graphicsImpl)  m_retiredGraphicsImpls.push_back(std::move(m_graphicsImpl));
+    if (m_graphicsQueue) m_retiredGraphicsQueues.push_back(std::move(m_graphicsQueue));
+}
+
+void Runtime::applyGraphicsBudgets() {
+    if (!m_graphicsImpl) return;
+    m_graphicsImpl->setMaxKB((uint32_t)m_graphicsMaxKb);
+    m_graphicsImpl->setMaxSeconds(m_graphicsMaxSeconds);
+}
+
+void Runtime::flushPendingDestroy() {
+    LeppScreensPaused paused;   // no component screen runs a frame while we swap/destroy (ComponentLifetime.h)
+    m_retiredGames.clear();
+    m_retiredInputs.clear();
+    m_retiredApis.clear();              // stops old streams first...
+    m_retiredLayers.clear();
+    m_retiredGraphicsImpls.clear();     // ...then the workers that drain the old taps...
+    m_retiredGraphicsQueues.clear();    // ...then the queues themselves
+}
+
+// ── Named notes / VST3 by name / graphics re-apply ───────────────────────
+void Runtime::noteNamed(const std::string& name, bool isOn, int velocity127, int channel) {
+    InputEvent ev;
+    ev.kind = InputEvent::Kind::NamedNote;
+    ev.name = name;
+    ev.isDown = isOn;
+    ev.velocity127 = velocity127 < 0 ? 0 : velocity127 > 127 ? 127 : velocity127;
+    ev.channel = channel;
+    dispatchToEngine(ev);
+}
+
+std::string Runtime::setMusicEngineVst3ByName(const std::string& vst3Path, const std::string& className) {
+    auto scan = LEPP_VST3::scanAndClassify(vst3Path);
+    if (!scan.loaded) return scan.errorMessage.empty() ? ("Could not load " + vst3Path) : scan.errorMessage;
+    for (const auto& c : scan.classes)
+        if (c.name == className && c.kind == LEPP_VST3::PluginKind::Instrument)
+            return setMusicEngineVst3(vst3Path, c);
+    return "'" + className + "' is not an instrument in " + vst3Path + ".";
+}
+
+std::string Runtime::reapplyGraphics() {
+    if (m_musicEngineIsVst3) return setMusicEngineVst3(m_vst3EnginePath, m_vst3EngineClass);
+    return setMusicEngine(m_musicEngineName);
+}
+
+// ── Effect chain ─────────────────────────────────────────────────────────
+std::unique_ptr<ISoundEffect> Runtime::createEffect(const EffectEntry& e, std::string& err) const {
+    std::unique_ptr<ISoundEffect> fx;
+    if (e.vst3Path.empty()) {
+        fx = ComponentRegistry::createSoundEffect(e.name);
+        if (!fx) { err = "Unknown effect '" + e.name + "'."; return nullptr; }
+        // apiconfig.json "SOUND_EFFECTS"/<name>/params (empty when absent, as before)
+        if (!fx->init(ComponentRegistry::defaultParamsFor("SOUND_EFFECTS", e.name),
+                      m_api ? m_api->getSampleRate() : SAMPLE_RATE)) {
+            err = "Effect '" + e.name + "' failed to init.";
+            return nullptr;
+        }
+        return fx;
+    }
+    auto scan = LEPP_VST3::scanAndClassify(e.vst3Path);
+    if (!scan.loaded) { err = scan.errorMessage.empty() ? ("Could not load " + e.vst3Path) : scan.errorMessage; return nullptr; }
+    for (const auto& c : scan.classes)
+        if (c.name == e.name && c.kind == LEPP_VST3::PluginKind::Effect) {
+            fx = ComponentRegistry::createVst3SoundEffect(e.vst3Path, c, m_api ? m_api->getSampleRate() : SAMPLE_RATE);
+            if (!fx) err = "VST3 effect '" + e.name + "' failed to load.";
+            return fx;
+        }
+    err = "'" + e.name + "' is not an effect in " + e.vst3Path + ".";
+    return nullptr;
+}
+
+size_t Runtime::addEffect(const std::string& name, std::string& err) {
+    LeppScreensPaused paused;
+    if (!m_api) { err = "No audio API running."; return 0; }
+    EffectEntry e; e.name = name;
+    auto fx = createEffect(e, err);
+    if (!fx) return 0;
+    e.id = m_nextEffectId++;
+    e.raw = fx.get();
+    e.stage = m_api->addEffectStage(std::move(fx));
+    m_effects.push_back(e);
+    return e.id;
+}
+
+size_t Runtime::addEffectVst3(const std::string& vst3Path, const std::string& className, std::string& err) {
+    LeppScreensPaused paused;
+    if (!m_api) { err = "No audio API running."; return 0; }
+    EffectEntry e; e.name = className; e.vst3Path = vst3Path;
+    auto fx = createEffect(e, err);
+    if (!fx) return 0;
+    e.id = m_nextEffectId++;
+    e.raw = fx.get();
+    e.stage = m_api->addEffectStage(std::move(fx));
+    m_effects.push_back(e);
+    return e.id;
+}
+
+bool Runtime::removeEffect(size_t id) {
+    LeppScreensPaused paused;
+    for (auto it = m_effects.begin(); it != m_effects.end(); ++it) {
+        if (it->id != id) continue;
+        if (m_api && it->stage) m_api->removeEffectStage(it->stage);   // closes its screens, then destroys
+        m_effects.erase(it);
+        return true;
+    }
+    return false;
+}
+
+ISoundEffect* Runtime::effect(size_t id) const {
+    for (const auto& e : m_effects) if (e.id == id) return e.raw;
+    return nullptr;
+}
+
+void Runtime::rebuildEffects() {
+    // The previous API (and every effect instance in it) is retired; fill the
+    // new one with fresh instances, same order, same ids.
+    for (auto& e : m_effects) {
+        std::string err;
+        auto fx = m_api ? createEffect(e, err) : nullptr;
+        e.raw = fx.get();
+        e.stage = fx ? m_api->addEffectStage(std::move(fx)) : 0;
+        if (!e.stage) std::cerr << "[Runtime] effect '" << e.name << "' could not be re-created: " << err << std::endl;
+    }
+}
+
+} // namespace lepp

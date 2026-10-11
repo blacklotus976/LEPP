@@ -1,0 +1,80 @@
+# AUDIO_ENGINE_CPP/CMakeLists.txt -- LEPP: engine DLL + Control Panel
+cmake_minimum_required(VERSION 3.10)
+project(AudioEngineCore CXX)
+# add_compile_definitions(WIN32_LEAN_AND_MEAN NOMINMAX)
+add_compile_definitions(NOMINMAX)
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED True)
+
+# Every target -- regardless of which CMakeLists.txt (top-level or a
+# subdirectory's, e.g. src/sdk/) defines it -- lands its .exe/.dll/.lib in
+# the SAME shared build/<Config>/ folder. Without this, CMake's default for
+# a Visual Studio generator mirrors the SOURCE tree under the build tree
+# (a target from src/sdk/CMakeLists.txt would default to
+# build/src/sdk/<Config>/), which breaks Windows DLL loading the moment two
+# targets that need to find each other at runtime (e.g. LEPP_ControlPanel.exe
+# needing lepp_sdk.dll) live in different output folders. Must be set before
+# any target is defined; every add_subdirectory() added by the ongoing SDK
+# reorg inherits this automatically.
+set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/$<CONFIG>)
+set(CMAKE_LIBRARY_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/$<CONFIG>)
+set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/$<CONFIG>)
+
+# ── Speed: in Release, let MSVC auto-vectorise the hot DSP/matrix loops with AVX2
+#    and use fast float math. This is the cheapest real "AVX" win — the EMA
+#    matrix-exponential inner loops and the per-sample synthesis vectorise well.
+#    (AVX2 = Haswell/2013+; dial back to /arch:AVX if you hit an illegal-instruction
+#    crash on a very old CPU.)
+if (MSVC)
+    add_compile_options(
+        $<$<CONFIG:Release>:/O2>
+        $<$<CONFIG:Release>:/arch:AVX2>
+        $<$<CONFIG:Release>:/fp:fast>
+        /EHa)
+endif()
+
+
+
+# Find PortAudio installed via vcpkg
+find_package(PortAudio CONFIG REQUIRED)
+find_package(FFTW3 REQUIRED)
+if (FFTW3_FOUND)
+    message(STATUS "FFTW3 Found: ${FFTW3_LIBRARIES}")
+else()
+    message(FATAL_ERROR "FFTW3 not found. Please install the library.")
+endif()
+
+# --- nlohmann/json ---
+find_package(nlohmann_json CONFIG REQUIRED)
+
+# AmpEffect.cpp's amp panel renders with Dear ImGui + GLFW + OpenGL3
+# (see ImGuiPanel.h / ImGuiAmpWidgets.h) instead of raw GDI, so AudioEngineCore
+# itself needs these — they used to only be linked into VisualTest.exe, which
+# is fine for VisualTest's own ImGui usage but leaves every symbol AmpEffect.obj
+# needs unresolved when linking the DLL itself.
+find_package(imgui CONFIG REQUIRED)
+find_package(glfw3 CONFIG REQUIRED)
+find_package(OpenGL REQUIRED)
+
+# ==============================================================================
+# LEPPDLL      -> AudioEngineCore.dll + lepp_sdk.dll (+ example component DLL)
+# LEPP_CONTROL -> LEPP_ControlPanel.exe (+ LEPPF game, LEPP_Demos.exe)
+# ==============================================================================
+add_subdirectory(LEPPDLL)
+add_subdirectory(LEPP_CONTROL)
+
+# ==============================================================================
+# --- 4. ab_render: offline A/B audio regression + speed harness (tests/).
+# ==============================================================================
+add_executable(ab_render
+    tests/ab_render.cpp
+)
+# The harness tests engine INTERNALS (C++ Runtime, registry, bridge...), which
+# lepp.dll deliberately does not export -- so it compiles the engine in
+# statically: same objects, same code, no DLL boundary.
+target_sources(ab_render PRIVATE ${LEPP_SDK_SOURCES})
+target_link_libraries(ab_render PRIVATE lepp_core_objs)
+target_include_directories(ab_render PRIVATE ${CMAKE_SOURCE_DIR}/LEPPDLL/src/sdk)
+target_compile_definitions(ab_render PRIVATE __WINDOWS_MM__ LEPP_BUILDING_CORE)
+
+add_dependencies(ab_render lepp_example_sine)

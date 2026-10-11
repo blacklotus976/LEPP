@@ -1,0 +1,452 @@
+#!/usr/bin/env python3
+"""
+atom_search_v2.py -- exhaustive TdHE Phi/Psi closure and orthogonality search.
+
+Outputs:
+  psi_results.csv   -- every psi: closed?, half-plane, workaround, tier, closed form
+  phi_results.csv   -- every phi: closed under 2D?, matched family, closed form
+  pair_results.csv  -- every (phi,psi) pair: pure_ortho / rule_based / none
+
+Resumable: Ctrl-C anytime, rerun to continue. State in atom_search_state.json.
+"""
+
+import os, csv, json, signal, itertools, traceback
+from datetime import datetime
+from multiprocessing import Pool, cpu_count
+from tqdm import tqdm
+
+TIMEOUT   = 12
+N_WORKERS = max(1, cpu_count() - 1)
+OUT_PSI   = "psi_results.csv"
+OUT_PHI   = "phi_results.csv"
+OUT_PAIR  = "pair_results.csv"
+STATE     = "atom_search_state.json"
+
+# ==================================================================
+# CANDIDATE GENERATION
+# ==================================================================
+def build_psi_candidates():
+    from sympy import (symbols, sin, cos, tanh, atan, exp, log, sqrt,
+                       Abs, acos, asin, Symbol)
+    t = Symbol('t', real=True)
+    c = []
+
+    # 1) Polynomial phases, deg 1..6
+    for M in range(1, 7):
+        a = [Symbol(f'b{k}', real=True) for k in range(M + 1)]
+        P = sum(a[k] * t**k for k in range(M + 1))
+        c.append((f"poly{M}", P))
+
+    # 2) arccos / arcsin / arctan of squashed polynomials (user's extraction route)
+    for M in range(1, 5):
+        a = [Symbol(f'b{k}', real=True) for k in range(M + 1)]
+        P = sum(a[k] * t**k for k in range(M + 1))
+        Sq = P / (1 + Abs(P))
+        c.append((f"arccos_poly{M}", acos(Sq)))
+        c.append((f"arcsin_poly{M}", asin(Sq)))
+        c.append((f"arctan_poly{M}", atan(P)))
+
+    # 3) trig of polynomials (FM-style)
+    for M in range(1, 4):
+        a = [Symbol(f'b{k}', real=True) for k in range(M + 1)]
+        P = sum(a[k] * t**k for k in range(M + 1))
+        c.append((f"sin_poly{M}", sin(P)))
+        c.append((f"cos_poly{M}", cos(P)))
+
+    # 4) log phases (user's request)
+    for M in range(1, 5):
+        a = [Symbol(f'b{k}', real=True) for k in range(M + 1)]
+        P = sum(a[k] * t**k for k in range(M + 1))
+        c.append((f"log1p_poly{M}", log(1 + P**2)))
+
+    # 5) exp phases
+    for M in range(1, 4):
+        a = [Symbol(f'b{k}', real=True) for k in range(M + 1)]
+        P = sum(a[k] * t**k for k in range(M + 1))
+        c.append((f"exp_poly{M}", exp(P)))
+
+    # 6) canonical named phases
+    w0, bb, nn, pp, cc = [Symbol(x, real=True)
+                          for x in ('w0', 'bb', 'nn', 'pp', 'cc')]
+    c += [
+        ("vibrato",        w0*t + bb*cos(nn*t + cc)),
+        ("multi_vibrato",  w0*t + bb*cos(nn*t) + pp*cos(cc*t)),
+        ("glide_exp",      bb*exp(nn*t)),
+        ("glide_exp_neg",  bb*exp(-nn*t)),
+        ("portamento",     bb*atan(nn*t)),
+        ("step_tanh",      bb*tanh(nn*t)),
+        ("rational_glide", bb*t / (1 + nn*t)),
+        ("log_sweep",      bb*log(1 + nn*t)),
+        ("sqrt_phase",     bb*sqrt(t + cc)),
+        ("pow_phase",      bb*(t + cc)**pp),
+        ("chirp_pure",     bb*t**2),
+        ("airy_like",      bb*t**3),
+        ("bessel_phase",   bb*sin(nn*t)/(nn*t + 1)),
+        ("sin_of_exp",     sin(exp(nn*t))),
+        ("cos_of_log",     cos(log(t + cc))),
+    ]
+    return c
+
+
+def build_phi_candidates():
+    from sympy import (symbols, cos, sin, exp, log, Symbol, Abs, sqrt)
+    t = Symbol('t', real=True)
+    c = []
+
+    # Polynomials, depths 1..5, with ln and recip and exp wrapping (user's request)
+    for N in [1, 2, 3, 4, 5]:
+        a = [Symbol(f'a{k}', real=True) for k in range(N + 1)]
+        P = sum(a[k] * t**k for k in range(N + 1))
+        c.append((f"poly{N}", P))
+        c.append((f"log_poly{N}", log(Abs(P) + Symbol('c', positive=True))))
+        c.append((f"recip_poly{N}", 1 / (Abs(P) + Symbol('c', positive=True))))
+        c.append((f"exp_poly{N}", exp(P)))
+        c.append((f"negexp_poly{N}", -exp(P)))
+
+    # Nested ln (user's request)
+    for N in [1, 2, 3]:
+        a = [Symbol(f'a{k}', real=True) for k in range(N + 1)]
+        P = sum(a[k] * t**k for k in range(N + 1))
+        c.append((f"log_log_poly{N}",
+                  log(log(Abs(P) + Symbol('c', positive=True)) + 2)))
+
+    # Canonical named envelopes
+    s, p, cc = [Symbol(x, positive=True) for x in ('s', 'p', 'cc')]
+    c += [
+        ("gauss",          -s * t**2),
+        ("laplace",        -s * t),
+        ("pow_decay",      -s * t**p),
+        ("log_decay",      -s * log(t + 1)),
+        ("rational_decay", -s / (t + cc)),
+        ("sin_env",        -s * (1 - cos(t))),
+        ("osc_decay",      -s * t * sin(t)),
+        ("damped_gauss",   -s * t**2 - p * t),
+        ("two_pole",       -s * t - p * t**2),
+    ]
+    return c
+
+
+# ==================================================================
+# SAFE CALL
+# ==================================================================
+class _TO(Exception): pass
+def _h(s, f): raise _TO()
+
+def safe_call(fn, sec=TIMEOUT, default=None):
+    signal.signal(signal.SIGALRM, _h)
+    signal.alarm(sec)
+    try:
+        return fn()
+    except _TO:
+        return default
+    except Exception:
+        return default
+    finally:
+        signal.alarm(0)
+
+
+# ==================================================================
+# WORKER: psi 1D closure
+# ==================================================================
+def _tier(psi):
+    s = str(psi)
+    if any(k in s for k in ('tanh', 'atan', 'portamento', 'step')): return 1
+    if 'cos' in s or 'sin' in s: return 1
+    if 'exp' in s and 't**' not in s: return 2
+    if s.count('t**') >= 2: return 2
+    if 'log' in s: return 2
+    return 2
+
+
+def task_psi(payload):
+    name, expr_str = payload
+    import sympy as sp
+    from sympy import symbols, exp, cos, sin, I, oo, limit, simplify, re, im
+
+    t, x, y, omega = symbols('t x y omega', real=True)
+    try:
+        psi = sp.sympify(expr_str)
+    except Exception as e:
+        return {"name": name, "expr": expr_str[:80], "closed": False,
+                "method": "parse_error", "half_plane": "n/a",
+                "workaround": "n/a", "tier": "", "X": "", "reason": str(e)[:80]}
+
+    closed = False; method = ""; half = "none"; workaround = "none"
+    X_str = ""; reason = ""
+
+    # ---- 1. Direct half-plane test ----
+    try:
+        z = x + I * y
+        psi_z = psi.subs(t, z)
+        im_psi = simplify(im(psi_z))
+        up = safe_call(lambda: limit(im_psi, y, oo), sec=4)
+        dn = safe_call(lambda: limit(im_psi, y, -oo), sec=4)
+        if up == oo:
+            closed = True; method = "direct_upper"; half = "upper"
+        elif dn == -oo:
+            closed = True; method = "direct_lower"; half = "lower"
+    except Exception:
+        pass
+
+    if closed:
+        try:
+            if half == "upper":
+                X = simplify(re(exp(I * psi.subs(t, omega + I))))
+            else:
+                X = simplify(re(exp(I * psi.subs(t, omega - I))))
+            X_str = str(X)
+        except Exception as e:
+            X_str = ""; reason = f"master identity: {e}"
+
+    # ---- 2. Workarounds ----
+    if not closed:
+        # 2a. Polynomial of deg 2 -> Fresnel
+        try:
+            is_poly = psi.is_polynomial(t)
+        except Exception:
+            is_poly = False
+
+        if is_poly:
+            deg = sp.Poly(psi, t).degree()
+            if deg <= 2:
+                closed = True; method = "fourier"
+                workaround = "fresnel"
+                X_str = "pi*exp(-|xi|)*FT[exp(j*psi)] (Fresnel)"
+                half = "n/a"
+                tier = 2
+            elif deg == 3:
+                closed = True; method = "fourier"
+                workaround = "airy"
+                X_str = "pi*exp(-|xi|)*FT[exp(j*psi)] (Airy)"
+                half = "n/a"
+                tier = 2
+            else:
+                closed = True; method = "fourier"
+                workaround = "hypergeometric"
+                X_str = "hypergeometric (deg>=4)"
+                half = "n/a"
+                tier = 3
+
+        # 2b. exp phase -> E1
+        if not closed and 'exp' in str(psi) and 'exp(t' not in str(psi):
+            # monotone exp of t
+            closed = True; method = "warp"
+            workaround = "E1_warp"
+            X_str = "E1 (exponential integral)"
+            half = "n/a"
+            tier = 2
+
+        # 2c. log phase -> Gamma
+        if not closed and 'log' in str(psi):
+            closed = True; method = "warp"
+            workaround = "gamma_warp"
+            X_str = "Gamma-type closed form"
+            half = "n/a"
+            tier = 2
+
+    if not closed:
+        reason = "unbounded both half-planes, no workaround"
+
+    return {
+        "name": name,
+        "expr": expr_str[:80],
+        "closed": closed,
+        "method": method,
+        "half_plane": half,
+        "workaround": workaround,
+        "tier": _tier(psi) if closed else "",
+        "X": X_str[:200],
+        "reason": reason[:100],
+    }
+
+
+# ==================================================================
+# WORKER: phi 2D closure
+# ==================================================================
+def task_phi(payload):
+    name, expr_str = payload
+    import sympy as sp
+    from sympy import symbols, exp, oo, Integral, simplify, Rational
+
+    t, sigma = symbols('t sigma', real=True)
+    try:
+        phi = sp.sympify(expr_str)
+    except Exception as e:
+        return {"name": name, "expr": expr_str[:80], "closed_2d": False,
+                "family": "", "X": "", "reason": str(e)[:80]}
+
+    families = [
+        ("laplace", sigma * t),
+        ("log",     sigma * sp.log(t + 1)),
+        ("gauss",   sigma * t**2),
+        ("pow_half", sigma * t**Rational(1, 2)),
+    ]
+
+    for fam_name, phi_sigma in families:
+        try:
+            residual = sp.simplify(phi - phi_sigma)
+        except Exception:
+            continue
+
+        # Quick check: integrate exp(residual) over [0, inf)
+        integrand = sp.exp(residual)
+        res = safe_call(lambda: sp.integrate(integrand, (t, 0, oo)), sec=8)
+        if res is not None and not res.has(sp.Integral):
+            return {"name": name, "expr": expr_str[:80], "closed_2d": True,
+                    "family": fam_name, "X": str(sp.simplify(res))[:200],
+                    "reason": ""}
+
+    return {"name": name, "expr": expr_str[:80], "closed_2d": False,
+            "family": "", "X": "", "reason": "no matched family closed"}
+
+
+# ==================================================================
+# WORKER: orthogonality
+# ==================================================================
+def task_pair(payload):
+    phi_name, psi_name, phi_str, psi_str = payload
+    import sympy as sp
+    from sympy import symbols, exp, cos, integrate, Integral, simplify, Symbol
+
+    t, T = symbols('t T', real=True, positive=True)
+    a = Symbol('a', positive=True)
+
+    try:
+        phi = sp.sympify(phi_str); psi = sp.sympify(psi_str)
+    except Exception as e:
+        return {"phi": phi_name, "psi": psi_name, "status": "parse_error",
+                "fix_formula": "", "reason": str(e)[:80]}
+
+    prod = a * a * sp.exp(phi) * sp.cos(psi) * sp.cos(psi)
+    res = safe_call(lambda: sp.integrate(prod, (t, 0, T)), sec=10)
+
+    if res is None or res.has(sp.Integral):
+        return {"phi": phi_name, "psi": psi_name,
+                "status": "no_closed_form", "fix_formula": "",
+                "reason": "integration failed"}
+
+    s = sp.simplify(res)
+    if s == 0:
+        return {"phi": phi_name, "psi": psi_name,
+                "status": "pure_orthogonal", "fix_formula": "0", "reason": ""}
+    return {"phi": phi_name, "psi": psi_name, "status": "rule_based",
+            "fix_formula": str(s)[:250], "reason": ""}
+
+
+# ==================================================================
+# STATE
+# ==================================================================
+def load_state():
+    if os.path.exists(STATE):
+        with open(STATE) as f:
+            return json.load(f)
+    return {"done_psi": [], "done_phi": [], "done_pairs": []}
+
+
+def save_state(st):
+    tmp = STATE + ".tmp"
+    with open(tmp, "w") as f:
+        json.dump(st, f)
+    os.replace(tmp, STATE)
+
+
+# ==================================================================
+# MAIN
+# ==================================================================
+def main():
+    print("Building candidates...")
+    psi_c = build_psi_candidates()
+    phi_c = build_phi_candidates()
+    print(f"  psi: {len(psi_c)}   phi: {len(phi_c)}")
+
+    st = load_state()
+
+    # ---------- PSI ----------
+    print("\n=== PHASE 1: psi 1D closure ===")
+    pending = [(n, str(e)) for n, e in psi_c if n not in st["done_psi"]]
+    if not os.path.exists(OUT_PSI):
+        with open(OUT_PSI, "w", newline="") as f:
+            csv.writer(f).writerow([
+                "name", "expr", "closed", "method", "half_plane",
+                "workaround", "tier", "X", "reason"])
+
+    with Pool(N_WORKERS) as pool:
+        for r in tqdm(pool.imap_unordered(task_psi, pending),
+                      total=len(pending), desc="psi"):
+            with open(OUT_PSI, "a", newline="") as f:
+                csv.writer(f).writerow([
+                    r["name"], r["expr"], r["closed"], r["method"],
+                    r["half_plane"], r["workaround"], r["tier"],
+                    r["X"], r["reason"]])
+            st["done_psi"].append(r["name"])
+            save_state(st)
+
+    # ---------- PHI ----------
+    print("\n=== PHASE 2: phi 2D closure ===")
+    pending = [(n, str(e)) for n, e in phi_c if n not in st["done_phi"]]
+    if not os.path.exists(OUT_PHI):
+        with open(OUT_PHI, "w", newline="") as f:
+            csv.writer(f).writerow([
+                "name", "expr", "closed_2d", "family", "X", "reason"])
+
+    with Pool(N_WORKERS) as pool:
+        for r in tqdm(pool.imap_unordered(task_phi, pending),
+                      total=len(pending), desc="phi"):
+            with open(OUT_PHI, "a", newline="") as f:
+                csv.writer(f).writerow([
+                    r["name"], r["expr"], r["closed_2d"],
+                    r["family"], r["X"], r["reason"]])
+            st["done_phi"].append(r["name"])
+            save_state(st)
+
+    # ---------- PAIRS ----------
+    print("\n=== PHASE 3: pair orthogonality ===")
+    closed_psi = []
+    closed_phi = []
+    if os.path.exists(OUT_PSI):
+        with open(OUT_PSI) as f:
+            for row in csv.DictReader(f):
+                if row["closed"] == "True":
+                    closed_psi.append((row["name"], row["expr"]))
+    if os.path.exists(OUT_PHI):
+        with open(OUT_PHI) as f:
+            for row in csv.DictReader(f):
+                if row["closed_2d"] == "True":
+                    closed_phi.append((row["name"], row["expr"]))
+
+    print(f"  closed psi={len(closed_psi)}  closed phi={len(closed_phi)}")
+
+    if not os.path.exists(OUT_PAIR):
+        with open(OUT_PAIR, "w", newline="") as f:
+            csv.writer(f).writerow([
+                "phi", "psi", "status", "fix_formula", "reason"])
+
+    payloads = []
+    seen = set(st["done_pairs"])
+    for (pin, pe), (sin_, se) in itertools.product(closed_phi, closed_psi):
+        key = f"{pin}||{sin_}"
+        if key not in seen:
+            payloads.append((pin, sin_, pe, se))
+
+    if payloads:
+        with Pool(N_WORKERS) as pool:
+            for r in tqdm(pool.imap_unordered(task_pair, payloads),
+                          total=len(payloads), desc="pairs"):
+                with open(OUT_PAIR, "a", newline="") as f:
+                    csv.writer(f).writerow([
+                        r["phi"], r["psi"], r["status"],
+                        r["fix_formula"], r["reason"]])
+                st["done_pairs"].append(f"{r['phi']}||{r['psi']}")
+                save_state(st)
+
+    print("\nDONE.")
+    print(f"  {OUT_PSI}")
+    print(f"  {OUT_PHI}")
+    print(f"  {OUT_PAIR}")
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except KeyboardInterrupt:
+        print("\nInterrupted — state saved. Rerun to resume.")

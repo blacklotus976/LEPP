@@ -1,0 +1,221 @@
+// Runtime.h
+// Step 5 of the DAW/SDK reorg: the four hot-swappable slots (audio API,
+// music engine, input handler, translation layer) plus their retired-object
+// graveyard, mute flag, and GraphicsInfo machinery, extracted out of
+// ControlPanel so a future lepp_sdk.h C ABI can drive them without any
+// ImGui/UI dependency. ControlPanel keeps its own UI-facing name fields
+// (m_musicEngineName etc, for the dropdowns) and calls through here for the
+// actual swap mechanics -- this is a "cut, don't rewrite" extraction of the
+// exact bodies swapAudioAPI()/swapEngine()/swapLayer()/swapInput()/
+// dispatchToEngine()/teardownGraphics()/applyGraphicsBudgets()/
+// flushPendingDestroy() already had, not a redesign.
+//
+// Deliberately does NOT own: the effect chain (m_chain -- stays in
+// ControlPanel, tightly coupled to its ImGui drawing code), the GAME slots
+// (m_midiEditorGame etc -- IGame objects aren't "hot-swap slots" the way
+// api/engine/input/layer are), or any UI-only state (settings modal,
+// notifications, error popup, memory monitor, loop pedal). Those are a
+// later step's problem, if ever.
+#pragma once
+#include <memory>
+#include <string>
+#include <vector>
+#include "IAudioAPI.h"
+#include "IMusicEngine.h"
+#include "IInputHandler.h"
+#include "ITranslationLayer.h"
+#include "IGame.h"
+#include "IGraphicsInfo.h"
+#include "TapRecord.h"
+#include "SpscQueue.h"
+#include "VST3Loader.h"
+
+namespace lepp {
+
+class Runtime {
+public:
+    Runtime() = default;
+    ~Runtime();
+
+    // ── Slot setters. Empty-string return = success (the slot now holds
+    // the new object; ControlPanel updates its own UI-facing name field and
+    // calls repointGames()/repointGraphicsInfo() itself). Non-empty return
+    // = a human-readable rejection reason -- the slot is UNTOUCHED, exactly
+    // the "selection rejected, still using the previous one" contract the
+    // original swap*() functions had. ─────────────────────────────────────
+    std::string setAudioAPI(const std::string& name);
+    // Rebuilds the CURRENT audio API (same name/engine already selected)
+    // with a different sample rate -- there's no such thing as changing an
+    // open stream's sample rate in place, so this is "remove API, re-set
+    // with new rate" (Step 10 of the DAW/SDK reorg), not a live parameter
+    // tweak. Same rejection contract as the other setters: empty string on
+    // success, and the old API/engine keep running untouched on failure.
+    std::string setAudioAPISampleRate(int sampleRate);
+    std::string setMusicEngine(const std::string& name);
+    std::string setMusicEngineVst3(const std::string& path, const LEPP_VST3::PluginClassInfo& classInfo);
+    std::string setInput(const std::string& name);
+    std::string setLayer(const std::string& name);
+
+    // ── Accessors ────────────────────────────────────────────────────────
+    IAudioAPI* api() const { return m_api.get(); }
+    IMusicEngine* engine() const { return m_api ? m_api->getEngine() : nullptr; }
+    IInputHandler* input() const { return m_input.get(); }
+    ITranslationLayer* layer() const { return m_layer.get(); }
+    bool musicEngineIsVst3() const { return m_musicEngineIsVst3; }
+    const std::string& musicEngineName() const { return m_musicEngineName; }
+    const std::string& inputName() const { return m_inputName; }
+    const std::string& soundApiName() const { return m_soundApiName; }
+
+    // ── The hot path -- every note-event producer (input callbacks, game
+    // note sinks, QML buttons) funnels through this. One virtual call into
+    // the layer (a pure function), one virtual call into the API. ─────────
+    void dispatchToEngine(const InputEvent& ev);
+
+    // ── The raw path -- external/SDK callers only (lepp_note_on/off in the
+    // C ABI). Bypasses InputEvent and IAudioAPI entirely: goes straight to
+    // whichever engine is active, since a raw call has no notion of "the
+    // API" the way a typed one does. transformRaw() is called for whatever
+    // side effect the layer wants (logging, reshaping through the pointer
+    // it was handed) but never changes which pointer reaches the engine --
+    // see ITranslationLayer::transformRaw()'s own comment for why.
+    void noteOnRaw(const void* anything);
+    void noteOffRaw(const void* anything);
+    // Non-blocking variant for self-contained (pointer-free) payloads: the
+    // bytes are copied and replayed on the audio thread. false = not taken
+    // (muted, no engine, or the engine isn't raw-aware).
+    bool noteRawCopy(bool isOn, const void* data, size_t size);
+
+    // Named-note event (what games / UIs send): through the translation layer
+    // to the engine, exactly like an input's NamedNote.
+    void noteNamed(const std::string& name, bool isOn, int velocity127, int channel);
+
+    // Loads a VST3 instrument by its class NAME (scans the module). Same
+    // rejection contract as the setters.
+    std::string setMusicEngineVst3ByName(const std::string& vst3Path, const std::string& className);
+    // Rebuilds the current engine in place (VST3 or not) -- how a changed
+    // GraphicsInfo selection/on-off is applied.
+    std::string reapplyGraphics();
+
+    // ── Effect chain (owned HERE, not by the audio API) ──────────────────
+    // Survives sound-API / sample-rate swaps: every effect is re-created in
+    // the new API, in order. Ids are stable for the chain's lifetime; 0 =
+    // failure (message in the out-param).
+    size_t addEffect(const std::string& name, std::string& err);
+    size_t addEffectVst3(const std::string& vst3Path, const std::string& className, std::string& err);
+    bool   removeEffect(size_t id);
+    ISoundEffect* effect(size_t id) const;   // nullptr if unknown
+
+    // ── Game slot ────────────────────────────────────────────────────────
+    // Creates the named IGame from ComponentRegistry (built-in or DLL),
+    // wires it (note sink -> dispatchToEngine, active engine, GraphicsInfo
+    // cache -- kept current across every swap) and shows its screen.
+    // "None"/"" closes the current game. Same rejection contract as the
+    // other setters.
+    std::string setGame(const std::string& name);
+    IGame* game() const { return m_game.get(); }
+    const std::string& gameName() const { return m_gameName; }
+    // Call once per UI frame from the host's main thread.
+    void tickGame();
+
+    bool muted() const { return m_muted; }
+    void setMuted(bool m) { m_muted = m; }
+
+    // ── Recording ────────────────────────────────────────────────────────
+    // Thin wrapper over IAudioAPI::startRecording()/stopRecording() -- moved
+    // here so the "is a recording currently in flight" bit lives next to the
+    // slot it's actually about, same as muted() above. ControlPanel still
+    // owns the Settings-modal UI (button, notification text); it just reads/
+    // drives this instead of its own local bool.
+    bool startRecording() {
+        if (!m_api || !m_api->startRecording()) return false;
+        m_recording = true;
+        return true;
+    }
+    void stopRecording() {
+        if (m_api) m_api->stopRecording();
+        m_recording = false;
+    }
+    bool isRecording() const { return m_recording; }
+
+    // ── GraphicsInfo ─────────────────────────────────────────────────────
+    // Selection state the GRAPHICSINFO row edits directly (ControlPanel
+    // owns the ImGui widgets; these are just the backing fields+mechanics).
+    std::string& graphicsInfoImplNameRef() { return m_graphicsInfoImplName; }
+    bool& graphicsInfoEnabledRef() { return m_graphicsInfoEnabled; }
+    int& graphicsMaxKbRef() { return m_graphicsMaxKb; }
+    float& graphicsMaxSecondsRef() { return m_graphicsMaxSeconds; }
+    IGraphicsInfo* graphicsImpl() const { return m_graphicsImpl.get(); }
+    void applyGraphicsBudgets();
+    void teardownGraphics();
+
+    // Called once per frame from ControlPanelMain.cpp's main loop, AFTER it
+    // releases ImGuiPanel::globalImGuiCallMutex() for the frame -- see the
+    // original big comment (now on this function) for why this can't
+    // happen synchronously inside a slot swap.
+    void flushPendingDestroy();
+
+private:
+    // Wraps `engine` with a GraphicsInfo tap if the row is on and the
+    // implementation matches `engineName` -- shared tail of both rebuild
+    // paths. Returns `engine` unchanged (bare) if graphics are off/mismatched.
+    std::unique_ptr<IMusicEngine> maybeWrapGraphics(std::unique_ptr<IMusicEngine> engine,
+                                                     const std::string& engineName,
+                                                     std::string& outMismatchMsg);
+
+    std::unique_ptr<IInputHandler>     m_input;
+    std::string m_inputName;
+    int m_inputEngineRate = 0;        // output rate the live-input bus converts to
+    void refreshInputRate();          // tell LiveAudioBus the new output (universal) rate
+    std::string installAudioAPI(const std::string& name, int rate);   // shared by setAudioAPI / setAudioAPISampleRate
+    // The universal sample rate everything from the engine onward runs at.
+    // 0 = whatever the audio API picks; set by setAudioAPISampleRate() and kept
+    // for every later API swap.
+    int m_universalRate = 0;
+    std::unique_ptr<IAudioAPI>         m_api;
+    std::unique_ptr<ITranslationLayer> m_layer;
+
+    std::string m_soundApiName = "PortAudio";
+    std::string m_musicEngineName = "LEPPEW";
+    bool m_musicEngineIsVst3 = false;
+    std::string m_vst3EnginePath;
+    LEPP_VST3::PluginClassInfo m_vst3EngineClass;
+
+    std::unique_ptr<SpscQueue<TapRecord, 512>> m_graphicsQueue;
+    std::unique_ptr<IGraphicsInfo>   m_graphicsImpl;
+    std::string m_graphicsInfoImplName = "None";
+    bool        m_graphicsInfoEnabled = false;
+    int         m_graphicsMaxKb = 512;
+    float       m_graphicsMaxSeconds = 8.0f;
+
+    std::vector<std::unique_ptr<IInputHandler>>     m_retiredInputs;
+    std::vector<std::unique_ptr<IAudioAPI>>         m_retiredApis;
+    std::vector<std::unique_ptr<ITranslationLayer>> m_retiredLayers;
+    // A tapped engine keeps pushing into its queue from the audio thread
+    // until the swap/API retirement completes, so the queue (and the worker
+    // draining it) must outlive it -- freed in flushPendingDestroy(), after
+    // the retired APIs whose engines may still reference them.
+    std::vector<std::unique_ptr<IGraphicsInfo>>              m_retiredGraphicsImpls;
+    std::vector<std::unique_ptr<SpscQueue<TapRecord, 512>>>  m_retiredGraphicsQueues;
+
+    struct EffectEntry {
+        size_t id = 0;
+        std::string name;                 // registry name, or the VST3 class name
+        std::string vst3Path;             // non-empty = VST3 effect
+        size_t stage = 0;                 // stage id inside the CURRENT api's bridge
+        ISoundEffect* raw = nullptr;      // owned by that bridge
+    };
+    std::vector<EffectEntry> m_effects;
+    size_t m_nextEffectId = 1;
+    std::unique_ptr<ISoundEffect> createEffect(const EffectEntry& e, std::string& err) const;
+    void rebuildEffects();               // re-create the chain in a freshly installed API
+
+    std::unique_ptr<IGame> m_game;
+    std::string m_gameName = "None";
+    std::vector<std::unique_ptr<IGame>> m_retiredGames;
+    void repointGame();
+    void retireGame();
+    bool m_muted = false;
+    bool m_recording = false;
+};
+
+} // namespace lepp

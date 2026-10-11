@@ -1,0 +1,91 @@
+{
+    "engine_mode": "SYNTHESIS",
+    "paths": {
+        "installation_root": "C:\\Users\\james\\PycharmProjects\\LEPP\\",
+    "samples_path": "real_samples_wav",
+    "score_folder_prefix": "AUDIO_ENGINE_CPP\\LEPPDLL\\src\\",
+    "apiconfig_location": "AUDIO_ENGINE_CPP\\LEPPDLL\\src\\apiconfig.json",
+    "mxl_parser_exe_path": "AUDIO_ENGINE_CPP\\LEPPDLL\\src\\python_mxl_parser\\mxl_parser.exe",
+    "recording_storing_folder": "AUDIO_ENGINE_CPP\\recordings\\",
+    "notes_recording_storing_folder": "AUDIO_ENGINE_CPP\\notes_recordings\\"
+  
+        
+    },
+    "audio_settings": {
+        "default_buffer_size_frames": 2048,
+        "audio_debug_logging": true
+    },
+    "note_tuning": {
+        "adsr_attack_time_sec": 0.010,
+        "adsr_decay_time_sec": 0.010,
+        "adsr_sustain_level": 1.0,
+        "adsr_release_time_sec": 0.200,
+        "hot_retrigger_threshold_sec": 0.300,
+        "smoother_fade_samples": 256,
+        "f_min": 50.0,
+        "f_max": 1000.0
+    },
+    "keyboard_map": {
+        "Space": "sustain",
+        "Shift": "sostenuto",
+        "Ctrl": "soft",
+
+        "Z": "note_C3",
+        "S": "note_C#3",
+        "X": "note_D3",
+        "D": "note_D#3",
+        "C": "note_E3",
+        "V": "note_F3",
+        "G": "note_F#3",
+        "B": "note_G3",
+        "H": "note_G#3",
+        "N": "note_A3",
+        "J": "note_A#3",
+        "M": "note_B3",
+
+        ",": "note_C4",
+        "L": "note_C#4",
+        ".": "note_D4",
+        ";": "note_D#4",
+        "/": "note_E4",
+        "Q": "note_F4",
+        "2": "note_F#4",
+        "W": "note_G4",
+        "3": "note_G#4",
+        "E": "note_A4",
+        "4": "note_A#4",
+        "R": "note_B4",
+
+        "T": "note_C5",
+        "6": "note_C#5",
+        "Y": "note_D5",
+        "7": "note_D#5",
+        "U": "note_E5",
+        "I": "note_F5",
+        "9": "note_F#5",
+        "O": "note_G5",
+        "0": "note_G#5",
+        "P": "note_A5",
+        "[": "note_A#5",
+        "]": "note_B5",
+
+        "'": "note_C6",
+        "A": "note_C#6",
+        "F": "note_D6",
+        "K": "note_D#6",
+        "1": "note_E6",
+        "5": "note_F6",
+        "8": "note_F#6",
+        "Tab": "note_G6",
+        "Alt": "note_G#6",
+        "Esc": "note_A6",
+        "Backspace": "note_A#6",
+        "Enter": "note_B6",
+
+        "Up": "note_C7",
+        "Down": "note_C#7",
+        "Left": "note_D7",
+        "Right": "note_D#7"
+    }
+        
+}
