@@ -37,5 +37,14 @@ public:
     // Clear internal filter/delay state (e.g. on engine swap).
     virtual void reset() {}
 
+    // ── Last-used settings, kept by the Runtime in "<name>_lepp_config" ──
+    // Built-in effects: the current knob values as init() params; they are
+    // fed back into init() the next time this effect is created.
+    virtual std::map<std::string, std::string> currentSettings() const { return {}; }
+    // Opaque state (VST3 plugins: the plugin's own component + controller
+    // state). Saved as a binary blob, restored right after init().
+    virtual bool saveState(std::string& /*blob*/) { return false; }
+    virtual bool loadState(const std::string& /*blob*/) { return false; }
+
     virtual const char* name() const = 0;
 };

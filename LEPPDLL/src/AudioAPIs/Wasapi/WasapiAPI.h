@@ -27,6 +27,9 @@
 #include <string>
 
 #include "../ComScope.h"
+#include <memory>
+
+class AudioApiSettingsPanel;
 
 class WasapiAPI : public IAudioAPI {
 public:
@@ -54,4 +57,13 @@ private:
 
     void renderLoop();
     void writeFrames(BYTE* dst, const float* stereo, UINT32 frames) const;
+
+protected:
+    // SHOW button: this API's settings screen (AudioApiSettingsPanel).
+    bool createScreen() override;
+    void destroyScreen() override;
+private:
+    std::unique_ptr<AudioApiSettingsPanel> m_settingsPanel;
+    std::map<std::string, std::string> m_params;   // the params this instance was opened with
+    std::vector<std::string> m_statusLines;        // what it actually opened (shown on the screen)
 };

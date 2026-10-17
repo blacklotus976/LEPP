@@ -44,6 +44,12 @@ public:
     // ─── UI parameter list (for the knob panel) ───────────────────────────────
     struct UIParam { const char* name; float* ptr; float lo, hi; };
     std::vector<UIParam> uiParams();
+    std::map<std::string, std::string> currentSettings() const override {
+        std::map<std::string, std::string> out;
+        char b[64];
+        for (const auto& p : const_cast<WaterEffect*>(this)->uiParams()) { sprintf_s(b, "%.9g", *p.ptr); out[p.name] = b; }
+        return out;
+    }
 
     // Mutex protects the knobs from concurrent UI/audio access.
     std::mutex        m_uiMutex;

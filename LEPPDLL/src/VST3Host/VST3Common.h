@@ -129,12 +129,39 @@ private:
     std::atomic<int> m_refCount{1};
 };
 
-// Minimal IComponentHandler: lets the plugin's own editor UI call
-// beginEdit/performEdit/endEdit on itself without erroring. We don't yet
-// mirror parameter changes back into our own UI (no host-side generic
-// parameter panel exists) — the plugin's native editor is the only UI for
-// its own parameters today, which is sufficient since createScreen() always
-// hosts that native editor.
+// Parameter edits made in the plugin's OWN editor (its knobs) must reach its
+// audio processor: VST3 splits the plugin into a controller (UI) and a
+// processor (sound), and it is the HOST's job to carry every performEdit()
+// from one to the other inside the next process() call. Without this the
+// editor's knobs move but the sound never changes.
+// Single producer (the editor thread) / single consumer (the audio thread),
+// lock-free, fixed size; a burst beyond the ring keeps the newest value per
+// parameter anyway because the latest edit of a knob is what matters.
+class ParamEditQueue {
+public:
+    struct Edit { Steinberg::Vst::ParamID id; Steinberg::Vst::ParamValue value; };
+    bool push(Steinberg::Vst::ParamID id, Steinberg::Vst::ParamValue v) {
+        const uint32_t h = m_head.load(std::memory_order_relaxed);
+        const uint32_t t = m_tail.load(std::memory_order_acquire);
+        if (h - t >= kSize) return false;                 // full: drop (next edit of that knob wins)
+        m_ring[h & (kSize - 1)] = { id, v };
+        m_head.store(h + 1, std::memory_order_release);
+        return true;
+    }
+    template <class F> void drain(F&& f) {
+        uint32_t t = m_tail.load(std::memory_order_relaxed);
+        const uint32_t h = m_head.load(std::memory_order_acquire);
+        for (; t != h; ++t) f(m_ring[t & (kSize - 1)]);
+        m_tail.store(t, std::memory_order_release);
+    }
+private:
+    static constexpr uint32_t kSize = 1024;
+    Edit m_ring[kSize] = {};
+    std::atomic<uint32_t> m_head{ 0 }, m_tail{ 0 };
+};
+
+// IComponentHandler: receives the editor's begin/perform/endEdit and queues
+// every performEdit for the processor (see ParamEditQueue).
 class ComponentHandler : public Steinberg::Vst::IComponentHandler {
 public:
     Steinberg::tresult PLUGIN_API queryInterface(const Steinberg::TUID iid, void** obj) override {
@@ -151,9 +178,14 @@ public:
         return (Steinberg::uint32)r;
     }
     Steinberg::tresult PLUGIN_API beginEdit(Steinberg::Vst::ParamID) override { return Steinberg::kResultOk; }
-    Steinberg::tresult PLUGIN_API performEdit(Steinberg::Vst::ParamID, Steinberg::Vst::ParamValue) override { return Steinberg::kResultOk; }
+    Steinberg::tresult PLUGIN_API performEdit(Steinberg::Vst::ParamID id, Steinberg::Vst::ParamValue v) override {
+        edits.push(id, v);
+        return Steinberg::kResultOk;
+    }
     Steinberg::tresult PLUGIN_API endEdit(Steinberg::Vst::ParamID) override { return Steinberg::kResultOk; }
     Steinberg::tresult PLUGIN_API restartComponent(Steinberg::int32) override { return Steinberg::kResultOk; }
+
+    ParamEditQueue edits;   // editor -> audio thread
 
 private:
     std::atomic<int> m_refCount{1};

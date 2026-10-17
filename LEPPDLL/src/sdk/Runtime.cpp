@@ -7,7 +7,13 @@
 #include "ENGINES_PARAMS.h"
 #include "ISoundEffect.h"
 #include "LiveAudioBus.h"
+#include "AudioApiSettingsStore.h"
 #include <iostream>
+#include <shlobj.h>
+#include <windows.h>
+#include <nlohmann/json.hpp>
+#include <filesystem>
+#include <fstream>
 
 namespace lepp {
 
@@ -30,6 +36,7 @@ Runtime::~Runtime() {
     if (m_layer) closeScreens(m_layer.get());
     // Explicit teardown order (member order would free the graphics queues
     // before the stream that still renders into them stops).
+    saveEffectSettings();
     if (m_api) closeScreens(m_api.get());
     m_api.reset();
     teardownGraphics();
@@ -90,6 +97,7 @@ std::unique_ptr<IMusicEngine> Runtime::maybeWrapGraphics(std::unique_ptr<IMusicE
 // released and the open retried once; if that fails too, the previous
 // API/rate is reopened so the runtime is never left silent by a rate change.
 std::string Runtime::installAudioAPI(const std::string& name, int rate) {
+    saveEffectSettings();   // the current effect instances are about to be retired
     teardownGraphics();
     auto attempt = [&](const std::string& apiName, int r, std::unique_ptr<IAudioAPI>& out) -> std::string {
         auto api = ComponentRegistry::createAudioAPI(apiName);
@@ -412,6 +420,19 @@ void Runtime::applyGraphicsBudgets() {
 }
 
 void Runtime::flushPendingDestroy() {
+    {
+        const long long now = (long long)GetTickCount64();
+        if (now - m_lastEffectSaveMs > 3000) { m_lastEffectSaveMs = now; saveEffectSettings(); }
+    }
+    // An audio-API settings screen pressed APPLY: rebuild the current API with
+    // its new params HERE (the host's thread, between frames), never from the
+    // screen's own thread -- that screen belongs to the API being replaced.
+    if (AudioApiSettings::takeReapply() && m_api) {
+        const bool wasShown = m_api->isUIVisible();
+        const std::string err = setAudioAPI(m_soundApiName);
+        AudioApiSettings::setStatus(err.empty() ? "Applied." : err);
+        if (m_api && wasShown) m_api->showUI();   // reopen the settings on the new instance
+    }
     LeppScreensPaused paused;   // no component screen runs a frame while we swap/destroy (ComponentLifetime.h)
     m_retiredGames.clear();
     m_retiredInputs.clear();
@@ -453,8 +474,17 @@ std::unique_ptr<ISoundEffect> Runtime::createEffect(const EffectEntry& e, std::s
         fx = ComponentRegistry::createSoundEffect(e.name);
         if (!fx) { err = "Unknown effect '" + e.name + "'."; return nullptr; }
         // apiconfig.json "SOUND_EFFECTS"/<name>/params (empty when absent, as before)
-        if (!fx->init(ComponentRegistry::defaultParamsFor("SOUND_EFFECTS", e.name),
-                      m_api ? m_api->getSampleRate() : SAMPLE_RATE)) {
+        auto params = ComponentRegistry::defaultParamsFor("SOUND_EFFECTS", e.name);
+        {   // last-used settings win over apiconfig.json
+            std::ifstream f(effectConfigPath(e, false));
+            if (f.is_open()) {
+                try {
+                    nlohmann::json j; f >> j;
+                    for (auto& el : j.items()) if (el.value().is_string()) params[el.key()] = el.value().get<std::string>();
+                } catch (...) {}
+            }
+        }
+        if (!fx->init(params, m_api ? m_api->getSampleRate() : SAMPLE_RATE)) {
             err = "Effect '" + e.name + "' failed to init.";
             return nullptr;
         }
@@ -465,7 +495,15 @@ std::unique_ptr<ISoundEffect> Runtime::createEffect(const EffectEntry& e, std::s
     for (const auto& c : scan.classes)
         if (c.name == e.name && c.kind == LEPP_VST3::PluginKind::Effect) {
             fx = ComponentRegistry::createVst3SoundEffect(e.vst3Path, c, m_api ? m_api->getSampleRate() : SAMPLE_RATE);
-            if (!fx) err = "VST3 effect '" + e.name + "' failed to load.";
+            if (!fx) { err = "VST3 effect '" + e.name + "' failed to load."; return fx; }
+            {   // the plugin's last state (its own knobs, presets...)
+                std::ifstream f(effectConfigPath(e, false), std::ios::binary);
+                if (f.is_open()) {
+                    std::string blob((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+                    if (!blob.empty() && fx->loadState(blob))
+                        std::cout << "[Runtime] '" << e.name << "': restored last settings" << std::endl;
+                }
+            }
             return fx;
         }
     err = "'" + e.name + "' is not an effect in " + e.vst3Path + ".";
@@ -502,6 +540,7 @@ bool Runtime::removeEffect(size_t id) {
     LeppScreensPaused paused;
     for (auto it = m_effects.begin(); it != m_effects.end(); ++it) {
         if (it->id != id) continue;
+        saveEffectSettings();
         if (m_api && it->stage) m_api->removeEffectStage(it->stage);   // closes its screens, then destroys
         m_effects.erase(it);
         return true;
@@ -512,6 +551,63 @@ bool Runtime::removeEffect(size_t id) {
 ISoundEffect* Runtime::effect(size_t id) const {
     for (const auto& e : m_effects) if (e.id == id) return e.raw;
     return nullptr;
+}
+
+std::string Runtime::effectConfigPath(const EffectEntry& e, bool forWrite) const {
+    namespace fs = std::filesystem;
+    std::string stem, dir;
+    const bool vst3 = !e.vst3Path.empty();
+    if (vst3) {
+        fs::path p(e.vst3Path);
+        stem = p.stem().string();                 // "GK Amplification 3 LE"
+        dir  = p.parent_path().string();
+    } else {
+        stem = e.name;                            // "amp", "water", "cabinet"
+        static const int anchor = 0;              // any address inside this module
+        HMODULE self = nullptr;                   // built-ins live in lepp.dll
+        GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                           reinterpret_cast<LPCSTR>(&anchor), &self);
+        char buf[MAX_PATH] = {};
+        GetModuleFileNameA(self, buf, MAX_PATH);
+        dir = fs::path(buf).parent_path().string();
+    }
+    for (char& c : stem) if (c == ':' || c == '/' || c == '\\' || c == '*' || c == '?' || c == '"' || c == '<' || c == '>' || c == '|') c = '_';
+    const std::string file = stem + "_lepp_config" + (vst3 ? ".bin" : ".json");
+    char appdata[MAX_PATH] = {};
+    SHGetFolderPathA(nullptr, CSIDL_APPDATA, nullptr, 0, appdata);
+    const fs::path fallback = fs::path(appdata) / "LEPP" / "effects" / file;
+    const fs::path primary = fs::path(dir) / file;
+    std::error_code ec;
+    if (!forWrite) return fs::exists(primary, ec) ? primary.string() : fallback.string();
+    {   // writable next to the loadable?  (Program Files usually isn't)
+        std::ofstream probe(primary, std::ios::app);
+        if (probe.is_open()) return primary.string();
+    }
+    fs::create_directories(fallback.parent_path(), ec);
+    return fallback.string();
+}
+
+void Runtime::saveEffectSettings() {
+    for (auto& e : m_effects) {
+        if (!e.raw) continue;
+        std::string blob;
+        if (e.vst3Path.empty()) {
+            const auto m = e.raw->currentSettings();
+            if (m.empty()) continue;
+            nlohmann::json j = nlohmann::json::object();
+            for (const auto& kv : m) j[kv.first] = kv.second;
+            blob = j.dump(2);
+        } else if (!e.raw->saveState(blob) || blob.empty()) {
+            continue;
+        }
+        if (blob == e.lastSaved) continue;        // unchanged: no disk write
+        const std::string path = effectConfigPath(e, true);
+        std::ofstream f(path, std::ios::binary | std::ios::trunc);
+        if (!f.is_open()) continue;
+        f.write(blob.data(), (std::streamsize)blob.size());
+        if (e.lastSaved.empty()) std::cout << "[Runtime] '" << e.name << "' settings -> " << path << std::endl;
+        e.lastSaved = std::move(blob);
+    }
 }
 
 void Runtime::rebuildEffects() {

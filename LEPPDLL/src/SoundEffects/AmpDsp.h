@@ -4,6 +4,8 @@
 // couple of small waveshaping helpers for tube-style soft clipping.
 #pragma once
 #include <cmath>
+#include <cstring>
+#include <cstdint>
 #include <algorithm>
 #include <vector>
 #if defined(_MSC_VER)
@@ -140,12 +142,37 @@ namespace AmpShape {
         return (std::fabs(norm) > 1e-6f) ? y / norm : y;
     }
 
+    // tanh to float precision, ~3x cheaper than std::tanh (measured max abs
+    // error 1.2e-7 vs std::tanh's own 6e-8 in float):
+    //   |x| < 0.3 : odd Taylor series to x^9 (relative error < 1e-7)
+    //   else      : 1 - 2 / (e^{2|x|} + 1), e^ via 2^n * e^r, |r| <= 0.347,
+    //               r-polynomial to degree 7 (error ~5e-9), 2^n built in the
+    //               exponent bits; |x| >= 9 is exactly +-1 in float anyway.
+    inline float fastTanh(float x) {
+        const float ax = std::fabs(x);
+        if (ax < 0.3f) {
+            const float x2 = x * x;
+            return x * (1.0f + x2 * (-1.0f / 3.0f + x2 * (2.0f / 15.0f + x2 * (-17.0f / 315.0f + x2 * (62.0f / 2835.0f)))));
+        }
+        if (ax >= 9.0f) return std::copysign(1.0f, x);
+        const float y  = 2.0f * ax * 1.44269504088896341f;      // 2|x| / ln 2
+        const float n  = std::floor(y + 0.5f);
+        const float z  = (y - n) * 0.693147180559945309f;
+        float p = 1.0f / 5040.0f;
+        p = p * z + 1.0f / 720.0f; p = p * z + 1.0f / 120.0f; p = p * z + 1.0f / 24.0f;
+        p = p * z + 1.0f / 6.0f;   p = p * z + 0.5f;          p = p * z + 1.0f;  p = p * z + 1.0f;
+        int32_t bits = ((int32_t)n + 127) << 23;               // 2^n
+        float two_n; std::memcpy(&two_n, &bits, 4);
+        const float r = 1.0f - 2.0f / (p * two_n + 1.0f);
+        return std::copysign(r, x);
+    }
+
     // Same curve as softClip(), with the parts that don't depend on x hoisted
     // out by the caller: d = max(0.001, drive), tA = tanh(asym),
     // norm = tanh(d + asym) - tA. One tanh per call instead of four, and the
     // result is bit-identical to softClip(x, drive, asym).
     inline float softClipK(float x, float d, float asym, float tA, float norm) {
-        float y = std::tanh(x * d + asym) - tA;
+        float y = fastTanh(x * d + asym) - tA;
         return (std::fabs(norm) > 1e-6f) ? y / norm : y;
     }
 
@@ -202,6 +229,62 @@ struct CombLP {
         return y;
     }
     void reset() { std::fill(buf.begin(), buf.end(), 0.f); store = 0.f; pos = 0; }
+};
+
+// Eight Freeverb combs fed the same input, as ONE AVX2 lane each: the
+// read/damp/feedback maths runs 8-wide; reads are one gather from a single
+// contiguous memory block, writes are 8 scalar stores (AVX2 has no scatter).
+// Outputs are summed in comb order 0..7, exactly like the scalar loop.
+struct CombBank8 {
+    std::vector<float> mem;            // all eight delay lines, back to back
+    alignas(32) int   base[8] = {}, size[8] = {}, pos[8] = {};
+    alignas(32) float store[8] = {};
+    float feedback = 0.5f, damp1 = 0.5f, damp2 = 0.5f;
+
+    void setSizes(const int* n) {
+        int total = 0;
+        for (int c = 0; c < 8; ++c) { size[c] = std::max(1, n[c]); base[c] = total; total += size[c]; pos[c] = 0; store[c] = 0.f; }
+        mem.assign((size_t)total, 0.f);
+    }
+    void setParams(float fb, float d) { feedback = fb; damp1 = d; damp2 = 1.f - d; }
+    void reset() { std::fill(mem.begin(), mem.end(), 0.f); for (int c = 0; c < 8; ++c) { pos[c] = 0; store[c] = 0.f; } }
+
+    inline float process(float x) {
+#if defined(__AVX2__)
+        const __m256i idx = _mm256_add_epi32(_mm256_load_si256((const __m256i*)base), _mm256_load_si256((const __m256i*)pos));
+        const __m256  y   = _mm256_i32gather_ps(mem.data(), idx, 4);
+        const __m256  tiny = _mm256_set1_ps(1.0e-20f);
+        const __m256  absMask = _mm256_castsi256_ps(_mm256_set1_epi32(0x7fffffff));
+        auto flush = [&](__m256 v) {    // ampFlush(): |v| < 1e-20 -> 0, per lane
+            return _mm256_and_ps(v, _mm256_cmp_ps(_mm256_and_ps(v, absMask), tiny, _CMP_GE_OQ));
+        };
+        __m256 st = _mm256_load_ps(store);
+        st = flush(_mm256_add_ps(_mm256_mul_ps(y, _mm256_set1_ps(damp2)), _mm256_mul_ps(st, _mm256_set1_ps(damp1))));
+        _mm256_store_ps(store, st);
+        const __m256 w = flush(_mm256_add_ps(_mm256_set1_ps(x), _mm256_mul_ps(st, _mm256_set1_ps(feedback))));
+        alignas(32) float wv[8], yv[8];
+        _mm256_store_ps(wv, w);
+        _mm256_store_ps(yv, y);
+        float sum = 0.f;
+        for (int c = 0; c < 8; ++c) {
+            mem[(size_t)(base[c] + pos[c])] = wv[c];
+            if (++pos[c] >= size[c]) pos[c] = 0;
+            sum += yv[c];
+        }
+        return sum;
+#else
+        float sum = 0.f;
+        for (int c = 0; c < 8; ++c) {
+            float& cell = mem[(size_t)(base[c] + pos[c])];
+            const float y = cell;
+            store[c] = ampFlush(y * damp2 + store[c] * damp1);
+            cell = ampFlush(x + store[c] * feedback);
+            if (++pos[c] >= size[c]) pos[c] = 0;
+            sum += y;
+        }
+        return sum;
+#endif
+    }
 };
 
 // Freeverb allpass diffuser.

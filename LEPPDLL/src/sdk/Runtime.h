@@ -203,11 +203,19 @@ private:
         std::string vst3Path;             // non-empty = VST3 effect
         size_t stage = 0;                 // stage id inside the CURRENT api's bridge
         ISoundEffect* raw = nullptr;      // owned by that bridge
+        std::string lastSaved;            // what is on disk now ("<name>_lepp_config"), to skip rewrites
     };
     std::vector<EffectEntry> m_effects;
     size_t m_nextEffectId = 1;
     std::unique_ptr<ISoundEffect> createEffect(const EffectEntry& e, std::string& err) const;
     void rebuildEffects();               // re-create the chain in a freshly installed API
+    // Last-used effect settings: "<name>_lepp_config" next to the loadable
+    // (lepp.dll for built-ins, the .vst3 for plugins), or %APPDATA%\LEPP\effects
+    // when that folder isn't writable. Saved every few seconds when changed,
+    // and when an effect is removed / the API is rebuilt / on exit.
+    std::string effectConfigPath(const EffectEntry& e, bool forWrite) const;
+    void saveEffectSettings();
+    long long m_lastEffectSaveMs = 0;
 
     std::unique_ptr<IGame> m_game;
     std::string m_gameName = "None";

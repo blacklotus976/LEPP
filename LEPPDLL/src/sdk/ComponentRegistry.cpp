@@ -14,6 +14,7 @@
 #include <fstream>
 #include <iostream>
 #include <algorithm>
+#include "AudioApiSettingsStore.h"
 
 namespace ComponentRegistry {
 
@@ -108,6 +109,7 @@ std::map<std::string, std::string> defaultParamsFor(const std::string& category,
     // of its own falls back to its component's params -- "My Piano" loaded
     // from lepp.dll's SoundFontEngine gets SoundFontEngine's sf2 etc.
     std::map<std::string, std::string> own = defaultParamsForKey(category, name);
+    AudioApiSettings::applyTo(category, name, own);
     if (!own.empty()) return own;
     using lepp::plugins::Kind;
     Kind k = category == "MUSIC_ENGINES" ? Kind::MusicEngine

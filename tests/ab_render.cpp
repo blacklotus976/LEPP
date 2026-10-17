@@ -31,6 +31,10 @@
 #include "VST3Browse.h"
 #include "VST3Loader.h"
 #include "PluginLoader.h"
+#include "ISoundEffect.h"
+#include "dr_wav.h"
+#include <memory>
+#include <map>
 
 static constexpr int    kBlock  = 256;
 static constexpr int    kBlocks = 1500;          // ~8 s: attack, hold, long release tail
@@ -556,11 +560,123 @@ static int renderScore(const std::string& csvPath, const std::string& wavPath,
     return 0;
 }
 
+
+// --ampprofile [rate] [block] [seconds]: where the amp spends its time. Every
+// section ON (mixes up so none is skipped), then each section switched off in
+// turn; the difference is that section's cost. Same noise, same block size.
+// Also prints an output checksum per configuration (bit-exactness A/B).
+static int ampProfile(int rate, int block, double seconds) {
+    const size_t N = (size_t)(rate * seconds);
+    std::vector<float> x(2 * N);
+    uint32_t seed = 777;
+    for (size_t i = 0; i < N; ++i) { seed = seed * 1664525u + 1013904223u; float v = 0.2f * ((float)(seed >> 8) / 8388608.0f - 1.0f); x[2*i] = x[2*i+1] = v; }
+    std::map<std::string, std::string> all = {
+        {"open_ui","0"}, {"comp_bypass","1"}, {"comp_mix","1"}, {"comp_thresh","0.2"}, {"comp_ratio","4"},
+        {"mod_bypass","1"}, {"mod_type","1"}, {"mod_mix","0.5"}, {"mod_depth","0.5"},
+        {"delay_bypass","1"}, {"delay_mix","0.3"}, {"reverb_bypass","1"}, {"reverb_mix","0.3"},
+        {"cabinet_on","1"}, {"room","0.3"}, {"noise_gate","0.02"}, {"wah_bypass","1"}, {"wah_depth","0.5"},
+        {"eq_bypass","1"}, {"geq_bypass","1"}, {"power_bypass","1"}, {"preamp_bypass","1"} };
+    struct Cfg { const char* what; const char* key; const char* off; };
+    const Cfg cfgs[] = {
+        {"ALL sections on", nullptr, nullptr},
+        {"- preamp (tubes + gate)", "preamp_bypass", "0"}, {"- tone stack eq", "eq_bypass", "0"},
+        {"- graphic eq", "geq_bypass", "0"}, {"- power amp", "power_bypass", "0"}, {"- wah", "wah_bypass", "0"},
+        {"- compressor", "comp_bypass", "0"}, {"- modulation (chorus)", "mod_bypass", "0"},
+        {"- delay", "delay_bypass", "0"}, {"- reverb", "reverb_bypass", "0"}, {"- built-in cab", "cabinet_on", "0"},
+        {"- 2x oversampling", "oversample", "1"},
+    };
+    std::printf("amp profile @ %d Hz, %d-frame blocks, %.0f s of audio\n", rate, block, seconds);
+    std::printf("%-28s %10s %12s %18s\n", "configuration", "ms total", "%% of core", "checksum");
+    double base = 0;
+    for (const auto& c : cfgs) {
+        auto params = all;
+        if (c.key) params[c.key] = c.off;
+        double best = 1e18; uint64_t h = 0;
+        for (int rep = 0; rep < 5; ++rep) {
+            auto fx = ComponentRegistry::createSoundEffect("amp");
+            if (!fx || !fx->init(params, rate)) { std::printf("init failed\n"); return 1; }
+            std::vector<float> buf = x;
+            auto t0 = std::chrono::high_resolution_clock::now();
+            for (size_t pos = 0; pos < N; pos += (size_t)block) fx->process(&buf[2 * pos], std::min<size_t>(block, N - pos));
+            best = std::min(best, std::chrono::duration<double, std::milli>(std::chrono::high_resolution_clock::now() - t0).count());
+            h = fnv(buf);
+        }
+        if (!c.key) base = best;
+        std::printf("%-28s %10.2f %12.2f   %016llx%s\n", c.what, best, 100.0 * best / (1000.0 * seconds),
+                    (unsigned long long)h, c.key ? "" : "  <- reference");
+        if (c.key) std::printf("%-28s %10.2f  (this section's cost)\n", "", base - best);
+    }
+    return 0;
+}
+
+// --latency [rate] [block]: how much delay each sound effect adds, measured.
+// White noise in, effect, cross-correlation of output vs input -> the lag of
+// the strongest match = the effect's delay (works through nonlinear stages
+// too: the dry signal's shape still dominates the correlation). Also reports
+// CPU time per second of audio. Real-time rules: same block size the audio
+// API would use.
+static int latencyTest(int rate, int block) {
+    struct Item { std::string name; std::unique_ptr<ISoundEffect> fx; };
+    std::vector<Item> items;
+    auto add = [&](const std::string& name, std::unique_ptr<ISoundEffect> fx, std::map<std::string, std::string> params) {
+        if (fx && fx->init(params, rate)) items.push_back({ name, std::move(fx) });
+        else std::printf("%-34s init FAILED\n", name.c_str());
+    };
+    add("amp (defaults)",             ComponentRegistry::createSoundEffect("amp"),   { {"open_ui", "0"} });
+    add("amp (oversample off)",       ComponentRegistry::createSoundEffect("amp"),   { {"open_ui", "0"}, {"oversample", "1"} });
+    add("water",                      ComponentRegistry::createSoundEffect("water"), { {"open_ui", "0"} });
+    {   // cabinet with a delta IR: measures the convolver itself (a real IR adds its own mic distance on top)
+        const std::string ir = (std::filesystem::temp_directory_path() / "lepp_delta_ir.wav").string();
+        std::vector<float> d(512, 0.0f); d[0] = 1.0f;
+        drwav_data_format f{}; f.container = drwav_container_riff; f.format = DR_WAVE_FORMAT_IEEE_FLOAT;
+        f.channels = 1; f.sampleRate = (drwav_uint32)rate; f.bitsPerSample = 32;
+        drwav w; if (drwav_init_file_write(&w, ir.c_str(), &f, nullptr)) { drwav_write_pcm_frames(&w, d.size(), d.data()); drwav_uninit(&w); }
+        add("cabinet (delta IR)",     ComponentRegistry::createSoundEffect("cabinet"), { {"ir_path", ir} });
+    }
+    {
+        const char* path = "C:/Program Files/Common Files/VST3/Audified/GK Amplification 3 LE.vst3";
+        auto scan = LEPP_VST3::scanAndClassify(path);
+        for (auto& c : scan.classes) if (c.kind == LEPP_VST3::PluginKind::Effect) {
+            auto fx = ComponentRegistry::createVst3SoundEffect(path, c, rate);
+            if (fx) items.push_back({ "VST3 " + c.name, std::move(fx) });
+            else std::printf("%-34s load FAILED\n", c.name.c_str());
+            break;
+        }
+    }
+
+    const size_t N = (size_t)rate * 2;
+    std::vector<float> x(N);
+    uint32_t seed = 12345;
+    for (auto& v : x) { seed = seed * 1664525u + 1013904223u; v = 0.05f * ((float)(seed >> 8) / 8388608.0f - 1.0f); }
+    std::printf("effect delay @ %d Hz, %d-frame blocks (noise cross-correlation)\n", rate, block);
+    std::printf("%-34s %8s %9s %8s %12s\n", "effect", "samples", "ms", "corr", "CPU %% core");
+    for (auto& it : items) {
+        std::vector<float> buf(2 * N);
+        for (size_t i = 0; i < N; ++i) buf[2 * i] = buf[2 * i + 1] = x[i];
+        auto t0 = std::chrono::high_resolution_clock::now();
+        for (size_t p = 0; p < N; p += (size_t)block) it.fx->process(&buf[2 * p], std::min<size_t>(block, N - p));
+        const double sec = std::chrono::duration<double>(std::chrono::high_resolution_clock::now() - t0).count();
+        // normalised cross-correlation, lags 0..maxLag, over the steady second half
+        const size_t s0 = N / 2, len = N / 2 - 6000, maxLag = 4800;
+        double ex = 0, ey = 0;
+        for (size_t i = 0; i < len; ++i) { ex += (double)x[s0 + i] * x[s0 + i]; }
+        int best = 0; double bestC = 0;
+        for (size_t lag = 0; lag <= maxLag; ++lag) {
+            double c = 0; ey = 0;
+            for (size_t i = 0; i < len; ++i) { const double y = buf[2 * (s0 + i + lag)]; c += (double)x[s0 + i] * y; ey += y * y; }
+            c = (ex > 0 && ey > 0) ? std::fabs(c) / std::sqrt(ex * ey) : 0;
+            if (c > bestC) { bestC = c; best = (int)lag; }
+        }
+        std::printf("%-34s %8d %9.3f %8.3f %12.3f\n", it.name.c_str(), best, 1000.0 * best / rate, bestC, 100.0 * sec / 2.0);
+    }
+    return 0;
+}
+
 int main(int argc, char** argv) {
     if (argc < 2) { std::fprintf(stderr, "usage: ab_render <outdir> [repeats] | --stress | --score notes.csv out.wav [engine] [seconds]\n"); return 2; }
     std::filesystem::path outDir = argv[1];
     int repeats = argc > 2 ? std::atoi(argv[2]) : 7;
-    if (outDir != "--stress" && outDir != "--score") std::filesystem::create_directories(outDir);
+    if (outDir != "--stress" && outDir != "--score" && outDir != "--latency" && outDir != "--ampprofile") std::filesystem::create_directories(outDir);
 
     char exe[MAX_PATH]; GetModuleFileNameA(nullptr, exe, MAX_PATH);
     std::filesystem::path root = std::filesystem::path(exe).parent_path();
@@ -573,6 +689,10 @@ int main(int argc, char** argv) {
     const std::string toLeppew = "Keyboard/MIDI \xE2\x86\x92 LEPPEW";
     const std::string toSf     = "Keyboard/MIDI \xE2\x86\x92 SoundFont";
     if (argc > 1 && std::string(argv[1]) == "--stress") return stressTest();
+    if (argc > 1 && std::string(argv[1]) == "--ampprofile")
+        return ampProfile(argc > 2 ? std::atoi(argv[2]) : 48000, argc > 3 ? std::atoi(argv[3]) : 64, argc > 4 ? std::atof(argv[4]) : 10.0);
+    if (argc > 1 && std::string(argv[1]) == "--latency")
+        return latencyTest(argc > 2 ? std::atoi(argv[2]) : 48000, argc > 3 ? std::atoi(argv[3]) : 64);
     if (argc > 3 && std::string(argv[1]) == "--score")
         return renderScore(argv[2], argv[3], argc > 4 ? argv[4] : "SoundFontEngine", argc > 5 ? std::atof(argv[5]) : 23.0);
     std::vector<Case> cases = {

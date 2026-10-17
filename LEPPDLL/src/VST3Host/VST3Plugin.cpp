@@ -164,8 +164,20 @@ bool Plugin::processChunk(const float* in, float* out, size_t n, IEventList* eve
     m_data.numSamples = (int32)n;
     m_data.inputEvents = events;
     m_data.outputEvents = nullptr;
-    m_data.inputParameterChanges = nullptr;
-    m_data.outputParameterChanges = nullptr;
+    // carry the editor's knob edits into this block (sample offset 0)
+    m_inChanges.clearQueue();
+    m_outChanges.clearQueue();
+    if (m_handler) {
+        m_handler->edits.drain([&](const ParamEditQueue::Edit& e) {
+            Steinberg::int32 idx = 0;
+            if (Steinberg::Vst::IParamValueQueue* q = m_inChanges.addParameterData(e.id, idx)) {
+                Steinberg::int32 pidx = 0;
+                q->addPoint(0, e.value, pidx);
+            }
+        });
+    }
+    m_data.inputParameterChanges  = &m_inChanges;
+    m_data.outputParameterChanges = &m_outChanges;
 
     // Inputs: the host's signal into the main bus, silence everywhere else.
     for (int32 b = 0; b < m_data.numInputs; ++b) {
@@ -262,6 +274,53 @@ void Plugin::closeEditor() {
         if (faulted()) new IPtr<IPlugView>(std::move(m_view));   // don't call into a crashed plugin
         m_view = nullptr;
     }
+}
+
+} // namespace LEPP_VST3
+
+
+namespace LEPP_VST3 {
+
+// ── Persisted state ──────────────────────────────────────────────────────────
+bool Plugin::getState(std::string& blob) {
+    if (!m_loaded || !m_component) return false;
+    blob.clear();
+    auto put = [&](IBStream* st, bool ok) {
+        auto* ms = static_cast<ResizableMemoryIBStream*>(st);
+        const uint32_t n = ok ? (uint32_t)ms->getCursor() : 0u;
+        blob.append(reinterpret_cast<const char*>(&n), 4);
+        if (n) blob.append(static_cast<const char*>(ms->getData()), n);
+    };
+    auto comp = owned(new ResizableMemoryIBStream());
+    put(comp, m_component->getState(comp) == kResultOk);
+    auto ctl = owned(new ResizableMemoryIBStream());
+    put(ctl, m_controller && m_controller->getState(ctl) == kResultOk);
+    return blob.size() > 8;
+}
+
+bool Plugin::setState(const std::string& blob) {
+    if (!m_loaded || !m_component || blob.size() < 8) return false;
+    size_t pos = 0;
+    auto take = [&](IPtr<ResizableMemoryIBStream>& out) {
+        if (pos + 4 > blob.size()) return false;
+        uint32_t n = 0; std::memcpy(&n, blob.data() + pos, 4); pos += 4;
+        if (pos + n > blob.size()) return false;
+        out = owned(new ResizableMemoryIBStream(n));
+        if (n) { int32 w = 0; out->write(const_cast<char*>(blob.data() + pos), (int32)n, &w); }
+        out->rewind();
+        pos += n;
+        return true;
+    };
+    IPtr<ResizableMemoryIBStream> comp, ctl;
+    if (!take(comp) || !take(ctl)) return false;
+    bool ok = comp->getCursor() == 0 && m_component->setState(comp) == kResultOk;
+    if (m_controller) {
+        comp->rewind();
+        m_controller->setComponentState(comp);   // the editor shows the restored values
+        ctl->rewind();
+        m_controller->setState(ctl);
+    }
+    return ok;
 }
 
 } // namespace LEPP_VST3

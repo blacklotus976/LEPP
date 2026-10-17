@@ -8,24 +8,31 @@
 // signal sound as if it came out of that cab. Load any cab IR .wav (mono or
 // stereo, any sample rate -- it is converted to the engine rate once, at load).
 //
+// Using it: add "cabinet" AFTER the amp, press its UI button, pick an IR .wav.
+// Without an IR it passes audio through untouched. The last IR picked is
+// remembered (%APPDATA%\LEPP\cabinet_ir.txt) and reloaded next time;
+// "ir_path" in the params overrides it.
+//
 // ZERO added latency, constant CPU per block:
 //   head : the first kP taps are a direct FIR (AVX2), so the output responds on
 //          the very same sample;
 //   tail : the rest is a uniformly-partitioned FFT convolution (overlap-save,
 //          partition kP, FFTW) whose result is due exactly one partition later
 //          -- by construction it never needs future input.
+// A new IR is built off the audio thread and swapped in atomically.
 //
 // Params (apiconfig SOUND_EFFECTS "cabinet"):
-//   ir_path        the IR .wav
+//   ir_path        the IR .wav ("" = the remembered one, or pass-through)
 //   mix            0..1 dry/wet
 //   output_db      output gain
 //   max_length_ms  longer IRs are cut (with a short fade) -- cab IRs live in
 //                  the first ~20-100 ms; the rest is room and CPU
 #pragma once
 #include "ISoundEffect.h"
-#include <vector>
-#include <string>
+#include <atomic>
 #include <memory>
+#include <string>
+#include <vector>
 
 class CabinetEffect : public ISoundEffect {
 public:
@@ -37,8 +44,18 @@ public:
     void reset() override;
     const char* name() const override { return "cabinet"; }
 
+    // Loads an IR (non-real-time thread) and swaps it in. False = kept the old one.
+    bool loadIR(const std::string& path);
+    std::map<std::string, std::string> currentSettings() const override;
+
+protected:
+    // The UI button: a file picker for the IR (modal; there is no other screen).
+    bool createScreen() override;
+
 private:
     static constexpr int kP = 128;   // partition = direct-FIR head length
+
+    struct Fft;   // FFTW plans + scratch (opaque: this header needs no fftw3.h)
 
     // One mono convolver (one IR channel).
     struct Convolver {
@@ -51,22 +68,26 @@ private:
         int fdlPos = 0;
         std::vector<float> olsIn;         // 2*kP overlap-save input (previous + current block)
         std::vector<float> tailOut;       // kP: tail samples for the current output block
+        std::vector<float> yr, yi;        // kP+1 accumulators
         int blockPos = 0;
-        void build(const std::vector<float>& ir, void* planFwd, void* planInv, float* fftIn, void* fftOut, float* ifftOut);
+        void build(const std::vector<float>& ir, Fft& fft);
         void clear();
-        float processSample(float x, void* planFwd, void* planInv, float* fftIn, void* fftOut, float* ifftOut);
+        float processSample(float x, Fft& fft);
     };
 
-    Convolver m_conv[2];
-    bool  m_stereoIR = false;
-    bool  m_wasMono = true;
-    float m_mix = 1.0f, m_gain = 1.0f;
-    double m_sr = 48000.0;
+    // Everything that depends on the IR: built off-thread, swapped atomically.
+    struct Kernel {
+        Convolver conv[2];
+        bool stereoIR = false;
+        bool wasMono = true;
+        size_t taps = 0;
+    };
 
-    // FFTW (opaque here so this header needs no fftw3.h); plans made once in init().
-    void*  m_planFwd = nullptr;
-    void*  m_planInv = nullptr;
-    float* m_fftIn = nullptr;     // 2*kP real
-    void*  m_fftOut = nullptr;    // kP+1 complex
-    float* m_ifftOut = nullptr;   // 2*kP real
+    std::unique_ptr<Fft> m_fft;
+    std::atomic<Kernel*> m_live{ nullptr };     // audio thread only reads/uses this
+    std::atomic<Kernel*> m_next{ nullptr };     // published by loadIR(), taken by process()
+    std::atomic<Kernel*> m_trash{ nullptr };    // retired by process(), freed by loadIR()/dtor
+    float  m_mix = 1.0f, m_gain = 1.0f;
+    double m_sr = 48000.0, m_maxMs = 100.0;
+    std::string m_irPath;   // the IR currently loaded (persisted)
 };

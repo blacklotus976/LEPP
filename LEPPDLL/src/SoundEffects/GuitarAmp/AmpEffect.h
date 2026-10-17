@@ -61,6 +61,7 @@ public:
     struct UIParam { const char* name; float* ptr; float lo, hi; int* iptr = nullptr; };
     std::vector<UIParam> uiParams();                 // the tweakable knobs
     std::string voicingSummary() const;              // header text
+    std::map<std::string, std::string> currentSettings() const override;   // every knob, as init() params
     std::mutex        m_uiMutex;                      // guards a knob write vs. the audio rebuild
     std::atomic<bool> m_uiDirty{false};              // set by the panel; process() rebuilds on it
     float meterIn()  const { return meterInPeak; }    // input peak, for the panel's VU meter
@@ -197,7 +198,9 @@ private:
     float reverbDecay  = 2.0f;    // 0.5..5
     float reverbPreDelay= 20.0f;  // ms
     float reverbMix    = 0.3f;    // 0..1
-    std::array<CombLP, 8>   combL, combR;
+    CombBank8 combBankL, combBankR;              // 8 Freeverb combs per side, one AVX2 lane each
+    int combSizesL[8] = {}, combSizesR[8] = {};
+    uint32_t m_eqOn = 0x3FFu;                    // tone-stack / graphic-EQ bands that are not 0 dB
     std::array<AllpassFV,4> apL,   apR;
     std::vector<float> preL, preR;   // predelay lines
     int   prePosL = 0, prePosR = 0;

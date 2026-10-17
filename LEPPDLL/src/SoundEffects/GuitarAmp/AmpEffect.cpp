@@ -347,6 +347,31 @@ std::vector<AmpEffect::UIParam> AmpEffect::uiParams() {
     };
 }
 
+std::map<std::string, std::string> AmpEffect::currentSettings() const {
+    // The panel's knob names, translated to the init() keys where they differ.
+    static const std::map<std::string, std::string> rename = {
+        { "neg_feedback", "negative_feedback" }, { "output_vol", "output_volume" }, { "cab_on", "cabinet_on" } };
+    std::map<std::string, std::string> out;
+    char b[64];
+    for (const auto& p : const_cast<AmpEffect*>(this)->uiParams()) {
+        if (p.iptr) sprintf_s(b, "%d", *p.iptr);
+        else if (p.ptr) sprintf_s(b, "%.9g", *p.ptr);
+        else continue;
+        auto it = rename.find(p.name);
+        out[it != rename.end() ? it->second : p.name] = b;
+    }
+    out["amp_model"] = model;          out["tone_model"] = toneModel;
+    out["power_class"] = powerClass;   out["cabinet_type"] = cabType;
+    out["wah_mode"] = wahMode;
+    sprintf_s(b, "%.9g", midFreqHz);  out["mid_freq_hz"] = b;
+    sprintf_s(b, "%.9g", bias);       out["power_bias"] = b;
+    sprintf_s(b, "%.9g", roomAmount); out["room"] = b;
+    sprintf_s(b, "%.9g", wahMin);     out["wah_min_hz"] = b;
+    sprintf_s(b, "%.9g", wahMax);     out["wah_max_hz"] = b;
+    sprintf_s(b, "%d", (int)preampStages); out["preamp_stages"] = b;
+    return out;
+}
+
 std::string AmpEffect::voicingSummary() const {
     return model + " | " + powerClass + " | cab:" + (cabOn > 0.5f ? cabType : std::string("off"))
          + (osFactor > 1 ? " | 2x-OS" : "");
@@ -487,9 +512,11 @@ bool AmpEffect::init(const std::map<std::string, std::string>& p, int sampleRate
     const int spread = 23;
     const double scl = sr / 44100.0;
     for (int i = 0; i < 8; ++i) {
-        combL[i].setSize((int)(cTune[i] * scl));
-        combR[i].setSize((int)((cTune[i] + spread) * scl));
+        combSizesL[i] = (int)(cTune[i] * scl);
+        combSizesR[i] = (int)((cTune[i] + spread) * scl);
     }
+    combBankL.setSizes(combSizesL);
+    combBankR.setSizes(combSizesR);
     for (int i = 0; i < 4; ++i) {
         apL[i].setSize((int)(aTune[i] * scl));           apL[i].feedback = 0.5f;
         apR[i].setSize((int)((aTune[i] + spread) * scl)); apR[i].feedback = 0.5f;
@@ -621,10 +648,22 @@ void AmpEffect::buildReverb() {
         default:damp = 0.35f; roomsize *= 0.95f; break;  // room
     }
     float fb = roomsize * 0.28f + 0.7f;
-    for (int i = 0; i < 8; ++i) {
-        combL[i].feedback = fb; combL[i].setDamp(damp);
-        combR[i].feedback = fb; combR[i].setDamp(damp);
-    }
+    combBankL.setParams(fb, damp);
+    combBankR.setParams(fb, damp);
+
+    // Bands at exactly 0 dB are the identity: skip them (bit-identical, saves
+    // up to ~30% of the amp at default settings). A band that turns back on
+    // starts from a cleared state.
+    auto setOn = [&](int bit, bool on, Biquad& q) {
+        const bool was = (m_eqOn >> bit) & 1u;
+        if (on && !was) q.reset();
+        m_eqOn = on ? (m_eqOn | (1u << bit)) : (m_eqOn & ~(1u << bit));
+    };
+    setOn(0, bass != 5.0f, bassFilt);  setOn(1, mid != 5.0f, midFilt);
+    setOn(2, scoop != 0.0f, scoopFilt); setOn(3, treble != 5.0f, trebleFilt);
+    setOn(4, cut != 0.0f, cutFilt);
+    const float geqNow[5] = { geq80, geq240, geq750, geq2200, geq6600 };
+    for (int i = 0; i < 5; ++i) setOn(5 + i, geqNow[i] != 0.0f, geqFilters[(size_t)i]);
 }
 
 void AmpEffect::reset() {
@@ -648,7 +687,7 @@ void AmpEffect::reset() {
     std::fill(modDelayR.begin(), modDelayR.end(), 0.0f);
     std::fill(preL.begin(), preL.end(), 0.0f);
     std::fill(preR.begin(), preR.end(), 0.0f);
-    for (auto& c : combL) c.reset(); for (auto& c : combR) c.reset();
+    combBankL.reset(); combBankR.reset();
     for (auto& a : apL) a.reset();   for (auto& a : apR) a.reset();
     for (auto& a : phaserL) a.reset(); for (auto& a : phaserR) a.reset();
     phaserZL = phaserZR = 0.f;
@@ -705,7 +744,7 @@ float AmpEffect::preamp(float x) {
         // Every stage shares drive and bias: compute their constant parts once
         // per sample, not once per stage (tanh(bias) is a per-block constant).
         const float d = std::max(0.001f, 1.0f + drive * 0.6f);
-        if (d != m_normD) { m_normD = d; m_norm = std::tanh(d + preampBias) - m_tanhBias; }   // exact cache
+        if (d != m_normD) { m_normD = d; m_norm = AmpShape::fastTanh(d + preampBias) - m_tanhBias; }   // cached per drive value
         const float norm = m_norm;
         for (int s = 0; s < stages; ++s) {
             y = AmpShape::softClipK(y, d, preampBias, m_tanhBias, norm) * stageMakeup;
@@ -731,15 +770,16 @@ float AmpEffect::applyBoost(float x) {
 
 float AmpEffect::powerAndStack(float x) {
     float y = x;
+    const uint32_t on = m_eqOn;   // bands at 0 dB are skipped (identity)
     if (eqBypass > 0.5f) {
-        y = bassFilt.process(y);
-        y = midFilt.process(y);
-        y = scoopFilt.process(y);
-        y = trebleFilt.process(y);
-        y = cutFilt.process(y);
+        if (on & 1u)  y = bassFilt.process(y);
+        if (on & 2u)  y = midFilt.process(y);
+        if (on & 4u)  y = scoopFilt.process(y);
+        if (on & 8u)  y = trebleFilt.process(y);
+        if (on & 16u) y = cutFilt.process(y);
     }
     if (geqBypass > 0.5f) {
-        for (auto& q : geqFilters) y = q.process(y);
+        for (int i = 0; i < 5; ++i) if (on & (32u << i)) y = geqFilters[(size_t)i].process(y);
     }
     if (boostType > 0) y = applyBoost(y);
 
@@ -869,7 +909,7 @@ void AmpEffect::processReverb(float* buf, size_t n) {
 
         float input = (pdL + pdR) * rvGain;      // Freeverb: mono tank input
         float wL = 0.f, wR = 0.f;
-        for (int c = 0; c < 8; ++c) { wL += combL[c].process(input); wR += combR[c].process(input); }
+        wL = combBankL.process(input); wR = combBankR.process(input);   // 8 combs per side, AVX2
         for (int a = 0; a < 4; ++a) { wL = apL[a].process(wL);       wR = apR[a].process(wR); }
 
         buf[2*i]   = inL * (1.0f - reverbMix) + wL * reverbMix;
@@ -929,7 +969,7 @@ void AmpEffect::process(float* buffer, size_t frameCount) {
     }
 
     // Per-block constants of the per-sample core (were recomputed every sample).
-    { const float tb = std::tanh(preampBias); if (tb != m_tanhBias) { m_tanhBias = tb; m_normD = -1.0f; } }
+    { const float tb = AmpShape::fastTanh(preampBias); if (tb != m_tanhBias) { m_tanhBias = tb; m_normD = -1.0f; } }
     m_classA   = (powerClass == "A");
     m_gateAtk  = 1.0f - std::exp(-1.0f / (0.3f * 0.001f * (float)coreFs));
     m_gateRel  = 1.0f - std::exp(-1.0f / (gateReleaseMs * 0.001f * (float)coreFs));

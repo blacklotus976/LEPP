@@ -95,6 +95,7 @@ struct BuiltinRegistration {
         registerAudioAPI("PortAudio",        [] { return std::make_unique<PortAudioAPI>(); });
         registerAudioAPI("WASAPI_Exclusive", [] { return std::make_unique<WasapiAPI>(); });
         registerAudioAPI("ASIO_Engine",      [] { return std::make_unique<AsioAPI>(); });
+        registerAudioAPI("ASIO_GuitarInterface", [] { return std::make_unique<AsioAPI>(true); });
 
         registerInputHandler("None",                 [] { return std::make_unique<NullInputHandler>(); });
         registerInputHandler("NativeKeyboardHook",    [] { return std::make_unique<NativeKeyboardInputHandler>(); });

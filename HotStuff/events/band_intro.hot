@@ -1,0 +1,74 @@
+# band_intro.hot -- the "Panama" skit. One pedal press = the next line.
+# (Settings: auto-next ON.) Each event waits for your first note, then the
+# mouth runs continuously over the whole sound (add "clock playing" to an
+# event to make it advance only while you play).
+#
+# Letters: a run of N letters = N time units ("haaaalen": the a is 4 units).
+# Vowels are pure (a=ah e=eh i=ee o=oh u=oo); "oo" -> oo, "ee" -> ee.
+# Explicit phonemes in [BRACKETS] with optional weight, e.g. [AE:3].
+
+event no
+  duration 700
+  say nooo                 # singer: "we gonna play Metallica" -> guitar: NO!
+
+event want_van_halen
+  duration 2600
+  say aai waant van haaaaaaaaalen
+
+event van_halen_again
+  duration 1400
+  say van haaaalen
+
+event yes_q
+  duration 700
+  say yeees
+
+event yes_qqq
+  duration 1100
+  say yeeeeees
+
+event laugh
+  duration 1600
+  say heeheeheeee hehehehe
+
+event footi
+  duration 1800
+  say fooooooti            # F 1/9, UW 6/9, T 1/9, IY 1/9
+
+event lolo                 # free play: tongue out, wiggle left-right
+  duration 2000
+  clock free
+  pose jaw=0.5 tip_out=1 lip_lower=-0.4 lip_upper=0.3
+  lfo tip_lat sine 6 1.0
+
+event upside_down          # free play: same, but tongue flapping up/down
+  duration 2000
+  clock free
+  pose jaw=0.55 tip_out=0.8 lip_lower=-0.4
+  lfo tip_up sine 6 1.0
+
+event grin_aah             # bared-teeth AAH vs relaxed AAH
+  duration 1500
+  say aaaaaaa
+  pose lip_spread=1 lip_upper=0.8 lip_lower=-0.6
+
+# Yankee-Rose style: the guitar line answers the singer
+event dave
+  duration 1400
+  say daaaaaave
+
+event wild_wild
+  duration 2200
+  say waaiiiiild, waaiiiiiild
+
+event lolo_fast            # tongue out, lips relaxed around it, flicking left-right fast: lelelele
+  duration 4000
+  loop on
+  pose jaw=0.35 tip_out=1 lip_lower=-0.4
+  lfo tip_lat sine 7 1.0
+
+event blbl_fast            # tongue out, flapping up-down fast against the upper lip: blblbl
+  duration 4000
+  loop on
+  pose jaw=0.35 tip_out=0.9 lip_lower=-0.3
+  lfo tip_up sine 8 1.0

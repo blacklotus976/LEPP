@@ -1,0 +1,36 @@
+// Mouth3D.h -- the 3-D mouth, rendered with OpenGL 3.0 into an offscreen
+// buffer inside the plugin window's own GL context (the one ImGui uses), then
+// shown as an ImGui image. Every shape comes from the simulated Pose /
+// MouthShape: lips, teeth on a dental arch, jaw, a wet pointed tongue.
+#pragma once
+#include "hotstuff/Geometry.h"
+#include "MouthBody.h"
+#include <string>
+
+namespace hotstuff_ui {
+
+class Mouth3D {
+public:
+    ~Mouth3D();
+    // Renders and returns an OpenGL texture id (0 on failure). Call on the
+    // panel's thread, inside its ImGui frame.
+    unsigned render(int w, int h, const hotstuff::MouthShape& m, const hotstuff::Pose& pose, float timeSec);
+    void orbit(float dYaw, float dPitch) { m_yaw += dYaw; m_pitch += dPitch; if (m_pitch > 0.6f) m_pitch = 0.6f; if (m_pitch < -0.5f) m_pitch = -0.5f; }
+    void zoom(float d) { m_dist *= (1.f - d); if (m_dist < 4.f) m_dist = 4.f; if (m_dist > 30.f) m_dist = 30.f; }
+    void resetView() { m_yaw = -0.32f; m_pitch = 0.12f; m_dist = 13.5f; }
+    // The physical mouth (assets/mouth.hsb); without it the procedural mouth is drawn.
+    void setAssetPath(const std::string& p) { m_assetPath = p; m_assetTried = false; }
+    bool usingAsset() const { return m_asset.loaded(); }
+    const std::string& assetError() const { return m_asset.error(); }
+private:
+    bool init();
+    void ensureTarget(int w, int h);
+    bool m_ok = false, m_failed = false;
+    unsigned m_prog = 0, m_vao = 0, m_vbo = 0, m_ibo = 0;
+    unsigned m_fboMs = 0, m_rbColor = 0, m_rbDepth = 0, m_fbo = 0, m_tex = 0;
+    int m_w = 0, m_h = 0;
+    float m_yaw = -0.32f, m_pitch = 0.12f, m_dist = 13.5f;
+    MouthBody m_asset; std::string m_assetPath; bool m_assetTried = false; float m_lastT = -1.f; bool m_firstStep = true;
+};
+
+} // namespace hotstuff_ui

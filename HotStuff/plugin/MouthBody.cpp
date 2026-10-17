@@ -1,0 +1,884 @@
+#include "MouthBody.h"
+#include <algorithm>
+#include <chrono>
+#include <cmath>
+#include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <fstream>
+#include <unordered_map>
+
+using namespace hotstuff;
+
+namespace hotstuff_ui {
+
+namespace {
+constexpr float kPi = 3.14159265f;
+// Tissue (cgs: g, cm, s). Soft facial tissue / muscle at rest: shear modulus
+// ~10 kPa (1e5 g cm^-1 s^-2), nearly incompressible (Poisson ~0.49).
+constexpr float kMu = 8.0e4f, kLambda = 40.f * kMu, kRho = 1.05f;
+constexpr float kDamp = 14.f;            // 1/s: tissue is heavily damped
+constexpr int kSub = 10;                 // XPBD "small steps" per 1/60 s
+constexpr float kLineK = 3.0e4f;         // line-muscle stiffness scale (g/s^2 per unit insertion weight)
+constexpr float kMargin = 0.04f;         // contact skin (cm)
+constexpr float kContactR = 0.17f;       // node-node contact radius (cm)
+constexpr float kTau = 0.012f;           // muscle activation time constant (s)
+constexpr float kAnchorK = 2000.f;       // loose sublingual tissue: g/s^2 per node (~1 cm slide under ~1 N)
+
+inline float det3(const float* m) {
+    return m[0] * (m[4] * m[8] - m[5] * m[7]) - m[1] * (m[3] * m[8] - m[5] * m[6]) + m[2] * (m[3] * m[7] - m[4] * m[6]);
+}
+inline void mul3(const float* a, const float* b, float* o) {        // row-major
+    for (int r = 0; r < 3; ++r) for (int c = 0; c < 3; ++c) o[3 * r + c] = a[3 * r] * b[c] + a[3 * r + 1] * b[3 + c] + a[3 * r + 2] * b[6 + c];
+}
+inline bool inv3(const float* m, float* o) {
+    float d = det3(m);
+    if (std::fabs(d) < 1e-12f) return false;
+    float id = 1.f / d;
+    o[0] = (m[4] * m[8] - m[5] * m[7]) * id; o[1] = (m[2] * m[7] - m[1] * m[8]) * id; o[2] = (m[1] * m[5] - m[2] * m[4]) * id;
+    o[3] = (m[5] * m[6] - m[3] * m[8]) * id; o[4] = (m[0] * m[8] - m[2] * m[6]) * id; o[5] = (m[2] * m[3] - m[0] * m[5]) * id;
+    o[6] = (m[3] * m[7] - m[4] * m[6]) * id; o[7] = (m[1] * m[6] - m[0] * m[7]) * id; o[8] = (m[0] * m[4] - m[1] * m[3]) * id;
+    return true;
+}
+template <class T> bool rd(std::ifstream& f, T* p, size_t n) { f.read((char*)p, sizeof(T) * n); return (bool)f; }
+template <class T> T rd1(std::ifstream& f) { T v{}; f.read((char*)&v, sizeof(T)); return v; }
+
+// Rotation part of F (Mueller et al. 2016, "A Robust Method to Extract the
+// Rotational Part of Deformations"), warm-started from last step's quaternion.
+inline void quatToMat(const float* q, float* R) {      // q = (x,y,z,w), R row-major
+    const float x = q[0], y = q[1], z = q[2], w = q[3];
+    R[0] = 1 - 2 * (y * y + z * z); R[1] = 2 * (x * y - z * w);     R[2] = 2 * (x * z + y * w);
+    R[3] = 2 * (x * y + z * w);     R[4] = 1 - 2 * (x * x + z * z); R[5] = 2 * (y * z - x * w);
+    R[6] = 2 * (x * z - y * w);     R[7] = 2 * (y * z + x * w);     R[8] = 1 - 2 * (x * x + y * y);
+}
+inline void extractRotation(const float* F, float* q, int iters) {
+    for (int it = 0; it < iters; ++it) {
+        float R[9]; quatToMat(q, R);
+        float om[3] = {0, 0, 0}, dd = 0;
+        for (int c = 0; c < 3; ++c) {
+            const float r[3] = {R[c], R[3 + c], R[6 + c]}, a[3] = {F[c], F[3 + c], F[6 + c]};
+            om[0] += r[1] * a[2] - r[2] * a[1]; om[1] += r[2] * a[0] - r[0] * a[2]; om[2] += r[0] * a[1] - r[1] * a[0];
+            dd += r[0] * a[0] + r[1] * a[1] + r[2] * a[2];
+        }
+        const float s = 1.f / (std::fabs(dd) + 1e-9f);
+        om[0] *= s; om[1] *= s; om[2] *= s;
+        const float w = std::sqrt(om[0] * om[0] + om[1] * om[1] + om[2] * om[2]);
+        if (w < 1e-9f) break;
+        // small-angle step (warm-started every substep, so w is small)
+        const float dq[4] = {0.5f * om[0], 0.5f * om[1], 0.5f * om[2], 1.f};
+        const float n[4] = {dq[3] * q[0] + dq[0] * q[3] + dq[1] * q[2] - dq[2] * q[1],
+                            dq[3] * q[1] - dq[0] * q[2] + dq[1] * q[3] + dq[2] * q[0],
+                            dq[3] * q[2] + dq[0] * q[1] - dq[1] * q[0] + dq[2] * q[3],
+                            dq[3] * q[3] - dq[0] * q[0] - dq[1] * q[1] - dq[2] * q[2]};
+        const float l = 1.f / std::sqrt(n[0] * n[0] + n[1] * n[1] + n[2] * n[2] + n[3] * n[3]);
+        for (int k = 0; k < 4; ++k) q[k] = n[k] * l;
+    }
+}
+
+// Shape of one tetrahedron: co-rotational, C = |F - R| (R = the nearest
+// PROPER rotation), so a squashed or inside-out tet is driven back to its
+// (muscle-shaped) rest shape. Volume is held per cell (projectCellVolume).
+inline void projectTet(float* x, const float* invM, const int* t, const float* M, float vol, float h2, float* q) {
+    float* p[4] = {x + 3 * t[0], x + 3 * t[1], x + 3 * t[2], x + 3 * t[3]};
+    const float w[4] = {invM[t[0]], invM[t[1]], invM[t[2]], invM[t[3]]};
+    if (w[0] + w[1] + w[2] + w[3] == 0.f) return;
+    float Ds[9];
+    for (int a = 0; a < 3; ++a) for (int c = 0; c < 3; ++c) Ds[3 * a + c] = p[c + 1][a] - p[0][a];
+    float F[9]; mul3(Ds, M, F);
+    extractRotation(F, q, 2);
+    float R[9]; quatToMat(q, R);
+    float P[9], C2 = 0;
+    for (int i = 0; i < 9; ++i) { P[i] = F[i] - R[i]; C2 += P[i] * P[i]; }
+    const float C = std::sqrt(C2);
+    if (C < 1e-7f) return;
+    for (float& v : P) v /= C;
+    const float alpha = 1.f / (2.f * kMu * vol);
+    float G[3][3];
+    for (int a = 0; a < 3; ++a) for (int c = 0; c < 3; ++c) G[c][a] = P[3 * a] * M[3 * c] + P[3 * a + 1] * M[3 * c + 1] + P[3 * a + 2] * M[3 * c + 2];
+    const float g0[3] = {-(G[0][0] + G[1][0] + G[2][0]), -(G[0][1] + G[1][1] + G[2][1]), -(G[0][2] + G[1][2] + G[2][2])};
+    float den = w[0] * (g0[0] * g0[0] + g0[1] * g0[1] + g0[2] * g0[2]);
+    for (int c = 0; c < 3; ++c) den += w[c + 1] * (G[c][0] * G[c][0] + G[c][1] * G[c][1] + G[c][2] * G[c][2]);
+    den += alpha / h2;
+    if (den < 1e-12f) return;
+    const float dl = -C / den;
+    for (int a = 0; a < 3; ++a) p[0][a] += w[0] * dl * g0[a];
+    for (int c = 0; c < 3; ++c) for (int a = 0; a < 3; ++a) p[c + 1][a] += w[c + 1] * dl * G[c][a];
+}
+
+// Volume per hex CELL (its 6 tets together): one incompressibility constraint
+// per cell instead of per tet -- the mixed formulation that avoids volumetric
+// locking of linear tets (tissue stays incompressible but can flow).
+inline void projectCellVolume(float* x, const float* invM, const int* t6, float V0, float h2) {
+    // gradient of the cell volume w.r.t. each of its (up to 8) distinct nodes
+    int nodes[8]; float g[8][3]; int nn = 0;
+    float V = 0.f;
+    auto slot = [&](int id) { for (int k = 0; k < nn; ++k) if (nodes[k] == id) return k; nodes[nn] = id; g[nn][0] = g[nn][1] = g[nn][2] = 0.f; return nn++; };
+    for (int q = 0; q < 6; ++q) {
+        const int* t = t6 + 4 * q;
+        const float* p0 = x + 3 * t[0]; const float* p1 = x + 3 * t[1]; const float* p2 = x + 3 * t[2]; const float* p3 = x + 3 * t[3];
+        const float a[3] = {p1[0] - p0[0], p1[1] - p0[1], p1[2] - p0[2]};
+        const float b[3] = {p2[0] - p0[0], p2[1] - p0[1], p2[2] - p0[2]};
+        const float c[3] = {p3[0] - p0[0], p3[1] - p0[1], p3[2] - p0[2]};
+        const float bc[3] = {b[1] * c[2] - b[2] * c[1], b[2] * c[0] - b[0] * c[2], b[0] * c[1] - b[1] * c[0]};
+        const float ca[3] = {c[1] * a[2] - c[2] * a[1], c[2] * a[0] - c[0] * a[2], c[0] * a[1] - c[1] * a[0]};
+        const float ab[3] = {a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]};
+        V += (a[0] * bc[0] + a[1] * bc[1] + a[2] * bc[2]) / 6.f;
+        const int s0 = slot(t[0]), s1 = slot(t[1]), s2 = slot(t[2]), s3 = slot(t[3]);
+        for (int k = 0; k < 3; ++k) {
+            g[s1][k] += bc[k] / 6.f; g[s2][k] += ca[k] / 6.f; g[s3][k] += ab[k] / 6.f;
+            g[s0][k] -= (bc[k] + ca[k] + ab[k]) / 6.f;
+        }
+    }
+    const float C = V - V0;
+    float den = 0.f;
+    for (int k = 0; k < nn; ++k) den += invM[nodes[k]] * (g[k][0] * g[k][0] + g[k][1] * g[k][1] + g[k][2] * g[k][2]);
+    den += (V0 / kLambda) / h2;
+    if (den < 1e-14f) return;
+    const float dl = -C / den;
+    for (int k = 0; k < nn; ++k) {
+        const float w = invM[nodes[k]] * dl; float* p = x + 3 * nodes[k];
+        p[0] += w * g[k][0]; p[1] += w * g[k][1]; p[2] += w * g[k][2];
+    }
+}
+} // namespace
+
+bool MouthBody::load(const std::string& path) {
+    m_soft.clear(); m_act.clear(); m_line.clear(); m_parts.clear(); m_error.clear();
+    std::ifstream f(path, std::ios::binary);
+    if (!f) { m_error = "cannot open " + path; return false; }
+    char magic[4]; f.read(magic, 4);
+    if (std::memcmp(magic, "HSB1", 4) != 0) { m_error = "not a HotStuff body file"; return false; }
+    rd(f, m_hinge, 3);
+    const int nb = rd1<int32_t>(f);
+    m_soft.resize(nb);
+    for (Soft& s : m_soft) {
+        s.n = rd1<int32_t>(f); s.nt = rd1<int32_t>(f);
+        s.X.resize(3 * s.n); rd(f, s.X.data(), s.X.size());
+        s.pin.resize(s.n); rd(f, s.pin.data(), s.n);
+        s.wj.resize(s.n); rd(f, s.wj.data(), s.n);
+        s.tets.resize(4 * s.nt); rd(f, s.tets.data(), s.tets.size());
+        rd(f, s.lo, 3); s.h = rd1<float>(f);
+    }
+    const int na = rd1<int32_t>(f);
+    for (int i = 0; i < na; ++i) {
+        Active a; char nm[17] = {}; f.read(nm, 16); a.name = nm;
+        a.body = rd1<int32_t>(f); a.k = rd1<float>(f); int c = rd1<int32_t>(f);
+        a.tet.resize(c); a.w.resize(c); a.fib.resize(3 * c); a.bulge.resize(3 * c);
+        rd(f, a.tet.data(), c); rd(f, a.w.data(), c); rd(f, a.fib.data(), 3 * c); rd(f, a.bulge.data(), 3 * c);
+        a.k = maxStrain(a.name, a.k);
+        m_act.push_back(std::move(a));
+    }
+    const int nl = rd1<int32_t>(f);
+    for (int i = 0; i < nl; ++i) {
+        Line L; char nm[17] = {}; f.read(nm, 16); L.name = nm;
+        L.body = rd1<int32_t>(f); L.bone = rd1<int32_t>(f); L.k = rd1<float>(f); rd(f, L.o, 3);
+        int c = rd1<int32_t>(f); L.node.resize(c); L.w.resize(c); rd(f, L.node.data(), c); rd(f, L.w.data(), c);
+        m_line.push_back(std::move(L));
+    }
+    int nsf = rd1<int32_t>(f), nst = rd1<int32_t>(f);
+    m_surfFace.resize(nsf); m_grpFace.resize(nsf); m_surfTongue.resize(nst);
+    rd(f, m_surfFace.data(), nsf); rd(f, m_grpFace.data(), nsf); rd(f, m_surfTongue.data(), nst);
+    rd(f, m_grid.lo, 3); m_grid.h = rd1<float>(f); rd(f, m_grid.d, 3);
+    const size_t ng = (size_t)m_grid.d[0] * m_grid.d[1] * m_grid.d[2];
+    for (auto* g : {&m_grid.hardS, &m_grid.linS, &m_grid.hardJ, &m_grid.linJ}) { g->resize(ng); rd(f, g->data(), ng); }
+    const int np = rd1<int32_t>(f);
+    for (int i = 0; i < np && f; ++i) {
+        BodyPart p; char nm[33] = {}; f.read(nm, 32); p.name = nm;
+        int nt; p.material = rd1<int32_t>(f); p.nc = rd1<int32_t>(f); p.nf = rd1<int32_t>(f); nt = rd1<int32_t>(f);
+        p.Pc.resize(3 * p.nc); rd(f, p.Pc.data(), p.Pc.size());
+        p.idx.resize(8 * p.nc); rd(f, p.idx.data(), p.idx.size());
+        p.w.resize(8 * p.nc); rd(f, p.w.data(), p.w.size());
+        p.wj.resize(p.nc); rd(f, p.wj.data(), p.nc);
+        int nnz = rd1<int32_t>(f);
+        p.rowp.resize(p.nf + 1); p.col.resize(nnz); p.val.resize(nnz);
+        rd(f, p.rowp.data(), p.rowp.size()); rd(f, p.col.data(), nnz); rd(f, p.val.data(), nnz);
+        p.tris.resize(3 * nt); rd(f, p.tris.data(), p.tris.size());
+        p.lipness.resize(p.nf); rd(f, p.lipness.data(), p.nf);
+        p.edgeDist.resize(p.nf); rd(f, p.edgeDist.data(), p.nf);
+        p.body = p.name == "tongue" ? 1 : (std::any_of(p.idx.begin(), p.idx.end(), [](int v) { return v >= 0; }) ? 0 : -1);
+        p.ctl = p.Pc; p.pos.assign(3 * p.nf, 0.f); p.nrm.assign(3 * p.nf, 0.f);
+        // Rest rendered positions.
+        p.restF.assign(3 * p.nf, 0.f);
+        for (int r = 0; r < p.nf; ++r)
+            for (int k = p.rowp[r]; k < p.rowp[r + 1]; ++k)
+                for (int a = 0; a < 3; ++a) p.restF[3 * r + a] += p.val[k] * p.Pc[3 * p.col[k] + a];
+        m_parts.push_back(std::move(p));
+    }
+    if (!f) { m_error = "truncated body file"; m_parts.clear(); return false; }
+
+    // Per soft body: rest matrices, masses, colours, rest contact distances.
+    for (Soft& s : m_soft) {
+        s.x = s.X; s.xp = s.X; s.v.assign(3 * s.n, 0.f);
+        s.Dminv.resize(9 * s.nt); s.vol.resize(s.nt); s.DminvAct.resize(9 * s.nt);
+        std::vector<float> mass(s.n, 0.f);
+        for (int t = 0; t < s.nt; ++t) {
+            const int* q = &s.tets[4 * t];
+            float Dm[9];
+            for (int a = 0; a < 3; ++a) for (int c = 0; c < 3; ++c) Dm[3 * a + c] = s.X[3 * q[c + 1] + a] - s.X[3 * q[0] + a];
+            s.vol[t] = std::fabs(det3(Dm)) / 6.f;
+            inv3(Dm, &s.Dminv[9 * t]);
+            for (int k = 0; k < 4; ++k) mass[q[k]] += kRho * s.vol[t] / 4.f;
+        }
+        s.DminvAct = s.Dminv;
+        s.quat.assign(4 * (size_t)s.nt, 0.f); for (int t = 0; t < s.nt; ++t) s.quat[4 * t + 3] = 1.f;
+        // Tongue: the floor of the mouth under it is LOOSE tissue (sublingual
+        // space + genioglossus), not bone -- the body slides forward over it.
+        // Those nodes become soft anchors (pin = 2); the root stays on the hyoid.
+        if (&s == &m_soft.back() && m_soft.size() > 1)
+            for (int i = 0; i < s.n; ++i) if (s.pin[i] == 1 && s.wj[i] > 0.9f) s.pin[i] = 2;
+        // Face: no bone moves "half with the jaw" -- tissue pinned to a blend of
+        // skull and jaw (cheeks at the bite line) is soft tissue stretched
+        // between the two: a soft anchor, not a hard pin.
+        if (&s == &m_soft.front())
+            for (int i = 0; i < s.n; ++i) if (s.pin[i] == 1 && s.wj[i] > 0.05f && s.wj[i] < 0.95f) s.pin[i] = 2;
+        s.invM.resize(s.n);
+        for (int i = 0; i < s.n; ++i) s.invM[i] = (s.pin[i] == 1 || mass[i] <= 0.f) ? 0.f : 1.f / mass[i];
+        // Greedy colouring: no two tets of one colour share a node.
+        std::vector<uint64_t> used(s.n, 0);
+        std::vector<int> col(s.nt, 0);
+        int ncol = 0;
+        for (int t = 0; t < s.nt; ++t) {
+            uint64_t m = 0; for (int k = 0; k < 4; ++k) m |= used[s.tets[4 * t + k]];
+            int c = 0; while (c < 63 && (m >> c & 1)) ++c;
+            col[t] = c; ncol = std::max(ncol, c + 1);
+            for (int k = 0; k < 4; ++k) used[s.tets[4 * t + k]] |= 1ull << c;
+        }
+        if (std::getenv("HS_DBG")) std::fprintf(stderr, "body: %d nodes %d tets %d colours\n", s.n, s.nt, ncol);
+        {   // cells (6 tets each) coloured by their nodes, for the volume constraint
+            const int ncell = s.nt / 6;
+            std::vector<uint64_t> usedC(s.n, 0);
+            int nc2 = 0; std::vector<int> cc(ncell);
+            for (int c = 0; c < ncell; ++c) {
+                uint64_t m = 0; for (int k = 0; k < 24; ++k) m |= usedC[s.tets[24 * c + k]];
+                int q = 0; while (q < 63 && (m >> q & 1)) ++q;
+                cc[c] = q; nc2 = std::max(nc2, q + 1);
+                for (int k = 0; k < 24; ++k) usedC[s.tets[24 * c + k]] |= 1ull << q;
+            }
+            s.cellColors.assign(nc2, {});
+            for (int c = 0; c < ncell; ++c) {
+                bool free = false; for (int k = 0; k < 24; ++k) free |= s.invM[s.tets[24 * c + k]] > 0.f;
+                if (free) s.cellColors[cc[c]].push_back(c);
+            }
+            s.cellVol.assign(ncell, 0.f);
+            for (int t = 0; t < 6 * ncell; ++t) s.cellVol[t / 6] += s.vol[t];
+        }
+        s.colors.assign(ncol, {});
+        for (int t = 0; t < s.nt; ++t) {
+            bool free = false; for (int k = 0; k < 4; ++k) free |= s.invM[s.tets[4 * t + k]] > 0.f;
+            if (free) s.colors[col[t]].push_back(t);                  // all-bone tets never move
+        }
+        // Rest contact distances (never pushed beyond where rest already is).
+        s.restPhiS.resize(s.n); s.restPhiJ.resize(s.n); s.restPhiLs.resize(s.n); s.restPhiLj.resize(s.n);
+        for (int i = 0; i < s.n; ++i) {
+            s.restPhiS[i] = sdf(m_grid.hardS, &s.X[3 * i], nullptr);
+            s.restPhiJ[i] = sdf(m_grid.hardJ, &s.X[3 * i], nullptr);
+            s.restPhiLs[i] = sdf(m_grid.linS, &s.X[3 * i], nullptr);
+            s.restPhiLj[i] = sdf(m_grid.linJ, &s.X[3 * i], nullptr);
+            // Tissue that sits INSIDE a bone (teeth sockets / alveolar bone under
+            // the gums) is attached to that bone.
+            // Inside the gum / bone (beyond the crowns' height) = bone; a node that
+            // only overlaps a tooth crown a little stays soft (lip on the teeth).
+            const bool crownZone = std::fabs(s.X[3 * i + 1] + 0.1f) < 0.9f;
+            // Anatomy: the upper teeth/gums never reach below the bite (~-0.1 cm),
+            // the lower ones never above it -- a field that says otherwise is wrong.
+            const float yy = s.X[3 * i + 1];
+            // (GNM: upper incisor edge y -0.08, labial face z -0.87; lower edge
+            // y -0.10, labial face z -1.10.) Nothing in front of the teeth is bone.
+            const float zz = s.X[3 * i + 2];
+            const bool inUpper = yy > -0.10f && zz < -0.80f && s.restPhiS[i] < (crownZone ? -0.12f : 0.f);
+            const bool inLower = yy < -0.05f && zz < -1.00f && s.restPhiJ[i] < (crownZone ? -0.12f : 0.f);
+            if (!s.pin[i] && (inUpper || inLower)) {
+                s.pin[i] = 1; s.invM[i] = 0.f;
+                s.wj[i] = inLower && (!inUpper || s.restPhiJ[i] < s.restPhiS[i]) ? 1.f : 0.f;
+                if (std::getenv("HS_DBG") && ((s.wj[i] == 0.f && s.X[3 * i + 1] < -0.3f) || (s.wj[i] == 1.f && s.X[3 * i + 1] > 0.1f)))
+                    std::fprintf(stderr, "suspicious bone pin: %s at (%.2f %.2f %.2f) phiS %.2f phiJ %.2f\n", s.wj[i] == 0.f ? "SKULL" : "JAW", s.X[3 * i], s.X[3 * i + 1], s.X[3 * i + 2], s.restPhiS[i], s.restPhiJ[i]);
+            }
+        }
+    }
+    for (Line& L : m_line) {
+        const Soft& s = m_soft[L.body];
+        // Force shared by tissue mass (a body force over the insertion): every
+        // part of the insertion accelerates alike, light edge nodes are not flung.
+        float sw = 0; for (size_t k = 0; k < L.w.size(); ++k) sw += s.invM[L.node[k]] > 0.f ? L.w[k] / s.invM[L.node[k]] : 0.f;
+        L.wn.resize(L.w.size());
+        for (size_t k = 0; k < L.w.size(); ++k) L.wn[k] = s.invM[L.node[k]] > 0.f ? L.w[k] / s.invM[L.node[k]] / std::max(sw, 1e-9f) : 0.f;
+        L.k = maxForce(L.name);
+        L.L0.resize(L.node.size());
+        for (size_t k = 0; k < L.node.size(); ++k) {
+            const float* p = &s.X[3 * L.node[k]];
+            L.L0[k] = std::sqrt((p[0] - L.o[0]) * (p[0] - L.o[0]) + (p[1] - L.o[1]) * (p[1] - L.o[1]) + (p[2] - L.o[2]) * (p[2] - L.o[2]));
+        }
+    }
+    buildContacts();
+    m_actA.assign(m_act.size(), 0.f);
+    m_lineA.assign(m_line.size(), 0.f);
+    m_jawAngle = 0; m_cj = 1; m_sj = 0;
+    updateSurfaces();
+    return true;
+}
+
+// Maximum active contraction of each in-tissue muscle (fraction of length).
+// Tongue: transverse + vertical squeeze give ~1.45x protrusion (measured
+// human range 1.3-1.6x); lip sphincter ~35%.
+float MouthBody::maxStrain(const std::string& nm, float dflt) {
+    if (nm == "OO") return 0.33f;     // ~30% circumferential shortening at full pucker
+    if (nm == "POUT") return 0.30f;
+    if (nm == "SL" || nm == "IL") return 0.30f;
+    if (nm == "TRANS") return 0.60f;     // core weight ~0.5 -> ~27% squeeze
+    if (nm == "VERT") return 0.50f;
+    if (nm == "LONG_L" || nm == "LONG_R") return 0.30f;
+    return dflt;
+}
+
+// Maximum force of each line muscle (dyn = 1e-5 N). Facial muscles: ~0.5-3 N.
+float MouthBody::maxForce(const std::string& nm) {
+    auto is = [&](const char* p) { return nm.rfind(p, 0) == 0; };
+    if (is("ZYG")) return 2.4e4f;
+    if (is("RIS")) return 2.0e4f;
+    if (is("BUC")) return 4.0e4f;
+    if (is("LAO")) return 3.0e4f;
+    if (is("DAO")) return 4.0e4f;
+    if (is("LLS")) return 1.8e4f;
+    if (is("DLI")) return 1.5e4f;
+    if (is("MENT")) return 1.2e5f;
+    if (is("GGP")) return 4.0e4f;
+    if (is("GGA")) return 8.0e4f;
+    if (is("SG")) return 4.0e4f;
+    if (is("HG")) return 3.0e4f;
+    if (is("PG")) return 5.0e4f;
+    return 4.0e4f;
+}
+
+int MouthBody::actIndex(const char* nm) const { for (size_t i = 0; i < m_act.size(); ++i) if (m_act[i].name == nm) return (int)i; return -1; }
+int MouthBody::lineIndex(const char* nm) const { for (size_t i = 0; i < m_line.size(); ++i) if (m_line[i].name == nm) return (int)i; return -1; }
+
+void MouthBody::boneXf(float wj, const float* X, float* out) const {
+    if (wj <= 0.f) { out[0] = X[0]; out[1] = X[1]; out[2] = X[2]; return; }
+    const float y = X[1] - m_hinge[1], z = X[2] - m_hinge[2];
+    const float ry = m_hinge[1] + y * m_cj - z * m_sj, rz = m_hinge[2] + y * m_sj + z * m_cj;
+    out[0] = X[0];
+    out[1] = X[1] + wj * (ry - X[1]);
+    out[2] = X[2] + wj * (rz - X[2]);
+}
+
+// Trilinear sample of a field on the collision grid (+ gradient if asked).
+float MouthBody::sdf(const std::vector<float>& g, const float* p, float* grad) const {
+    const Grid& G = m_grid;
+    float u[3]; int i0[3];
+    for (int a = 0; a < 3; ++a) {
+        u[a] = (p[a] - G.lo[a]) / G.h;
+        if (u[a] < 0.f || u[a] > (float)(G.d[a] - 1) - 1e-3f) { if (grad) grad[0] = grad[1] = grad[2] = 0.f; return 9.f; }
+        i0[a] = std::min((int)u[a], G.d[a] - 2); u[a] -= (float)i0[a];
+    }
+    auto at = [&](int i, int j, int k) { return g[((size_t)(i0[0] + i) * G.d[1] + (i0[1] + j)) * G.d[2] + (i0[2] + k)]; };
+    float c[2][2][2];
+    for (int i = 0; i < 2; ++i) for (int j = 0; j < 2; ++j) for (int k = 0; k < 2; ++k) c[i][j][k] = at(i, j, k);
+    auto lerp = [](float a, float b, float t) { return a + (b - a) * t; };
+    float v = lerp(lerp(lerp(c[0][0][0], c[0][0][1], u[2]), lerp(c[0][1][0], c[0][1][1], u[2]), u[1]),
+                   lerp(lerp(c[1][0][0], c[1][0][1], u[2]), lerp(c[1][1][0], c[1][1][1], u[2]), u[1]), u[0]);
+    if (grad) {
+        grad[0] = (lerp(lerp(c[1][0][0], c[1][0][1], u[2]), lerp(c[1][1][0], c[1][1][1], u[2]), u[1]) -
+                   lerp(lerp(c[0][0][0], c[0][0][1], u[2]), lerp(c[0][1][0], c[0][1][1], u[2]), u[1])) / G.h;
+        grad[1] = (lerp(lerp(c[0][1][0], c[0][1][1], u[2]), lerp(c[1][1][0], c[1][1][1], u[2]), u[0]) -
+                   lerp(lerp(c[0][0][0], c[0][0][1], u[2]), lerp(c[1][0][0], c[1][0][1], u[2]), u[0])) / G.h;
+        grad[2] = (lerp(lerp(c[0][0][1], c[0][1][1], u[1]), lerp(c[1][0][1], c[1][1][1], u[1]), u[0]) -
+                   lerp(lerp(c[0][0][0], c[0][1][0], u[1]), lerp(c[1][0][0], c[1][1][0], u[1]), u[0])) / G.h;
+    }
+    return v;
+}
+
+// Pose (articulator targets, already anatomy-limited) -> muscle activations.
+void MouthBody::applyMuscles(const Pose& p, float dt) {
+    auto c01 = [](float v) { return std::clamp(v, 0.f, 1.f); };
+    std::vector<float> tA(m_act.size(), 0.f), tL(m_line.size(), 0.f);
+    auto A = [&](const char* nm, float v) { int i = actIndex(nm); if (i >= 0) tA[i] = c01(tA[i] + v); };
+    auto L = [&](const char* nm, float v) { int i = lineIndex(nm); if (i >= 0) tL[i] = c01(tL[i] + v); };
+    auto LB = [&](const char* nm, float v) { std::string s(nm); L((s + "_L").c_str(), v); L((s + "_R").c_str(), v); };
+    const float round_ = c01(p[LIP_ROUND]), spread = c01(p[LIP_SPREAD]), prot = c01(p[LIP_PROTRUDE]);
+    const float up = p[LIP_UPPER], lo = p[LIP_LOWER];
+    // Lips.
+    A("OO", 0.9f * round_ + 0.3f * prot);
+    A("POUT", prot + 0.4f * round_);
+    LB("ZYG", 0.7f * spread); LB("RIS", 0.9f * spread); LB("LAO", 0.3f * spread); LB("BUC", 0.25f * spread + 0.2f * round_ * 0.f);
+    LB("LLS", std::max(0.f, up));
+    LB("DLI", std::max(0.f, -lo));
+    L("MENT", std::max(0.f, lo));
+    A("OO", 0.3f * std::max(0.f, lo));                  // lower lip pressed up (F/V): mentalis + orbicularis
+    // Tongue (a muscular hydrostat: squeezing it across makes it longer).
+    const float out = c01(p[TIP_OUT]), tip = std::clamp(p[TIP_UP], -1.f, 1.2f), lat = std::clamp(p[TIP_LAT], -1.f, 1.f);
+    const float by = std::clamp(p[TB_Y], -1.5f, 1.5f) / 1.5f, bx = std::clamp(p[TB_X], -1.5f, 1.5f) / 1.5f;
+    A("TRANS", 0.9f * out + 0.3f * std::max(0.f, by));
+    A("VERT", 0.7f * out);
+    L("GGP", out + 0.6f * std::max(0.f, bx) + 0.2f * std::max(0.f, p[TIP_FWD]));
+    A("SL", std::max(0.f, tip));
+    A("IL", std::max(0.f, -tip));
+    L("GGA", 0.5f * std::max(0.f, -tip));
+    A("LONG_L", std::max(0.f, -lat) * (0.5f + 0.5f * out));
+    A("LONG_R", std::max(0.f, lat) * (0.5f + 0.5f * out));
+    LB("SG", 0.5f * std::max(0.f, by) + 0.6f * std::max(0.f, -bx));
+    LB("PG", 0.6f * std::max(0.f, by));
+    LB("HG", std::max(0.f, -by));
+    if (const char* only = std::getenv("HS_ONLY")) {           // debug: one muscle alone, fully on
+        std::fill(tA.begin(), tA.end(), 0.f); std::fill(tL.begin(), tL.end(), 0.f);
+        if (actIndex(only) >= 0) tA[actIndex(only)] = 1.f;
+        if (lineIndex(only) >= 0) tL[lineIndex(only)] = 1.f;
+    }
+    // Floor of the mouth / hyoid (cm, in the jaw's frame): mylohyoid lifts the
+    // floor up to ~0.6 cm, the suprahyoids bring the hyoid ~0.7 cm forward.
+    {
+        const float mh = c01(0.9f * out + 0.5f * std::max(0.f, by)), hy = c01(out + 0.4f * std::max(0.f, bx));
+        const float k2 = 1.f - std::exp(-dt / 0.05f);
+        const float tf[3] = {0.f, 0.60f * mh, 0.45f * hy}, th[3] = {0.f, 0.f, 0.f};
+        for (int a = 0; a < 3; ++a) { m_floorOff[a] += (tf[a] - m_floorOff[a]) * k2; m_hyoidOff[a] += (th[a] - m_hyoidOff[a]) * k2; }
+    }
+    // First-order activation dynamics (muscle twitch).
+    const float k = 1.f - std::exp(-dt / kTau);
+    for (size_t i = 0; i < tA.size(); ++i) m_actA[i] += (tA[i] - m_actA[i]) * k;
+    for (size_t i = 0; i < tL.size(); ++i) m_lineA[i] += (tL[i] - m_lineA[i]) * k;
+    // Active strain -> each tet's (muscle-contracted) rest shape. Several
+    // muscles in one tet COMPOSE (product of their stretch tensors).
+    for (Soft& s : m_soft) s.DminvAct = s.Dminv;
+    std::vector<std::vector<float>> acc(m_soft.size());
+    std::vector<std::vector<char>> any(m_soft.size());
+    for (size_t b = 0; b < m_soft.size(); ++b) { acc[b].assign(9 * (size_t)m_soft[b].nt, 0.f); any[b].assign(m_soft[b].nt, 0); }
+    for (size_t m = 0; m < m_act.size(); ++m) {
+        const float a = m_actA[m];
+        if (a < 1e-4f) continue;
+        const Active& M = m_act[m];
+        for (size_t q = 0; q < M.tet.size(); ++q) {
+            const float s = 1.f - M.k * a * M.w[q];            // stretch along the fibre (<1)
+            const float* f = &M.fib[3 * q]; const float* bl = &M.bulge[3 * q];
+            const bool iso = bl[0] * bl[0] + bl[1] * bl[1] + bl[2] * bl[2] < 0.5f;
+            // Inverse stretch tensor of this muscle: fibre 1/s; bulge s (or transverse sqrt(s)).
+            float Bi[9];
+            const float cf = 1.f / s - 1.f, ct = std::sqrt(s) - 1.f, cb = s - 1.f;
+            for (int r = 0; r < 3; ++r) for (int c = 0; c < 3; ++c) {
+                float v = (r == c ? 1.f : 0.f) + cf * f[r] * f[c];
+                if (iso) v += ct * ((r == c ? 1.f : 0.f) - f[r] * f[c]);
+                else v += cb * bl[r] * bl[c];
+                Bi[3 * r + c] = v;
+            }
+            float* Ai = &acc[M.body][9 * (size_t)M.tet[q]];
+            if (!any[M.body][M.tet[q]]) { std::memcpy(Ai, Bi, sizeof Bi); any[M.body][M.tet[q]] = 1; }
+            else { float t[9]; mul3(Ai, Bi, t); std::memcpy(Ai, t, sizeof t); }
+        }
+    }
+    for (size_t b = 0; b < m_soft.size(); ++b) {
+        Soft& s = m_soft[b];
+        for (int t = 0; t < s.nt; ++t) {
+            if (!any[b][t]) continue;
+            float* Ai = &acc[b][9 * (size_t)t];
+            const float d = det3(Ai);
+            if (d <= 1e-3f) continue;
+            const float n = 1.f / std::cbrt(d);                 // volume-preserving
+            for (int i = 0; i < 9; ++i) Ai[i] *= n;
+            mul3(&s.Dminv[9 * t], Ai, &s.DminvAct[9 * t]);
+        }
+    }
+}
+
+// Where the lips meet at rest (cm, measured on GNM): splits upper / lower lip.
+static float slitY(float x) {
+    static const float X[] = {0.f, 0.8f, 1.6f, 2.0f, 2.3f, 2.6f, 9.f}, Y[] = {0.06f, 0.07f, 0.015f, -0.05f, -0.10f, -0.10f, -0.10f};
+    x = std::fabs(x);
+    for (int i = 0; i < 6; ++i) if (x <= X[i + 1]) { const float t = (x - X[i]) / (X[i + 1] - X[i]); return Y[i] + t * (Y[i + 1] - Y[i]); }
+    return -0.10f;
+}
+
+// Contact runs on the REAL surface (GNM's lips, lining, tongue -- embedded in
+// the tissue), not on the voxel nodes: a surface point p = sum w_k x_k; its
+// correction goes back to the nodes through the same weights.
+void MouthBody::buildContacts() {
+    m_cp.clear();
+    for (const BodyPart& p : m_parts) {
+        const bool lips = p.name == "lips" || p.name == "mouth_wall", tongue = p.name == "tongue";
+        if (!lips && !tongue) continue;
+        for (int i = 0; i < p.nc; ++i) {
+            if (p.idx[8 * i] < 0) continue;
+            CP c; c.body = tongue ? 1 : 0;
+            for (int k = 0; k < 8; ++k) { c.n[k] = p.idx[8 * i + k]; c.w[k] = p.w[8 * i + k]; }
+            for (int a = 0; a < 3; ++a) c.X[a] = p.Pc[3 * i + a];
+            // Only the front of the mouth can touch something (lips, tongue tip, teeth).
+            // Upper or lower lip = the tissue the point RIDES (GNM's lower lip pokes
+            // slightly above the seam, so its own height would mislabel it).
+            if (tongue) c.group = 2;
+            else {
+                const Soft& sb = m_soft[0];
+                float up = 0.f;
+                for (int k = 0; k < 8; ++k) { const float* Xn = &sb.X[3 * c.n[k]]; if (Xn[1] > slitY(Xn[0])) up += std::fabs(c.w[k]); }
+                float tot = 0.f; for (int k = 0; k < 8; ++k) tot += std::fabs(c.w[k]);
+                c.group = up >= 0.5f * tot ? 0 : 1;
+            }
+            c.rest[0] = sdf(m_grid.hardS, c.X, nullptr);
+            c.rest[1] = sdf(m_grid.hardJ, c.X, nullptr);
+            c.rest[2] = sdf(m_grid.linS, c.X, nullptr);
+            c.rest[3] = sdf(m_grid.linJ, c.X, nullptr);
+            m_cp.push_back(c);
+        }
+    }
+}
+
+void MouthBody::cpPos(const CP& c, float* o) const {
+    const Soft& s = m_soft[c.body];
+    o[0] = o[1] = o[2] = 0.f;
+    for (int k = 0; k < 8; ++k) { const float* x = &s.x[3 * c.n[k]]; o[0] += c.w[k] * x[0]; o[1] += c.w[k] * x[1]; o[2] += c.w[k] * x[2]; }
+}
+
+// Move a surface point by d (a unilateral constraint along unit n with
+// violation C<0): nodes move by invM_k w_k * lambda * n.
+void MouthBody::cpPush(const CP& c, const float* n, float C, float extraDen, float* lamOut) {
+    Soft& s = m_soft[c.body];
+    float den = extraDen;
+    for (int k = 0; k < 8; ++k) den += c.w[k] * c.w[k] * s.invM[c.n[k]];
+    if (den < 1e-12f) { if (lamOut) *lamOut = 0.f; return; }
+    const float dl = -C / den;
+    if (lamOut) { *lamOut = dl; return; }
+    for (int k = 0; k < 8; ++k) {
+        const float f = s.invM[c.n[k]] * c.w[k] * dl;
+        float* x = &s.x[3 * c.n[k]];
+        x[0] += f * n[0]; x[1] += f * n[1]; x[2] += f * n[2];
+    }
+}
+
+void MouthBody::contacts(float /*h*/) {
+    static const bool noSdf = std::getenv("HS_NOSDF") != nullptr, noSoft = std::getenv("HS_NOSOFT") != nullptr;
+    // 1) Bone: teeth / gums (everything), mouth lining (tongue). Never deeper than at rest.
+    if (!noSdf) for (const CP& c : m_cp) {
+        const int nf = c.body == 1 ? 4 : 2;
+        for (int fld = 0; fld < nf; ++fld) {
+            const bool jaw = fld == 1 || fld == 3;
+            const std::vector<float>& G = fld == 0 ? m_grid.hardS : fld == 1 ? m_grid.hardJ : fld == 2 ? m_grid.linS : m_grid.linJ;
+            const float lim = std::min(c.rest[fld], kMargin);
+            float x[3]; cpPos(c, x);
+            float q[3] = {x[0], x[1], x[2]};
+            if (jaw) {                                         // into the jaw's rest frame
+                const float y = x[1] - m_hinge[1], z = x[2] - m_hinge[2];
+                q[1] = m_hinge[1] + y * m_cj + z * m_sj; q[2] = m_hinge[2] - y * m_sj + z * m_cj;
+            }
+            float gr[3];
+            const float phi = sdf(G, q, gr);
+            if (phi >= lim) continue;
+            const float gl = std::sqrt(gr[0] * gr[0] + gr[1] * gr[1] + gr[2] * gr[2]);
+            if (gl < 1e-6f) continue;
+            for (float& v : gr) v /= gl;
+            if (jaw) { const float gy = gr[1], gz = gr[2]; gr[1] = gy * m_cj - gz * m_sj; gr[2] = gy * m_sj + gz * m_cj; }
+            cpPush(c, gr, phi - lim, 0.f, nullptr);
+        }
+    }
+    if (noSoft) return;
+    // 2) Soft-soft: upper lip vs lower lip, tongue vs lips. Points never get
+    //    closer than kContactR (or than they were at rest, if closer).
+    const float cs = kContactR;
+    m_cpPos.resize(3 * m_cp.size());
+    for (size_t i = 0; i < m_cp.size(); ++i) cpPos(m_cp[i], &m_cpPos[3 * i]);
+    // Fixed-size spatial hash (head/next arrays): no allocation per substep.
+    constexpr int kHB = 8192;
+    m_hHead.assign(kHB, -1); m_hNext.assign(m_cp.size(), -1);
+    auto cell = [&](float v) { return (int64_t)std::floor(v / cs); };
+    auto hk = [](int64_t i, int64_t j, int64_t k) { return (int)((uint64_t)((i * 73856093) ^ (j * 19349663) ^ (k * 83492791)) & (kHB - 1)); };
+    for (size_t i = 0; i < m_cp.size(); ++i)
+        if (m_cp[i].group != 0) { const int b = hk(cell(m_cpPos[3 * i]), cell(m_cpPos[3 * i + 1]), cell(m_cpPos[3 * i + 2])); m_hNext[i] = m_hHead[b]; m_hHead[b] = (int)i; }
+    for (size_t a = 0; a < m_cp.size(); ++a) {
+        const CP& A = m_cp[a];
+        if (A.group == 1) continue;                            // queries come from upper lip and tongue
+        const float* pa = &m_cpPos[3 * a];
+        const int64_t i0 = cell(pa[0]), j0 = cell(pa[1]), k0 = cell(pa[2]);
+        for (int64_t di = -1; di <= 1; ++di) for (int64_t dj = -1; dj <= 1; ++dj) for (int64_t dk = -1; dk <= 1; ++dk) {
+            for (int bi = m_hHead[hk(i0 + di, j0 + dj, k0 + dk)]; bi >= 0; bi = m_hNext[bi]) {
+                const CP& B = m_cp[bi];
+                if (B.group == A.group || (A.group == 2 && B.group == 2)) continue;
+                if (A.group == 0 && B.group != 1) continue;     // upper lip only vs lower lip
+                float pA[3], pB[3]; cpPos(A, pA); cpPos(B, pB);
+                float d[3] = {pB[0] - pA[0], pB[1] - pA[1], pB[2] - pA[2]};
+                const float l = std::sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
+                const float r0 = std::sqrt((B.X[0] - A.X[0]) * (B.X[0] - A.X[0]) + (B.X[1] - A.X[1]) * (B.X[1] - A.X[1]) + (B.X[2] - A.X[2]) * (B.X[2] - A.X[2]));
+                const float minD = std::min(cs, 0.9f * r0);
+                if (l >= minD || l < 1e-7f) continue;
+                const float n[3] = {d[0] / l, d[1] / l, d[2] / l}, nm[3] = {-n[0], -n[1], -n[2]};
+                // Shared lambda: denominators of both sides.
+                float denA = 0, denB = 0;
+                for (int k = 0; k < 8; ++k) { denA += A.w[k] * A.w[k] * m_soft[A.body].invM[A.n[k]]; denB += B.w[k] * B.w[k] * m_soft[B.body].invM[B.n[k]]; }
+                if (denA + denB < 1e-12f) continue;
+                const float C = l - minD;                       // < 0
+                const float lam = -C / (denA + denB);
+                for (int k = 0; k < 8; ++k) {
+                    float fa = m_soft[A.body].invM[A.n[k]] * A.w[k] * lam, fb = m_soft[B.body].invM[B.n[k]] * B.w[k] * lam;
+                    float* xa = &m_soft[A.body].x[3 * A.n[k]]; float* xb = &m_soft[B.body].x[3 * B.n[k]];
+                    for (int q = 0; q < 3; ++q) { xa[q] += fa * nm[q]; xb[q] += fb * n[q]; }
+                }
+            }
+        }
+    }
+}
+
+static double g_prof[6] = {};
+static int g_profN = 0;
+void MouthBody::substep(float h) {
+    using clk = std::chrono::steady_clock;
+    auto T0 = clk::now();
+    const float h2 = h * h;
+    const float damp = std::exp(-h * kDamp);
+    for (Soft& s : m_soft) {
+        s.xp = s.x;
+        for (int i = 0; i < s.n; ++i) {
+            if (s.pin[i] == 1) {
+                boneXf(s.wj[i], &s.X[3 * i], &s.x[3 * i]);
+                if (&s == &m_soft.back() && m_soft.size() > 1) {
+                    // Tongue base: the floor of the mouth (mylohyoid) lifts and the
+                    // hyoid (root) slides forward when the tongue protrudes / rises.
+                    const float* o = m_floorOff;                    // floor + hyoid move together
+                    s.x[3 * i] += o[0]; s.x[3 * i + 1] += o[1] * m_cj + o[2] * -m_sj; s.x[3 * i + 2] += o[1] * m_sj + o[2] * m_cj;
+                }
+                continue;
+            }
+            for (int a = 0; a < 3; ++a) { s.v[3 * i + a] *= damp; s.x[3 * i + a] += h * s.v[3 * i + a]; }
+        }
+    }
+    auto T1 = clk::now();
+    static const bool noT = std::getenv("HS_NOTET") != nullptr;
+    // Tissue: every tetrahedron keeps its (muscle-shaped) rest shape, every
+    // cell its volume. Colours = no shared nodes -> parallel Gauss-Seidel.
+    for (Soft& s : m_soft) {
+        if (noT) break;
+        float* X = s.x.data(); const float* iM = s.invM.data();
+        #pragma omp parallel
+        {
+            for (const auto& cl : s.colors) {
+                const int nc = (int)cl.size();
+                #pragma omp for schedule(static)
+                for (int q = 0; q < nc; ++q) {
+                    const int t = cl[q];
+                    projectTet(X, iM, &s.tets[4 * t], &s.DminvAct[9 * t], s.vol[t], h2, &s.quat[4 * t]);
+                }
+            }
+            for (const auto& cl : s.cellColors) {
+                const int nc = (int)cl.size();
+                #pragma omp for schedule(static)
+                for (int q = 0; q < nc; ++q) {
+                    const int c = cl[q];
+                    projectCellVolume(X, iM, &s.tets[24 * c], s.cellVol[c], h2);
+                }
+            }
+        }
+    }
+    auto T2 = clk::now();
+    // Line muscles are FORCE generators: the muscle's tension (activation x
+    // its maximum force) is shared over its insertion and pulls toward the
+    // bone origin; the tissue's stiffness decides how far it moves.
+    static const bool noL = std::getenv("HS_NOLINE") != nullptr;
+    for (size_t m = 0; m < (noL ? 0 : m_line.size()); ++m) {
+        const Line& L = m_line[m];
+        const float a = m_lineA[m];
+        if (a < 1e-4f) continue;
+        Soft& s = m_soft[L.body];
+        float o[3]; boneXf(L.bone ? 1.f : 0.f, L.o, o);
+        const float Fm = a * L.k;                               // dyn
+        for (size_t k = 0; k < L.node.size(); ++k) {
+            const int i = L.node[k];
+            if (s.invM[i] == 0.f) continue;
+            float* x = &s.x[3 * i];
+            float d[3] = {o[0] - x[0], o[1] - x[1], o[2] - x[2]};
+            const float l = std::sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
+            if (l < 1e-4f) continue;
+            const float c = h2 * s.invM[i] * Fm * L.wn[k] / l;  // x += h^2 f / m
+            for (int q = 0; q < 3; ++q) x[q] += c * d[q];
+        }
+    }
+    // Soft anchors (loose tissue to bone): compliant zero-length springs.
+    for (Soft& s : m_soft) {
+        const bool tg = &s == &m_soft.back() && m_soft.size() > 1;
+        for (int i = 0; i < s.n; ++i) {
+            if (s.pin[i] != 2) continue;
+            float tgt[3]; boneXf(s.wj[i], &s.X[3 * i], tgt);
+            if (tg) { const float* o = m_floorOff; tgt[1] += o[1] * m_cj - o[2] * m_sj; tgt[2] += o[1] * m_sj + o[2] * m_cj; }
+            float* x = &s.x[3 * i];
+            const float d[3] = {x[0] - tgt[0], x[1] - tgt[1], x[2] - tgt[2]};
+            const float l = std::sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
+            if (l < 1e-6f) continue;
+            const float alpha = 1.f / kAnchorK;
+            const float dl = -l / (s.invM[i] + alpha / h2);
+            for (int a = 0; a < 3; ++a) x[a] += s.invM[i] * dl * d[a] / l;
+        }
+    }
+    auto T3 = clk::now();
+    static const bool noC = std::getenv("HS_NOCONTACT") != nullptr;
+    if (!noC) contacts(h);
+    auto T4 = clk::now();
+    for (Soft& s : m_soft)
+        for (int i = 0; i < 3 * s.n; ++i) s.v[i] = (s.x[i] - s.xp[i]) / h;
+    auto T5 = clk::now();
+    static const bool prof = std::getenv("HS_PROF") != nullptr;
+    if (prof) {
+        auto ms = [](auto a, auto b) { return std::chrono::duration<double, std::milli>(b - a).count(); };
+        g_prof[0] += ms(T0, T1); g_prof[1] += ms(T1, T2); g_prof[2] += ms(T2, T3); g_prof[3] += ms(T3, T4); g_prof[4] += ms(T4, T5);
+        if (++g_profN % 3000 == 0) std::fprintf(stderr, "per substep (ms): predict %.3f  tissue %.3f  line %.3f  contact %.3f  vel %.3f%c",
+            g_prof[0] / g_profN, g_prof[1] / g_profN, g_prof[2] / g_profN, g_prof[3] / g_profN, g_prof[4] / g_profN, 10);
+    }
+}
+
+void MouthBody::step(const Pose& p, float dt) {
+    if (!loaded()) return;
+    const auto t0 = std::chrono::steady_clock::now();
+    dt = std::clamp(dt, 1e-4f, 1.f / 20.f);
+    applyMuscles(p, dt);
+    // Jaw: same full range as the asset always had (22 deg hinge, sim 0..0.62).
+    const float target = std::clamp(p[JAW], 0.f, 1.f) * 0.62f * 22.f * kPi / 180.f;
+    const int n = std::max(1, (int)std::ceil(dt * 60.f * kSub));
+    const float h = dt / n;
+    const float a0 = m_jawAngle;
+    for (int i = 0; i < n; ++i) {
+        m_jawAngle = a0 + (target - a0) * (float)(i + 1) / n;
+        m_cj = std::cos(m_jawAngle); m_sj = std::sin(m_jawAngle);
+        substep(h);
+    }
+    updateSurfaces();
+    m_lastMs = std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - t0).count();
+}
+
+void MouthBody::updateSurfaces() {
+    for (BodyPart& p : m_parts) {
+        const bool rigid = p.body < 0;
+        const bool skull = rigid && std::all_of(p.wj.begin(), p.wj.end(), [](float w) { return w <= 0.f; });
+        if (skull && p.nrm[0] + p.nrm[1] + p.nrm[2] != 0.f) continue;     // never moves
+        const Soft* s = p.body >= 0 && p.body < (int)m_soft.size() ? &m_soft[p.body] : nullptr;
+        for (int i = 0; i < p.nc; ++i) {
+            float* o = &p.ctl[3 * i];
+            if (s && p.idx[8 * i] >= 0) {
+                o[0] = o[1] = o[2] = 0.f;
+                for (int k = 0; k < 8; ++k) {
+                    const float w = p.w[8 * i + k]; const float* x = &s->x[3 * p.idx[8 * i + k]];
+                    o[0] += w * x[0]; o[1] += w * x[1]; o[2] += w * x[2];
+                }
+            } else {
+                boneXf(p.wj[i], &p.Pc[3 * i], o);
+            }
+        }
+        std::fill(p.pos.begin(), p.pos.end(), 0.f);
+        for (int r = 0; r < p.nf; ++r)
+            for (int k = p.rowp[r]; k < p.rowp[r + 1]; ++k) {
+                const float v = p.val[k]; const float* c = &p.ctl[3 * p.col[k]];
+                p.pos[3 * r] += v * c[0]; p.pos[3 * r + 1] += v * c[1]; p.pos[3 * r + 2] += v * c[2];
+            }
+        std::fill(p.nrm.begin(), p.nrm.end(), 0.f);
+        const float* P = p.pos.data();
+        for (size_t t = 0; t + 2 < p.tris.size(); t += 3) {
+            const int a = p.tris[t], b = p.tris[t + 1], c = p.tris[t + 2];
+            float ux = P[3 * b] - P[3 * a], uy = P[3 * b + 1] - P[3 * a + 1], uz = P[3 * b + 2] - P[3 * a + 2];
+            float vx = P[3 * c] - P[3 * a], vy = P[3 * c + 1] - P[3 * a + 1], vz = P[3 * c + 2] - P[3 * a + 2];
+            float nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+            for (int v : {a, b, c}) { p.nrm[3 * v] += nx; p.nrm[3 * v + 1] += ny; p.nrm[3 * v + 2] += nz; }
+        }
+        for (int i = 0; i < p.nf; ++i) {
+            float* q = &p.nrm[3 * i];
+            const float l = std::sqrt(q[0] * q[0] + q[1] * q[1] + q[2] * q[2]);
+            if (l > 1e-12f) { q[0] /= l; q[1] /= l; q[2] /= l; } else q[2] = 1.f;
+        }
+    }
+}
+
+MouthBody::Stats MouthBody::stats() const {
+    Stats st;
+    for (size_t b = 0; b < m_soft.size(); ++b) {
+        const Soft& s = m_soft[b];
+        double V = 0, V0 = 0;
+        for (int t = 0; t < s.nt; ++t) {
+            const int* q = &s.tets[4 * t];
+            // Tets whose 4 nodes are all on bone are bone (moved by the skeleton), not tissue.
+            if (s.pin[q[0]] == 1 && s.pin[q[1]] == 1 && s.pin[q[2]] == 1 && s.pin[q[3]] == 1) continue;
+            float Ds[9];
+            for (int a = 0; a < 3; ++a) for (int c = 0; c < 3; ++c) Ds[3 * a + c] = s.x[3 * q[c + 1] + a] - s.x[3 * q[0] + a];
+            const float v = det3(Ds) / 6.f;
+            const float J = v / s.vol[t];
+            st.minJ = std::min(st.minJ, J); st.maxJ = std::max(st.maxJ, J);
+            if (J <= 0.f) ++st.inverted;
+            if (J < st.worstJ) { st.worstJ = J; st.worstBody = (int)b; for (int a = 0; a < 3; ++a) st.worstAt[a] = 0.25f * (s.X[3 * q[0] + a] + s.X[3 * q[1] + a] + s.X[3 * q[2] + a] + s.X[3 * q[3] + a]); }
+            V += v; V0 += s.vol[t];
+        }
+        (b == 0 ? st.volFace : st.volTongue) = (float)(V / V0);
+        for (int i = 0; i < s.n; ++i) {
+            if (s.invM[i] == 0.f) continue;
+            const float sp = std::sqrt(s.v[3 * i] * s.v[3 * i] + s.v[3 * i + 1] * s.v[3 * i + 1] + s.v[3 * i + 2] * s.v[3 * i + 2]);
+            st.maxSpeed = std::max(st.maxSpeed, sp);
+        }
+    }
+    // Penetration of the REAL surfaces (contact points) into bone / lining / each other.
+    std::vector<float> P(3 * m_cp.size());
+    for (size_t i = 0; i < m_cp.size(); ++i) cpPos(m_cp[i], &P[3 * i]);
+    for (size_t i = 0; i < m_cp.size(); ++i) {
+        const CP& c = m_cp[i];
+        const float* x = &P[3 * i];
+        const float y = x[1] - m_hinge[1], z = x[2] - m_hinge[2];
+        const float qj[3] = {x[0], m_hinge[1] + y * m_cj + z * m_sj, m_hinge[2] - y * m_sj + z * m_cj};
+        st.maxPenTeeth = std::max(st.maxPenTeeth, std::min(c.rest[0], kMargin) - sdf(m_grid.hardS, x, nullptr));
+        st.maxPenTeeth = std::max(st.maxPenTeeth, std::min(c.rest[1], kMargin) - sdf(m_grid.hardJ, qj, nullptr));
+        if (c.body == 1) {
+            st.maxPenLining = std::max(st.maxPenLining, std::min(c.rest[2], kMargin) - sdf(m_grid.linS, x, nullptr));
+            st.maxPenLining = std::max(st.maxPenLining, std::min(c.rest[3], kMargin) - sdf(m_grid.linJ, qj, nullptr));
+        }
+    }
+    for (size_t a = 0; a < m_cp.size(); ++a) {
+        const CP& A = m_cp[a];
+        if (A.group == 1) continue;
+        for (size_t b = 0; b < m_cp.size(); ++b) {
+            const CP& B = m_cp[b];
+            if (B.group == A.group || B.group == 2 || (A.group == 0 && B.group != 1)) continue;
+            float l = 0, r0 = 0;
+            for (int q = 0; q < 3; ++q) { l += (P[3 * b + q] - P[3 * a + q]) * (P[3 * b + q] - P[3 * a + q]); r0 += (B.X[q] - A.X[q]) * (B.X[q] - A.X[q]); }
+            st.maxPenLips = std::max(st.maxPenLips, std::min(kContactR, 0.9f * std::sqrt(r0)) - std::sqrt(l));
+        }
+    }
+    st.maxPenLips = std::max(0.f, st.maxPenLips);
+    st.maxPenTeeth = std::max(0.f, st.maxPenTeeth);
+    st.maxPenLining = std::max(0.f, st.maxPenLining);
+    // Opening at the middle of the mouth: lowest upper-lip surface vs highest lower-lip surface (front).
+    float uMin = 1e9f, lMax = -1e9f;
+    for (size_t i = 0; i < m_cp.size(); ++i) {
+        const CP& c = m_cp[i];
+        if (c.group == 2 || std::fabs(c.X[0]) > 0.3f || c.X[2] < -0.6f) continue;
+        if (c.group == 0) uMin = std::min(uMin, P[3 * i + 1]); else lMax = std::max(lMax, P[3 * i + 1]);
+    }
+    st.lipGap = uMin - lMax;
+    return st;
+}
+
+void MouthBody::dumpNodes(int body, const char* path) const {
+    if (body < 0 || body >= (int)m_soft.size()) return;
+    const Soft& s = m_soft[body];
+    FILE* f = std::fopen(path, "w"); if (!f) return;
+    for (int i = 0; i < s.n; ++i)
+        std::fprintf(f, "%.4f %.4f %.4f %.4f %.4f %.4f %d %.2f%c", s.X[3 * i], s.X[3 * i + 1], s.X[3 * i + 2], s.x[3 * i], s.x[3 * i + 1], s.x[3 * i + 2], s.pin[i], s.wj[i], 10);
+    std::fclose(f);
+}
+
+bool MouthBody::probe(const char* what, float out[3]) const {
+    std::string w(what);
+    const char* partName = w == "tip" ? "tongue" : w == "incisor_lo" ? "teeth_bottom" : w == "incisor_up" ? "teeth_top" : "lips";
+    const BodyPart* P = nullptr;
+    for (const auto& p : m_parts) if (p.name == partName) P = &p;
+    if (!P) return false;
+    int best = -1; float bv = -1e9f;
+    for (int i = 0; i < P->nf; ++i) {
+        const float* r = &P->restF[3 * i];
+        float score;
+        if (w == "tip") score = (r[1] > -0.9f && std::fabs(r[0]) < 0.5f) ? r[2] : -1e9f;   // front of the tip, midline
+        else if (w == "incisor_lo") score = std::fabs(r[0]) < 0.4f ? r[1] : -1e9f;
+        else if (w == "incisor_up") score = std::fabs(r[0]) < 0.4f ? -r[1] : -1e9f;
+        else {
+            if (P->lipness[i] < 0.5f) continue;
+            if (w == "upper") score = std::fabs(r[0]) < 0.25f && r[1] > 0.05f ? r[2] : -1e9f;           // front of the upper lip
+            else if (w == "lower") score = std::fabs(r[0]) < 0.25f && r[1] < 0.0f ? r[2] : -1e9f;
+            else if (w == "upper_edge") score = std::fabs(r[0]) < 0.25f && r[1] > 0.06f ? -r[1] : -1e9f; // lowest point of upper lip
+            else if (w == "lower_edge") score = std::fabs(r[0]) < 0.25f && r[1] < 0.06f ? r[1] : -1e9f;
+            else if (w == "corner_l") score = -r[0];
+            else if (w == "corner_r") score = r[0];
+            else return false;
+        }
+        if (score > bv) { bv = score; best = i; }
+    }
+    if (best < 0) return false;
+    out[0] = P->pos[3 * best]; out[1] = P->pos[3 * best + 1]; out[2] = P->pos[3 * best + 2];
+    return true;
+}
+
+} // namespace hotstuff_ui

@@ -20,6 +20,8 @@ public:
     bool init(const std::map<std::string, std::string>& params, int sampleRate) override;
     void process(float* buffer, size_t frameCount) override;
     void reset() override;
+    bool saveState(std::string& blob) override { return m_plugin.getState(blob); }
+    bool loadState(const std::string& blob) override { return m_plugin.setState(blob); }
     const char* name() const override { return m_displayName.c_str(); }
 
     // IVisualizable's real init (configuration comes through ISoundEffect::init).

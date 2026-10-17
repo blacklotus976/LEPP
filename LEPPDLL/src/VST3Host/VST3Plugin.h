@@ -27,6 +27,7 @@
 #include "pluginterfaces/vst/ivstevents.h"
 #include "public.sdk/source/vst/hosting/module.h"
 #include "public.sdk/source/vst/hosting/processdata.h"
+#include "public.sdk/source/vst/hosting/parameterchanges.h"
 
 #include <atomic>
 #include <string>
@@ -57,6 +58,10 @@ public:
     bool editorOpen() const { return m_editor.isOpen(); }
 
     void restartProcessing();
+    // The plugin's complete state (what a DAW stores in a project):
+    // [u32 len][component state][u32 len][controller state]. UI thread.
+    bool getState(std::string& blob);
+    bool setState(const std::string& blob);
     // Re-prepares for a new sample rate (deactivate -> setupProcessing ->
     // activate). UI thread, while the plugin is not being processed.
     bool setSampleRate(double sampleRate);
@@ -83,6 +88,9 @@ private:
     EditorWindow m_editor;
 
     Steinberg::Vst::HostProcessData m_data;
+    // editor knob edits -> processor (inputs), processor -> host (outputs, e.g.
+    // meters; some plugins refuse a null pointer). Preallocated: no audio-thread allocation.
+    Steinberg::Vst::ParameterChanges m_inChanges{ 64 }, m_outChanges{ 64 };
     Steinberg::Vst::ProcessContext  m_context{};
     size_t m_maxBlock = 0;
     double m_sampleRate = 0.0;

@@ -1,0 +1,6 @@
+build/
+renders/*.wav
+
+tools/assets/.venv/
+tools/assets/gnm/*.npz
+tools/assets/cache/

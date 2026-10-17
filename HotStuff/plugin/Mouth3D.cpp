@@ -1,0 +1,603 @@
+#include "Mouth3D.h"
+#include "MouthBody.h"
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#include <GL/gl.h>
+#include <GLFW/glfw3.h>
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <vector>
+
+using namespace hotstuff;
+
+// ── Minimal GL 3.0 loader (the context belongs to the panel's GLFW window) ──
+namespace {
+typedef char GLchar;
+typedef ptrdiff_t GLsizeiptr;
+#define HS_GL_FUNCS(X) \
+    X(GLuint, glCreateShader, (GLenum)) X(void, glShaderSource, (GLuint, GLsizei, const GLchar* const*, const GLint*)) \
+    X(void, glCompileShader, (GLuint)) X(void, glGetShaderiv, (GLuint, GLenum, GLint*)) \
+    X(void, glGetShaderInfoLog, (GLuint, GLsizei, GLsizei*, GLchar*)) X(GLuint, glCreateProgram, (void)) \
+    X(void, glAttachShader, (GLuint, GLuint)) X(void, glLinkProgram, (GLuint)) X(void, glGetProgramiv, (GLuint, GLenum, GLint*)) \
+    X(void, glBindAttribLocation, (GLuint, GLuint, const GLchar*)) X(void, glUseProgram, (GLuint)) \
+    X(GLint, glGetUniformLocation, (GLuint, const GLchar*)) X(void, glUniformMatrix4fv, (GLint, GLsizei, GLboolean, const GLfloat*)) \
+    X(void, glUniform3f, (GLint, GLfloat, GLfloat, GLfloat)) X(void, glUniform1f, (GLint, GLfloat)) \
+    X(void, glUniform4f, (GLint, GLfloat, GLfloat, GLfloat, GLfloat)) \
+    X(void, glGenVertexArrays, (GLsizei, GLuint*)) X(void, glBindVertexArray, (GLuint)) X(void, glGenBuffers, (GLsizei, GLuint*)) \
+    X(void, glBindBuffer, (GLenum, GLuint)) X(void, glBufferData, (GLenum, GLsizeiptr, const void*, GLenum)) \
+    X(void, glVertexAttribPointer, (GLuint, GLint, GLenum, GLboolean, GLsizei, const void*)) \
+    X(void, glEnableVertexAttribArray, (GLuint)) X(void, glGenFramebuffers, (GLsizei, GLuint*)) \
+    X(void, glBindFramebuffer, (GLenum, GLuint)) X(void, glFramebufferTexture2D, (GLenum, GLenum, GLenum, GLuint, GLint)) \
+    X(void, glGenRenderbuffers, (GLsizei, GLuint*)) X(void, glBindRenderbuffer, (GLenum, GLuint)) \
+    X(void, glRenderbufferStorageMultisample, (GLenum, GLsizei, GLenum, GLsizei, GLsizei)) \
+    X(void, glFramebufferRenderbuffer, (GLenum, GLenum, GLenum, GLuint)) X(GLenum, glCheckFramebufferStatus, (GLenum)) \
+    X(void, glBlitFramebuffer, (GLint, GLint, GLint, GLint, GLint, GLint, GLint, GLint, GLbitfield, GLenum)) \
+    X(void, glDeleteFramebuffers, (GLsizei, const GLuint*)) X(void, glDeleteRenderbuffers, (GLsizei, const GLuint*)) \
+    X(void, glDeleteBuffers, (GLsizei, const GLuint*)) X(void, glDeleteVertexArrays, (GLsizei, const GLuint*)) \
+    X(void, glDeleteProgram, (GLuint))
+#define HS_DECL(ret, name, args) typedef ret(APIENTRY* PFN_##name) args; PFN_##name p_##name = nullptr;
+HS_GL_FUNCS(HS_DECL)
+
+constexpr GLenum kVERTEX_SHADER = 0x8B31, kFRAGMENT_SHADER = 0x8B30, kCOMPILE_STATUS = 0x8B81, kLINK_STATUS = 0x8B82,
+    kARRAY_BUFFER = 0x8892, kELEMENT_ARRAY_BUFFER = 0x8893, kDYNAMIC_DRAW = 0x88E8, kFRAMEBUFFER = 0x8D40,
+    kREAD_FRAMEBUFFER = 0x8CA8, kDRAW_FRAMEBUFFER = 0x8CA9, kRENDERBUFFER = 0x8D41, kCOLOR_ATTACHMENT0 = 0x8CE0,
+    kDEPTH_ATTACHMENT = 0x8D00, kFRAMEBUFFER_COMPLETE = 0x8CD5, kDEPTH_COMPONENT24 = 0x81A6, kRGBA8 = 0x8058,
+    kFRAMEBUFFER_BINDING = 0x8CA6, kVERTEX_ARRAY_BINDING = 0x85B5, kCURRENT_PROGRAM = 0x8B8D, kCLAMP_TO_EDGE = 0x812F;
+
+bool loadGL() {
+    bool ok = true;
+#define HS_LOAD(ret, name, args) p_##name = (PFN_##name)glfwGetProcAddress(#name); ok = ok && p_##name;
+    HS_GL_FUNCS(HS_LOAD)
+    return ok;
+}
+
+// ── Math ──────────────────────────────────────────────────────────────────
+struct V3 { float x, y, z; };
+V3 operator+(V3 a, V3 b) { return {a.x + b.x, a.y + b.y, a.z + b.z}; }
+V3 operator-(V3 a, V3 b) { return {a.x - b.x, a.y - b.y, a.z - b.z}; }
+V3 operator*(V3 a, float s) { return {a.x * s, a.y * s, a.z * s}; }
+V3 cross(V3 a, V3 b) { return {a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x}; }
+float dot(V3 a, V3 b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
+V3 norm(V3 a) { float l = std::sqrt(dot(a, a)); return l > 1e-9f ? a * (1.f / l) : V3{0, 0, 1}; }
+V3 lerp(V3 a, V3 b, float t) { return a + (b - a) * t; }
+struct M4 { float m[16]; };
+M4 mul(const M4& a, const M4& b) {
+    M4 r{}; for (int c = 0; c < 4; ++c) for (int rr = 0; rr < 4; ++rr) { float s = 0; for (int k = 0; k < 4; ++k) s += a.m[k * 4 + rr] * b.m[c * 4 + k]; r.m[c * 4 + rr] = s; }
+    return r;
+}
+M4 perspective(float fovy, float aspect, float n, float f) {
+    float t = 1.f / std::tan(fovy / 2); M4 r{};
+    r.m[0] = t / aspect; r.m[5] = t; r.m[10] = (f + n) / (n - f); r.m[11] = -1; r.m[14] = 2 * f * n / (n - f);
+    return r;
+}
+M4 lookAt(V3 eye, V3 at, V3 up) {
+    V3 f = norm(at - eye), s = norm(cross(f, up)), u = cross(s, f); M4 r{};
+    r.m[0] = s.x; r.m[4] = s.y; r.m[8] = s.z; r.m[1] = u.x; r.m[5] = u.y; r.m[9] = u.z;
+    r.m[2] = -f.x; r.m[6] = -f.y; r.m[10] = -f.z; r.m[12] = -dot(s, eye); r.m[13] = -dot(u, eye); r.m[14] = dot(f, eye); r.m[15] = 1;
+    return r;
+}
+
+// ── Mesh builder: pos, normal, material ───────────────────────────────────
+enum Mat { LIPS = 0, TEETH = 1, TONGUE = 2, SKIN = 3, CAVITY = 4, GUM = 5 };
+struct Vtx { float px, py, pz, nx, ny, nz, mat, u, v, rx, ry, rz; };
+struct Mesh {
+    std::vector<Vtx> v; std::vector<uint32_t> idx;
+    void clear() { v.clear(); idx.clear(); }
+    // Parametric grid, normals from the surface derivatives.
+    template <class F> void grid(int nu, int nv, Mat mat, bool flip, F f) {
+        uint32_t base = (uint32_t)v.size();
+        std::vector<V3> P((size_t)(nu + 1) * (nv + 1));
+        for (int j = 0; j <= nv; ++j) for (int i = 0; i <= nu; ++i) P[(size_t)j * (nu + 1) + i] = f((float)i / nu, (float)j / nv);
+        auto at = [&](int i, int j) { i = std::clamp(i, 0, nu); j = std::clamp(j, 0, nv); return P[(size_t)j * (nu + 1) + i]; };
+        for (int j = 0; j <= nv; ++j) for (int i = 0; i <= nu; ++i) {
+            V3 du = at(i + 1, j) - at(i - 1, j), dv = at(i, j + 1) - at(i, j - 1);
+            V3 n = norm(cross(du, dv)); if (flip) n = n * -1.f;
+            V3 p = at(i, j);
+            v.push_back({p.x, p.y, p.z, n.x, n.y, n.z, (float)mat, (float)i / nu, (float)j / nv, p.x, p.y, p.z});
+        }
+        for (int j = 0; j < nv; ++j) for (int i = 0; i < nu; ++i) {
+            uint32_t a = base + j * (nu + 1) + i, b = a + 1, c = a + (nu + 1), d = c + 1;
+            idx.insert(idx.end(), {a, b, d, a, d, c});
+        }
+    }
+};
+
+const char* kVS = R"(#version 130
+in vec3 aPos; in vec3 aNrm; in float aMat; in vec2 aUV; in vec3 aRest;
+uniform mat4 uMVP;
+out vec3 vPos; out vec3 vNrm; out float vMat; out vec2 vUV; out vec3 vRest;
+void main() { vPos = aPos; vNrm = aNrm; vMat = aMat; vUV = aUV; vRest = aRest; gl_Position = uMVP * vec4(aPos, 1.0); }
+)";
+// Physically based "beauty shot" shading:
+//  * GGX specular + Schlick Fresnel, energy-aware clear-coat (lipstick gloss,
+//    saliva on tongue/gums, enamel on teeth);
+//  * a procedural studio environment (big softbox, strip lights, warm floor
+//    bounce) used for BOTH the specular reflections and the diffuse fill;
+//  * subsurface: wrapped diffuse with per-channel softened normals (red light
+//    travels furthest in tissue, Chabert et al. 2006) and back-lit translucency;
+//  * micro-detail: vertical lip lines that break the gloss, wet sparkles,
+//    tongue papillae and a median groove, enamel translucency at the edge;
+//  * filmic tone curve.
+const char* kFS = R"(#version 130
+in vec3 vPos; in vec3 vNrm; in float vMat; in vec2 vUV; in vec3 vRest;
+uniform vec3 uEye; uniform float uFront; uniform float uAsset; uniform vec4 uLipBox;
+out vec4 oColor;
+const float PI = 3.14159265;
+float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float vnoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }
+float fbm(vec2 p) { float a = 0.5, s = 0.0; for (int i = 0; i < 4; ++i) { s += a * vnoise(p); p *= 2.03; a *= 0.5; } return s; }
+// 3-D value noise on the REST position: texture is painted on the flesh and moves with it.
+float hash3(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
+float vnoise3(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(mix(hash3(i), hash3(i + vec3(1, 0, 0)), f.x), mix(hash3(i + vec3(0, 1, 0)), hash3(i + vec3(1, 1, 0)), f.x), f.y),
+               mix(mix(hash3(i + vec3(0, 0, 1)), hash3(i + vec3(1, 0, 1)), f.x), mix(hash3(i + vec3(0, 1, 1)), hash3(i + vec3(1, 1, 1)), f.x), f.y), f.z); }
+float fbm3(vec3 p) { float a = 0.5, s = 0.0; for (int i = 0; i < 4; ++i) { s += a * vnoise3(p); p *= 2.03; a *= 0.5; } return s; }
+vec3 bump3(vec3 p, float eps) { float c = vnoise3(p); return vec3(vnoise3(p + vec3(eps, 0, 0)) - c, vnoise3(p + vec3(0, eps, 0)) - c, vnoise3(p + vec3(0, 0, eps)) - c) / eps; }
+float D_ggx(float nh, float r) { float a = r * r, a2 = a * a, d = nh * nh * (a2 - 1.0) + 1.0; return a2 / (PI * d * d); }
+float V_smith(float nv, float nl, float r) { float k = (r + 1.0) * (r + 1.0) / 8.0; return 1.0 / ((nv * (1.0 - k) + k) * (nl * (1.0 - k) + k) * 4.0); }
+float F_schlick(float f0, float vh) { return f0 + (1.0 - f0) * pow(1.0 - vh, 5.0); }
+vec3 envSpec(vec3 R, float rough) {
+    // Studio: large overhead softbox, two vertical strips, dark walls, warm floor bounce.
+    float soft = 0.08 + rough * 0.5;
+    vec3 c = vec3(0.012, 0.009, 0.01);
+    c += vec3(3.4, 3.3, 3.2) * smoothstep(0.62 - soft, 0.72 + soft, R.y) * (1.0 - smoothstep(0.35, 0.6 + soft, abs(R.x))) * smoothstep(-0.1 - soft, 0.3, R.z);
+    c += vec3(2.2, 2.1, 2.05) * smoothstep(0.86 - soft, 0.95, abs(R.x)) * (1.0 - smoothstep(0.25, 0.6 + soft, abs(R.y)));
+    c += vec3(0.25, 0.12, 0.10) * smoothstep(0.0, -0.6, R.y);
+    return c;
+}
+vec3 envDiffuse(vec3 N) {
+    return mix(vec3(0.10, 0.06, 0.06), vec3(0.55, 0.53, 0.52), smoothstep(-0.6, 0.9, N.y)) + vec3(0.12) * max(N.z, 0.0);
+}
+void main() {
+    vec3 Ng = normalize(vNrm), V = normalize(uEye - vPos);
+    if (dot(Ng, V) < 0.0) Ng = -Ng;
+    int m = int(vMat + 0.5);
+    if (false) {                                                // (per-frame lip cut-out removed: geometry hides the teeth)
+        vec2 c = vec2(0.5 * (uLipBox.x + uLipBox.y), 0.5 * (uLipBox.z + uLipBox.w));
+        vec2 r = vec2(0.5 * (uLipBox.y - uLipBox.x), 0.5 * (uLipBox.w - uLipBox.z));
+        vec2 q = (vPos.xy - c) / max(r, vec2(0.1));
+        if (dot(q, q) > 1.0) discard;
+    }
+    // The lining between lips and teeth (vestibule) is never seen in front of the
+    // crowns: draw the inner wall only behind the plane of the front teeth.
+    // (No cut-away: the lining is real tissue now and sits where it belongs.)
+    vec3 albedo = vec3(0.5); float rough = 0.5, coat = 0.0, coatRough = 0.05, sss = 0.0, spec = 0.04;
+    vec3 Nb = Ng, Nc = Ng;
+    float ao = clamp(1.0 + (vPos.z - uFront) * 0.55, 0.08, 1.0);
+    // Inside the mouth light dies fast: front teeth bright, molars nearly black.
+    // Deeper in the mouth less light reaches: soft falloff, never black.
+    if (uAsset > 0.5 && (m == 1 || m == 5)) { float d = clamp(1.0 + (vPos.z + 1.0) * 0.35, 0.0, 1.0); ao = 0.35 + 0.65 * d; }
+    float bg = 0.0;
+    if (m == 0) {
+        float lipness = uAsset > 0.5 ? smoothstep(0.3, 0.7, vUV.x) : 1.0;
+        // Only the lips: the skin around them fades softly into the dark (~1-4 mm).
+        bg = uAsset > 0.5 ? smoothstep(0.08, 0.26, vUV.y) : 1.0 - lipness;
+        vec3 R0 = vRest;
+        // Lipstick: deep red, a touch darker toward the corners and the wet inner line.
+        float corner = smoothstep(1.6, 2.5, abs(R0.x));
+        float inner = 1.0 - smoothstep(0.0, 0.25, abs(R0.y - 0.04));
+        albedo = vec3(0.40, 0.012, 0.022) * (1.0 - 0.30 * corner) * (1.0 - 0.18 * inner);
+        albedo = mix(vec3(0.30, 0.04, 0.05), albedo, lipness);          // lip border -> skin tone in shadow
+        albedo *= 0.93 + 0.14 * fbm3(R0 * 4.0);
+        // Fine vertical lip creases: stretched noise (painted at rest, follows the tissue);
+        // they only roughen the gloss a little -- no stripes.
+        float crease = fbm3(vec3(R0.x * 26.0, R0.y * 3.0, R0.z * 26.0));
+        vec3 bmp = bump3(vec3(R0.x * 26.0, R0.y * 3.0, R0.z * 26.0), 0.15);
+        Nb = normalize(Ng + 0.010 * bmp);
+        Nc = normalize(Ng + 0.004 * bmp);
+        rough = 0.40; coat = mix(0.55, 1.0, lipness) * (0.9 + 0.1 * crease); coatRough = 0.035 + 0.03 * crease; sss = 0.55; ao = 1.0; spec = 0.05;
+    } else if (m == 1) {               // teeth: ivory body, translucent edge, enamel gloss
+        float edgeT = uAsset > 0.5 ? 1.0 - smoothstep(0.0, 0.5, abs(vPos.y + 0.12)) : 0.0;
+        albedo = vec3(0.90, 0.87, 0.80) * (0.95 + 0.08 * vnoise(vPos.xy * 25.0));
+        albedo = mix(albedo, vec3(0.74, 0.79, 0.86), 0.5 * edgeT);
+        rough = 0.25; coat = 0.8; coatRough = 0.045; sss = 0.5; spec = 0.05;
+    } else if (m == 2) {               // tongue: pink, fine papillae, median groove, wet
+        vec3 R0 = vRest;
+        float pap = vnoise3(R0 * 30.0), pap2 = vnoise3(R0 * 75.0);
+        float mid = exp(-R0.x * R0.x / 0.02);
+        albedo = mix(vec3(0.52, 0.16, 0.18), vec3(0.62, 0.24, 0.26), pap) * (1.0 - 0.15 * mid) * (0.92 + 0.08 * pap2);
+        vec3 bmp = bump3(R0 * 75.0, 0.2);
+        Nb = normalize(Ng + 0.012 * bmp + 0.006 * bump3(R0 * 30.0, 0.2));
+        Nc = normalize(Ng + 0.003 * bmp);
+        rough = 0.55; coat = 0.55; coatRough = 0.06; sss = 0.8; spec = 0.03; ao = max(ao, 0.45);
+    } else if (m == 4) {               // inside of the mouth
+        // Near the opening this is the wet inner lip (deep red); deeper in, the dark mouth.
+        float front = uAsset > 0.5 ? smoothstep(-1.4, -0.3, vPos.z) : 0.0;
+        // Inner lip / cheek lining near the opening: moist pink-red mucosa
+        // (lit, slightly wet); deeper in it falls into the dark of the mouth.
+        albedo = mix(vec3(0.08, 0.01, 0.013), vec3(0.50, 0.13, 0.14), front);
+        rough = 0.45; coat = 0.5 * front; coatRough = 0.08; sss = 0.7; spec = 0.02;
+        ao *= mix(0.25, 0.9, front);
+    } else {                           // gums: wet pink
+        // Gums: matte coral-pink with the fine stippled texture of attached gingiva.
+        float stip = vnoise(vPos.xy * 55.0) * 0.6 + vnoise(vPos.yz * 23.0) * 0.4;
+        albedo = vec3(0.86, 0.46, 0.48) * (0.9 + 0.18 * stip);           // healthy light coral pink
+        Nb = normalize(Ng + vec3(stip - 0.5, stip - 0.5, 0.0) * 0.12);
+        rough = 0.5; coat = 0.35; coatRough = 0.1; sss = 1.0; spec = 0.02;
+        ao = max(ao, 0.55);                                                   // thin tissue: light passes through, never black
+    }
+    vec3 Ld[3]; vec3 Lc[3];
+    Ld[0] = normalize(vec3(-0.65, 0.8, 0.6));  Lc[0] = vec3(1.0, 0.96, 0.92) * 2.6;    // key: high side softbox
+    Ld[1] = normalize(vec3(0.8, 0.15, 0.55));  Lc[1] = vec3(0.85, 0.9, 1.0) * 0.35;    // fill
+    Ld[2] = normalize(vec3(0.3, 0.5, -0.8));   Lc[2] = vec3(1.0, 0.55, 0.5) * 1.3;     // rim from behind
+    float nv = max(dot(Nb, V), 1e-3);
+    vec3 col = vec3(0.0);
+    for (int i = 0; i < 3; ++i) {
+        vec3 L = Ld[i], H = normalize(L + V);
+        vec3 nl3 = vec3(dot(normalize(mix(Nb, Ng, 0.9)), L), dot(normalize(mix(Nb, Ng, 0.6)), L), dot(Nb, L));
+        vec3 wrapped = clamp((nl3 + sss * 0.4) / (1.0 + sss * 0.4), 0.0, 1.0);
+        float nl = max(dot(Nb, L), 0.0), nh = max(dot(Nb, H), 0.0), vh = max(dot(V, H), 0.0);
+        float Fb = F_schlick(spec, vh);
+        float s = D_ggx(nh, rough) * V_smith(nv, max(nl, 1e-3), rough) * Fb * nl;
+        float ncl = max(dot(Nc, L), 0.0), nch = max(dot(Nc, H), 0.0);
+        float Fc = F_schlick(0.04, vh);
+        float cs = coat * D_ggx(nch, coatRough) * V_smith(max(dot(Nc, V), 1e-3), max(ncl, 1e-3), coatRough) * Fc * ncl;
+        col += Lc[i] * ((albedo * wrapped / PI * 3.0) * (1.0 - coat * Fc) + vec3(s) + vec3(cs));
+        col += Lc[i] * albedo * sss * 0.35 * pow(max(dot(V, -L), 0.0), 4.0);      // back-lit glow
+    }
+    // Image-based light: diffuse fill + specular reflections of the studio.
+    col += albedo * envDiffuse(Nb) * 0.35 * (1.0 + sss * 0.3);
+    vec3 R = reflect(-V, Nc);
+    float Fv = F_schlick(0.04, max(dot(Nc, V), 0.0));
+    col += envSpec(R, coatRough * 4.0) * coat * min(Fv, 0.25);
+    vec3 Rb = reflect(-V, Nb);
+    col += envSpec(Rb, rough) * F_schlick(spec, nv) * 0.12 * (m == 4 ? 0.0 : 1.0);
+    // Wet sparkle: tiny, sharp, sparse highlights on lips and tongue.
+    if (m == 0 || m == 2) {
+        float sp = step(0.985, vnoise(vPos.xy * 140.0)) * pow(max(dot(Nc, normalize(Ld[0] + V)), 0.0), 120.0);
+        col += vec3(2.5) * sp * coat;
+    }
+    col *= ao;
+    // Filmic tone curve (ACES fit), gamma.
+    vec3 x = col * 0.9;
+    vec3 t = clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0);
+    vec3 outc = pow(t, vec3(1.0 / 2.2));
+    oColor = vec4(mix(outc, vec3(0.035, 0.02, 0.028), bg), 1.0);
+}
+)";
+
+GLuint compile(GLenum type, const char* src) {
+    GLuint s = p_glCreateShader(type);
+    p_glShaderSource(s, 1, &src, nullptr);
+    p_glCompileShader(s);
+    GLint ok = 0; p_glGetShaderiv(s, kCOMPILE_STATUS, &ok);
+    if (!ok) { char log[1024]; p_glGetShaderInfoLog(s, 1024, nullptr, log); std::fprintf(stderr, "HotStuff shader: %s\n", log); return 0; }
+    return s;
+}
+
+// ── The anatomy (real scale, cm; x right, y up, z toward the viewer) ───────
+//
+// Teeth: all 32, real crown sizes (mesio-distal width, crown height, labio-
+// lingual depth; mm/10) on an elliptical dental arch. Upper row fixed to the
+// skull, lower row rotates with the jaw about the condyle. Tongue: one body
+// rooted at the back of the mouth (never disappears). Lips: balanced, ~1 cm
+// in front of the incisors, corners wrapping back to the premolars.
+struct ToothSpec { float w, h, d; int type; };   // type 0 incisor, 1 canine, 2 premolar, 3 molar
+const ToothSpec kUpper[8] = {{0.86f, 1.05f, 0.70f, 0}, {0.66f, 0.90f, 0.62f, 0}, {0.76f, 1.00f, 0.80f, 1}, {0.70f, 0.85f, 0.90f, 2},
+                             {0.66f, 0.80f, 0.90f, 2}, {1.00f, 0.75f, 1.10f, 3}, {0.90f, 0.70f, 1.05f, 3}, {0.85f, 0.65f, 1.00f, 3}};
+const ToothSpec kLower[8] = {{0.53f, 0.90f, 0.60f, 0}, {0.59f, 0.95f, 0.62f, 0}, {0.69f, 1.08f, 0.75f, 1}, {0.70f, 0.85f, 0.78f, 2},
+                             {0.71f, 0.80f, 0.82f, 2}, {1.12f, 0.75f, 1.05f, 3}, {1.05f, 0.70f, 1.00f, 3}, {1.00f, 0.65f, 0.95f, 3}};
+
+struct Arch {
+    float A, B, z0;                                  // half-width, depth, z of the front
+    V3 at(float t) const { return {A * std::sin(t), 0.f, z0 - B * (1.f - std::cos(t))}; }
+    // Parameter t reached after walking arc length s from the midline.
+    float tAt(float s) const { float t = 0, acc = 0; while (acc < s && t < 2.2f) { V3 a = at(t), b = at(t + 0.002f); acc += std::sqrt(dot(b - a, b - a)); t += 0.002f; } return t; }
+};
+
+V3 jawRot(V3 p, float th) {                           // lower jaw: rotation about the condyle
+    const float cy = 2.0f, cz = -8.0f, c = std::cos(th), s = std::sin(th);
+    float y = p.y - cy, z = p.z - cz;
+    return {p.x, cy + y * c - z * s, cz + y * s + z * c};
+}
+
+void buildMouth(Mesh& M, Mesh& Occ, const MouthShape& m, const Pose& p, float& frontZ) {
+    const float th = m.jawAngle;
+    const float round_ = p[LIP_ROUND], spread = p[LIP_SPREAD];
+    const float prot = std::max(p[LIP_PROTRUDE], 0.6f * round_);
+    const float gap = std::max(0.f, m.lipGap);
+    frontZ = -0.4f;
+
+    // ── Teeth ──────────────────────────────────────────────────────────────
+    const Arch upper{2.75f, 4.7f, 0.f}, lower{2.6f, 4.5f, -0.22f};
+    auto tooth = [&](const Arch& ar, float sMid, const ToothSpec& t, bool up) {
+        float tm = ar.tAt(std::fabs(sMid)) * (sMid < 0 ? -1.f : 1.f);
+        V3 c = ar.at(tm), c2 = ar.at(tm + 0.01f);
+        V3 tang = norm(c2 - c), out = norm(V3{tang.z, 0.f, -tang.x});    // labial direction
+        if (out.z < 0 && std::fabs(c.x) < 0.01f) out = out * -1.f;
+        if (dot(out, V3{c.x, 0, c.z - (ar.z0 - ar.B)}) < 0) out = out * -1.f;
+        // Curve of Spee: back teeth sit slightly higher (upper) / lower teeth rise to meet them.
+        float spee = 0.12f * (sMid / 6.f) * (sMid / 6.f);   // |s|^2
+        float edgeY = up ? 0.0f + spee : 0.18f + spee;               // overbite: lower incisors tuck behind
+        M.grid(16, 16, TEETH, false, [&](float uu, float vv) {
+            float a = (uu * 2 - 1) * 3.14159265f;                   // around the crown
+            float yn = vv;                                          // 0 = biting edge, 1 = gum
+            auto spow = [](float x, float e) { return (x < 0 ? -1.f : 1.f) * std::pow(std::fabs(x), e); };
+            float ex = t.type == 0 ? 0.35f : 0.5f;                  // incisors boxier
+            float cx = spow(std::cos(a), ex), cz = spow(std::sin(a), ex);
+            // Incisors: shovel -- thin at the edge, full at the neck. Back teeth: blocky.
+            float depth = t.type == 0 ? t.d * (0.25f + 0.75f * std::pow(yn, 0.6f)) : t.type == 1 ? t.d * (0.45f + 0.55f * yn) : t.d;
+            float width = t.w * (0.92f + 0.08f * std::sin(yn * 3.14159f)) * (t.type == 3 ? 1.f : (0.82f + 0.18f * std::min(1.f, yn * 3.f)));
+            float lx = 0.5f * width * cx, lz = 0.5f * depth * cz;
+            float edge = 0.f;
+            if (t.type == 1) edge = 0.16f * (1.f - std::fabs(cx));               // canine cusp tip
+            if (t.type >= 2) edge = 0.06f * std::cos(cx * 3.14159f * (t.type == 3 ? 2.f : 1.f)); // cusps
+            float ly = yn * t.h - edge * (1.f - yn);
+            V3 local = tang * lx + out * (lz - 0.5f * depth * 0.2f);
+            V3 pnt = c + local;
+            pnt.y = up ? edgeY + ly : edgeY - ly;
+            if (!up) pnt = jawRot(pnt, th);
+            return pnt;
+        });
+    };
+    for (int side = -1; side <= 1; side += 2) {
+        float su = 0.f, sl = 0.f;
+        for (int i = 0; i < 8; ++i) {
+            tooth(upper, side * (su + 0.5f * kUpper[i].w), kUpper[i], true);   su += kUpper[i].w + 0.01f;
+            tooth(lower, side * (sl + 0.5f * kLower[i].w), kLower[i], false);  sl += kLower[i].w + 0.01f;
+        }
+    }
+    // tAt walks positive arc only: mirror handled by sign of s.
+    // Gums: scalloped band along each arch above/below the necks.
+    for (int up = 1; up >= 0; --up) {
+        const Arch& ar = up ? upper : lower;
+        M.grid(120, 6, GUM, false, [&](float uu, float vv) {
+            float s = (uu * 2 - 1) * 6.6f;
+            float t = ar.tAt(std::fabs(s)) * (s < 0 ? -1.f : 1.f);
+            V3 c = ar.at(t);
+            V3 c2 = ar.at(t + 0.01f), tang = norm(c2 - c), out = norm(V3{tang.z, 0, -tang.x});
+            if (dot(out, V3{c.x, 0, c.z - (ar.z0 - ar.B)}) < 0) out = out * -1.f;
+            float papilla = 0.12f * std::pow(std::fabs(std::cos(s * 3.14159f / 0.75f)), 3.f);
+            float neck = up ? 0.82f + papilla * (1 - vv) : -0.62f - papilla * (1 - vv);
+            V3 pnt = c + out * (0.18f - 0.15f * vv);
+            pnt.y = up ? neck + 0.9f * vv : 0.18f + neck - 0.9f * vv;
+            return up ? pnt : jawRot(pnt, th);
+        });
+    }
+
+    // ── Tongue: rooted at the back, fills the floor between the lower molars ─
+    {
+        const float out = std::clamp(p[TIP_OUT], 0.f, 1.f);
+        const float tby = std::clamp(p[TB_Y], -1.5f, 1.5f), tbx = std::clamp(p[TB_X], -1.5f, 1.5f);
+        const float tipUp = std::clamp(p[TIP_UP], -1.f, 1.2f), lat = std::clamp(p[TIP_LAT], -1.f, 1.f);
+        V3 root = {0, -2.6f, -6.2f};
+        V3 dorsum = {0, -0.55f + 0.45f * tby, -2.6f + 0.45f * tbx + 0.6f * out};
+        V3 tip = {lat * (0.3f + 1.1f * out),
+                  -0.45f + 0.5f * tipUp * (1.f - out) + (0.09f + 0.55f * tipUp) * out,
+                  -0.75f + 0.3f * std::clamp(p[TIP_FWD], -1.f, 1.f) + 3.3f * out};
+        // Jaw carries the tongue (rest of the tongue ~70%, tip with the jaw).
+        root = jawRot(root, 0.5f * th); dorsum = jawRot(dorsum, 0.7f * th);
+        if (out < 0.5f) tip = jawRot(tip, th * (1.f - out)); else tip = jawRot(tip, 0.5f * th);
+        auto spine = [&](float s) {                    // quadratic Bezier root -> dorsum -> tip
+            float a = 1 - s; return root * (a * a) + dorsum * (2 * a * s) + tip * (s * s); };
+        M.grid(48, 28, TONGUE, false, [&](float ss, float uu) {
+            float s = ss;
+            float phi = uu * 6.2831853f;
+            V3 c = spine(s);
+            V3 fwd = norm(spine(std::min(1.f, s + 0.01f)) - spine(std::max(0.f, s - 0.01f)));
+            V3 side = norm(cross(fwd, V3{0, 1, 0})); V3 upv = norm(cross(side, fwd));
+            // Width: wide body between the molars, rounded tip (real, not a blade).
+            float wBody = 4.4f - 1.2f * out;
+            float w = 0.5f * (wBody * std::pow(std::max(0.f, 1.f - std::pow(s, 3.0f)), 0.45f) + 0.0f);
+            w = std::max(w, 0.02f);
+            float hgt = (0.95f - 0.35f * s) * std::pow(std::max(0.f, 1.f - std::pow(s, 6.f)), 0.3f);
+            float cs = std::cos(phi), sn = std::sin(phi);
+            float top = sn > 0 ? std::pow(sn, 0.7f) : sn;            // flatter, fuller dorsum
+            float groove = sn > 0 ? -0.08f * std::exp(-cs * cs / 0.02f) * (1 - s) : 0.f;   // median sulcus
+            return c + side * (w * cs) + upv * (0.5f * hgt * top + groove);
+        });
+    }
+
+    // ── Mouth interior: dark, wet, behind everything ─────────────────────
+    M.grid(48, 16, CAVITY, true, [&](float uu, float vv) {
+        float a = uu * 6.2831853f;
+        float r = 3.0f - 0.8f * vv;
+        V3 pnt = {r * 1.05f * std::cos(a), 0.3f + r * 0.9f * std::sin(a), -0.6f - 5.8f * vv};
+        if (std::sin(a) < 0) pnt = jawRot(pnt, th);
+        return pnt;
+    });
+
+    // ── Lips ─────────────────────────────────────────────────────────────
+    const float halfW = 0.5f * std::max(3.0f, m.lipWidthCm * 1.7f);
+    const float pinch = 1.7f + 1.4f * round_ - 0.5f * spread;
+    auto env = [&](float u) { return std::pow(std::max(0.f, 1.f - std::pow(std::fabs(u), pinch)), 0.55f); };
+    const float jawFront = 2.0f + 8.0f * 0.f;  (void)jawFront;
+    const float opUp = 0.42f * gap + 0.02f, opDown = 0.58f * gap + 0.02f;
+    const float zFront = 0.95f + 0.6f * prot;
+    auto zArch = [&](float u) { return zFront - (zFront + 0.85f) * u * u; };
+    // Balanced lips: upper ~85% of the lower.
+    const float thickL = std::min(1.0f + 0.25f * round_ - 0.25f * spread, halfW * 0.5f);
+    const float thickU = 0.85f * thickL;
+    const float fullL = 0.55f + 0.25f * round_, fullU = 0.85f * fullL;
+    const float yMid = -0.25f;                        // lip line ~2.5 mm below the upper incisal edge... at rest
+    auto lipPoint = [&](float uu, float v, bool upperLip) {
+        float u = uu * 2.f - 1.f;
+        float e = std::pow(std::max(0.f, 1.f - std::pow(std::fabs(u), 2.2f)), 0.55f);
+        float bow = upperLip ? 1.f - 0.2f * std::exp(-std::pow(u / 0.11f, 2.f)) + 0.12f * std::exp(-std::pow((std::fabs(u) - 0.28f) / 0.14f, 2.f)) : 1.f;
+        float sgn = upperLip ? 1.f : -1.f;
+        float edgeY = upperLip ? yMid + opUp * env(u) : yMid - opDown * env(u);
+        float x = u * halfW;
+        float thick = (upperLip ? thickU : thickL) * e * bow;
+        float full = (upperLip ? fullU : fullL) * e;
+        if (v < 0.f) {                                // rolls inward, wet
+            float t = -v / 0.35f;
+            return V3{x * (1.f - 0.05f * t), edgeY - sgn * 0.05f * t * e, zArch(u) - 0.6f * t * e};
+        }
+        float a = v * 3.14159265f;
+        float yy = edgeY + sgn * thick * (0.5f - 0.5f * std::cos(a));
+        float zz = zArch(u) + full * std::sin(a) - 0.25f * v * v * e;
+        zz += 0.045f * e * std::exp(-std::pow((v - 0.93f) / 0.04f, 2.f));    // lip line ridge
+        return V3{x * (1.f + 0.02f * v), yy, zz};
+    };
+    M.grid(80, 22, LIPS, false, [&](float u, float v) { return lipPoint(u, -0.35f + 1.35f * v, true); });
+    M.grid(80, 22, LIPS, true,  [&](float u, float v) { return lipPoint(u, -0.35f + 1.35f * v, false); });
+
+    // Invisible face mask (depth only): the mouth is the only hole, so teeth,
+    // gums and tongue are seen only through the lips.
+    for (int half = 0; half < 2; ++half) {
+        const bool up = half == 0;
+        Occ.grid(80, 20, SKIN, !up, [&](float uu, float vv) {
+            V3 B = lipPoint(uu, 1.f, up);
+            float dx = B.x, dy = B.y - yMid, len = std::sqrt(dx * dx + dy * dy) + 1e-4f;
+            float r = vv * vv * 7.f + vv * 0.4f;
+            float x = B.x + dx / len * r * 1.1f, y = B.y + dy / len * r;
+            float z = B.z - 0.15f * std::sqrt(vv);
+            if (vv > 0.05f) z = std::max(z, std::min(B.z, 1.2f - 0.07f * x * x - 0.03f * (y - yMid) * (y - yMid)));
+            return V3{x, y, z};
+        });
+    }
+}
+
+} // namespace
+
+namespace hotstuff_ui {
+
+Mouth3D::~Mouth3D() {
+    // GL objects die with the panel's context; nothing safe to do from another thread.
+}
+
+bool Mouth3D::init() {
+    if (m_failed) return false;
+    if (!loadGL()) { m_failed = true; return false; }
+    if (const char* y = std::getenv("HOTSTUFF_VIEW_YAW")) m_yaw = (float)std::atof(y);     // dev: fixed camera for comparisons
+    GLuint vs = compile(kVERTEX_SHADER, kVS), fs = compile(kFRAGMENT_SHADER, kFS);
+    if (!vs || !fs) { m_failed = true; return false; }
+    m_prog = p_glCreateProgram();
+    p_glAttachShader(m_prog, vs); p_glAttachShader(m_prog, fs);
+    p_glBindAttribLocation(m_prog, 0, "aPos"); p_glBindAttribLocation(m_prog, 1, "aNrm"); p_glBindAttribLocation(m_prog, 2, "aMat"); p_glBindAttribLocation(m_prog, 3, "aUV"); p_glBindAttribLocation(m_prog, 4, "aRest");
+    p_glLinkProgram(m_prog);
+    GLint ok = 0; p_glGetProgramiv(m_prog, kLINK_STATUS, &ok);
+    if (!ok) { m_failed = true; return false; }
+    p_glGenVertexArrays(1, &m_vao); p_glGenBuffers(1, &m_vbo); p_glGenBuffers(1, &m_ibo);
+    m_ok = true;
+    return true;
+}
+
+void Mouth3D::ensureTarget(int w, int h) {
+    if (w == m_w && h == m_h && m_fbo) return;
+    if (m_fbo) { p_glDeleteFramebuffers(1, &m_fbo); p_glDeleteFramebuffers(1, &m_fboMs); p_glDeleteRenderbuffers(1, &m_rbColor); p_glDeleteRenderbuffers(1, &m_rbDepth); glDeleteTextures(1, &m_tex); }
+    m_w = w; m_h = h;
+    p_glGenRenderbuffers(1, &m_rbColor); p_glBindRenderbuffer(kRENDERBUFFER, m_rbColor);
+    p_glRenderbufferStorageMultisample(kRENDERBUFFER, 8, kRGBA8, w, h);
+    p_glGenRenderbuffers(1, &m_rbDepth); p_glBindRenderbuffer(kRENDERBUFFER, m_rbDepth);
+    p_glRenderbufferStorageMultisample(kRENDERBUFFER, 8, kDEPTH_COMPONENT24, w, h);
+    p_glGenFramebuffers(1, &m_fboMs); p_glBindFramebuffer(kFRAMEBUFFER, m_fboMs);
+    p_glFramebufferRenderbuffer(kFRAMEBUFFER, kCOLOR_ATTACHMENT0, kRENDERBUFFER, m_rbColor);
+    p_glFramebufferRenderbuffer(kFRAMEBUFFER, kDEPTH_ATTACHMENT, kRENDERBUFFER, m_rbDepth);
+    glGenTextures(1, &m_tex); glBindTexture(GL_TEXTURE_2D, m_tex);
+    glTexImage2D(GL_TEXTURE_2D, 0, kRGBA8, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, kCLAMP_TO_EDGE); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, kCLAMP_TO_EDGE);
+    p_glGenFramebuffers(1, &m_fbo); p_glBindFramebuffer(kFRAMEBUFFER, m_fbo);
+    p_glFramebufferTexture2D(kFRAMEBUFFER, kCOLOR_ATTACHMENT0, GL_TEXTURE_2D, m_tex, 0);
+}
+
+unsigned Mouth3D::render(int w, int h, const MouthShape& m, const Pose& pose, float timeSec) {
+    if (w < 16 || h < 16) return 0;
+    if (!m_ok && !init()) return 0;
+    GLint prevFbo = 0, prevVao = 0, prevProg = 0, vp[4];
+    glGetIntegerv(kFRAMEBUFFER_BINDING, &prevFbo); glGetIntegerv(kVERTEX_ARRAY_BINDING, &prevVao);
+    glGetIntegerv(kCURRENT_PROGRAM, &prevProg); glGetIntegerv(GL_VIEWPORT, vp);
+    ensureTarget(w, h);
+
+    static thread_local Mesh M, Occ;
+    M.clear(); Occ.clear();
+    float frontZ = 0.f;
+    if (!m_assetTried) { m_assetTried = true; if (!m_assetPath.empty()) m_asset.load(m_assetPath); }
+    const bool useAsset = m_asset.loaded();
+    float lipBox[4] = {-10.f, 10.f, -10.f, 10.f};
+    if (useAsset) {
+        // The physical mouth: advance the soft-tissue simulation toward the pose
+        // (muscles, bone, contact), then hand the embedded surfaces over.
+        float dt = m_lastT < 0.f ? 1.f / 60.f : timeSec - m_lastT;
+        if (!(dt > 0.f)) dt = 1.f / 60.f;
+        m_lastT = timeSec;
+        if (m_firstStep) { m_asset.settle(pose, 0.3f); m_firstStep = false; }
+        m_asset.step(pose, std::min(dt, 1.f / 30.f));
+        frontZ = -0.6f;
+        // Outline of the lipstick (lipness > 0.5) this frame: the window into the mouth.
+        lipBox[0] = lipBox[2] = 1e9f; lipBox[1] = lipBox[3] = -1e9f;
+        for (const BodyPart& part : m_asset.parts()) {
+            if (part.material != 0) continue;
+            for (size_t i = 0; i < part.lipness.size(); ++i) if (part.lipness[i] > 0.5f) {
+                lipBox[0] = std::min(lipBox[0], part.pos[3 * i]);     lipBox[1] = std::max(lipBox[1], part.pos[3 * i]);
+                lipBox[2] = std::min(lipBox[2], part.pos[3 * i + 1]); lipBox[3] = std::max(lipBox[3], part.pos[3 * i + 1]);
+            }
+        }
+        static const char* hide = std::getenv("HOTSTUFF_HIDE");      // dev: hide parts by name
+        for (const BodyPart& part : m_asset.parts()) {
+            if (hide && std::strstr(hide, part.name.c_str())) continue;
+            Mesh& dst = part.material == 3 ? Occ : M;
+            const uint32_t base = (uint32_t)dst.v.size();
+            const size_t nv = part.pos.size() / 3;
+            for (size_t i = 0; i < nv; ++i)
+                dst.v.push_back({part.pos[3 * i], part.pos[3 * i + 1], part.pos[3 * i + 2],
+                                 part.nrm[3 * i], part.nrm[3 * i + 1], part.nrm[3 * i + 2],
+                                 (float)part.material, part.lipness.empty() ? 0.f : part.lipness[i],
+                                 part.edgeDist.empty() ? 0.f : part.edgeDist[i],
+                                 part.restF[3 * i], part.restF[3 * i + 1], part.restF[3 * i + 2]});
+            for (size_t t = 0; t + 2 < part.tris.size(); t += 3) {
+                // Gums behind the last molars can never be seen through the mouth.
+                if (part.material == 5 && part.restF[3 * part.tris[t] + 2] < -6.0f && part.restF[3 * part.tris[t + 1] + 2] < -6.0f) continue;
+                for (int k = 0; k < 3; ++k) dst.idx.push_back(base + (uint32_t)part.tris[t + k]);
+            }
+        }
+    } else {
+        buildMouth(M, Occ, m, pose, frontZ);
+    }
+
+    p_glBindFramebuffer(kFRAMEBUFFER, m_fboMs);
+    glViewport(0, 0, w, h);
+    glClearColor(0.035f, 0.02f, 0.028f, 1.f);
+    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+    glEnable(GL_DEPTH_TEST); glDepthFunc(GL_LEQUAL); glDisable(GL_CULL_FACE); glDisable(GL_BLEND); glDisable(GL_SCISSOR_TEST);
+
+    p_glUseProgram(m_prog);
+    V3 target = {0, -0.3f, -0.6f};
+    V3 eye = target + V3{m_dist * std::sin(m_yaw) * std::cos(m_pitch), m_dist * std::sin(m_pitch), m_dist * std::cos(m_yaw) * std::cos(m_pitch)};
+    M4 mvp = mul(perspective(0.52f, (float)w / h, 0.5f, 60.f), lookAt(eye, target, {0, 1, 0}));
+    p_glUniformMatrix4fv(p_glGetUniformLocation(m_prog, "uMVP"), 1, GL_FALSE, mvp.m);
+    p_glUniform3f(p_glGetUniformLocation(m_prog, "uEye"), eye.x, eye.y, eye.z);
+    p_glUniform1f(p_glGetUniformLocation(m_prog, "uFront"), frontZ);
+    p_glUniform1f(p_glGetUniformLocation(m_prog, "uAsset"), useAsset ? 1.f : 0.f);
+    p_glUniform4f(p_glGetUniformLocation(m_prog, "uLipBox"), lipBox[0], lipBox[1], lipBox[2], lipBox[3]);
+    (void)timeSec;
+
+    p_glBindVertexArray(m_vao);
+    auto draw = [&](const Mesh& mesh) {
+        p_glBindBuffer(kARRAY_BUFFER, m_vbo);
+        p_glBufferData(kARRAY_BUFFER, (GLsizeiptr)(mesh.v.size() * sizeof(Vtx)), mesh.v.data(), kDYNAMIC_DRAW);
+        p_glBindBuffer(kELEMENT_ARRAY_BUFFER, m_ibo);
+        p_glBufferData(kELEMENT_ARRAY_BUFFER, (GLsizeiptr)(mesh.idx.size() * 4), mesh.idx.data(), kDYNAMIC_DRAW);
+        p_glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, sizeof(Vtx), (void*)0);
+        p_glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, sizeof(Vtx), (void*)12);
+        p_glVertexAttribPointer(2, 1, GL_FLOAT, GL_FALSE, sizeof(Vtx), (void*)24);
+        p_glVertexAttribPointer(3, 2, GL_FLOAT, GL_FALSE, sizeof(Vtx), (void*)28);
+        p_glVertexAttribPointer(4, 3, GL_FLOAT, GL_FALSE, sizeof(Vtx), (void*)36);
+        p_glEnableVertexAttribArray(0); p_glEnableVertexAttribArray(1); p_glEnableVertexAttribArray(2); p_glEnableVertexAttribArray(3); p_glEnableVertexAttribArray(4);
+        glDrawElements(GL_TRIANGLES, (GLsizei)mesh.idx.size(), GL_UNSIGNED_INT, nullptr);
+    };
+    glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);    // the face mask: depth only
+    draw(Occ);
+    glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+    draw(M);
+
+    // Resolve MSAA into the texture ImGui shows.
+    p_glBindFramebuffer(kREAD_FRAMEBUFFER, m_fboMs);
+    p_glBindFramebuffer(kDRAW_FRAMEBUFFER, m_fbo);
+    p_glBlitFramebuffer(0, 0, w, h, 0, 0, w, h, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+
+    p_glBindFramebuffer(kFRAMEBUFFER, (GLuint)prevFbo);
+    p_glBindVertexArray((GLuint)prevVao);
+    p_glUseProgram((GLuint)prevProg);
+    glViewport(vp[0], vp[1], vp[2], vp[3]);
+    glDisable(GL_DEPTH_TEST);
+    return m_tex;
+}
+
+} // namespace hotstuff_ui

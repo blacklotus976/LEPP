@@ -1,0 +1,156 @@
+// Engine.h -- the whole effect, host-independent: guitar in -> mouth -> out.
+//
+//   guitar ─┬─► envelope follower ─► pedal state machine (IDLE/ARMED/RUNNING/HOLDING)
+//           │                              │ event clock
+//           │                              ▼
+//           │                  gestures (task dynamics) ─► Pose ─► Geometry ─► areas
+//           │                                                                   │
+//           └─► voicing gate ──► Tract (Mode A: back of mouth / Mode B: glottis) ◄┘
+//                                   ▲ frication at the constriction, bursts, aspiration
+//                                   └─ noise amplitude follows the guitar's envelope
+//
+// Real-time rules: process() never allocates, never locks (UI <-> audio go
+// through atomics and a lock-free library swap), deterministic for a given
+// input (seeded noise).
+#pragma once
+#include <atomic>
+#include <memory>
+#include <mutex>
+#include <string>
+#include <vector>
+#include "hotstuff/Tract.h"
+#include "hotstuff/Geometry.h"
+#include "hotstuff/Script.h"
+
+namespace hotstuff {
+
+enum class PedalState : int { Idle = 0, Armed, Running, Holding };
+enum class Retrigger : int { Restart = 0, Next, Stop };
+
+struct Settings {
+    Mode  mode = Mode::B_FullTract;
+    Body  body{};
+    float wet = 1.0f;              // speak amount: 1 = all mouth, < 1 blends a latency-aligned dry guitar
+    float outputGainDb = 0.0f;
+    float makeupDb = 18.0f;        // tract gain compensation (keeps the mouth near the input level)
+    float character = 0.85f;      // 1 = full lip radiation (brightest, most voice); lower keeps more instrument body
+    float triggerDb = -42.0f;      // guitar level that starts an armed event
+    float releaseDb = -54.0f;      // below this the guitar counts as silent
+    float holdMs = 400.0f;         // silent this long while running -> event ends
+    float noiseGain = 0.0f;        // synthetic hiss (frication / burst / aspiration); 0 = the guitar is the only air
+    bool  guitarIsAir = true;      // consonants never mute the guitar: F/S/T/K shape it (near-sealed lips, closures)
+    float brightness = 0.0f;       // -1 glottal-dark .. 0 raw guitar .. +1 pre-emphasised
+    float speed = 1.0f;            // event clock multiplier
+    bool  autoNext = true;         // after an event ends, select the next one (skit mode)
+    Retrigger retrigger = Retrigger::Restart;
+    bool  livePose = false;        // free play: mouth follows the live sliders, always on
+    float autoPedalSec = 0.0f;     // > 0: the pedal presses itself every N seconds (timed show)
+};
+
+// What the UI shows (published by the audio thread, read lock-free).
+struct EngineView {
+    PedalState state = PedalState::Idle;
+    int   eventIndex = -1;
+    int   phoneme = -1;
+    float eventTimeMs = 0, eventDurationMs = 0;
+    float inputDb = -120, outputDb = -120;
+    float voicing = 0, frication = 0;
+    Pose  pose{};
+};
+
+class Engine {
+public:
+    Engine();
+    void prepare(double sampleRate);
+    void reset();
+
+    // Settings: written by the UI thread; picked up at the next block.
+    void setSettings(const Settings& s);
+    Settings settings() const;
+
+    // Events: swapped atomically; the old library is freed on the UI thread.
+    void setLibrary(std::shared_ptr<const EventLibrary> lib);
+    std::shared_ptr<const EventLibrary> library() const;
+    void selectEvent(int index);                  // which event the pedal fires
+    int  selectedEvent() const { return m_selected.load(); }
+
+    // Pedal (any thread): a press. Releases are not needed (latch behaviour).
+    void pedal();
+    void panic();                                 // stop now, back to dry
+
+    // Free play: live articulator targets (used when settings.livePose).
+    void setLivePose(const Pose& p);
+
+    // Mono in -> mono out, any block size. in == out allowed.
+    void process(const float* in, float* out, size_t n);
+
+    EngineView view() const;
+
+    // For tests/tools.
+    const Tract& tract() const { return m_tract; }
+    const MouthShape& shape() const { return m_shape; }
+    static constexpr int kControlEvery = 32;      // samples per control update
+
+private:
+    void control();                               // every kControlEvery samples
+    void startEvent(int idx, bool fromSilence);
+    void endEvent();
+    void targetsAt(float tMs, Pose& tgt, uint32_t& mask, int& segIdx);
+    float lfoValue(const Lfo& l, float tSec) const;
+    float noise();
+
+    double m_fs = 48000;
+    Tract m_tract;
+    Geometry m_geo;
+    MouthShape m_shape;
+    std::vector<float> m_areas;
+
+    // cross-thread
+    mutable std::mutex m_settingsMx;
+    Settings m_pending;
+    std::atomic<bool> m_settingsDirty{true};
+    std::shared_ptr<const EventLibrary> m_libPending;
+    std::atomic<bool> m_libDirty{false};
+    mutable std::mutex m_libMx;
+    std::atomic<int> m_selected{0};
+    std::atomic<int> m_pedalCount{0};
+    std::atomic<bool> m_panic{false};
+    std::array<std::atomic<float>, ART_COUNT> m_live{};
+    mutable std::mutex m_viewMx;
+    EngineView m_view;
+
+    // audio-thread state
+    Settings m_s;
+    std::shared_ptr<const EventLibrary> m_lib;
+    int   m_pedalSeen = 0;
+    PedalState m_state = PedalState::Idle;
+    int   m_event = -1;
+    float m_t = 0;                 // event clock (ms)
+    float m_silentMs = 0;
+    int   m_seg = -1, m_prevSeg = -1;
+    Pose  m_pos{}, m_vel{};
+    float m_act = 0, m_actVel = 0; // constriction activation (tract variable)
+    int   m_actPlaceIdx = -1;
+    float m_actArea = 1;
+    float m_voice = 0, m_voiceTgt = 0;
+    float m_fricTgt = 0, m_fric = 0;
+    float m_burstEnv = 0, m_aspEnv = 0, m_aspMsLeft = 0, m_aspAmp = 0;
+    int   m_burstIdx = -1;
+    float m_wetMix = 0, m_wetTgt = 0;
+    float m_env = 0, m_envSlow = 0;
+    float m_preState = 0, m_tiltLp = 0, m_hfLp = 0;
+    std::vector<float> m_dryDelay; size_t m_dryPos = 0;   // aligns the dry guitar with the mouth (no comb)
+    float m_hpState = 0, m_hpPrev = 0, m_aspLp = 0;
+    uint32_t m_rng = 0x1234567u;
+    int   m_ctl = 0;
+    float m_autoPedalMs = 0;
+    float m_trillPh = 0;           // trill oscillator phase (cycles)
+    std::vector<float> m_areasSmooth; float m_velSmooth = 1e-3f;   // slew-limited cross-sections
+    float m_outPeak = 0;
+    int   m_fricIdx = -1;
+    float m_envAtk = 0, m_envRel = 0;
+};
+
+const char* stateName(PedalState s);
+
+} // namespace hotstuff

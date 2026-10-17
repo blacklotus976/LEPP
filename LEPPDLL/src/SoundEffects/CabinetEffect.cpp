@@ -1,12 +1,40 @@
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
 #include "CabinetEffect.h"
 #include "LiveClockBridge.h"
 #include "dr_wav.h"      // implementation lives in AudioAnalysis.cpp
 #include <fftw3.h>
+#include <windows.h>
+#include <shobjidl.h>
+#include <shlobj.h>
 #include <immintrin.h>
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <fstream>
 #include <iostream>
+
+// FFTW plans (made once) + one scratch set per thread that may run them:
+// `rt*` for the audio thread, `bld*` for building a kernel on the UI thread.
+// fftwf_execute_dft_* with explicit arrays is thread-safe; planning is not,
+// which is why planning happens only in the constructor.
+struct CabinetEffect::Fft {
+    fftwf_plan fwd = nullptr, inv = nullptr;
+    float* rtIn = nullptr;  fftwf_complex* rtSpec = nullptr;  float* rtOut = nullptr;
+    float* bldIn = nullptr; fftwf_complex* bldSpec = nullptr;
+    Fft() {
+        rtIn  = fftwf_alloc_real(2 * kP); rtOut = fftwf_alloc_real(2 * kP); rtSpec = fftwf_alloc_complex(kP + 1);
+        bldIn = fftwf_alloc_real(2 * kP); bldSpec = fftwf_alloc_complex(kP + 1);
+        fwd = fftwf_plan_dft_r2c_1d(2 * kP, rtIn, rtSpec, FFTW_ESTIMATE);
+        inv = fftwf_plan_dft_c2r_1d(2 * kP, rtSpec, rtOut, FFTW_ESTIMATE);
+    }
+    ~Fft() {
+        if (fwd) fftwf_destroy_plan(fwd);
+        if (inv) fftwf_destroy_plan(inv);
+        fftwf_free(rtIn); fftwf_free(rtOut); fftwf_free(rtSpec); fftwf_free(bldIn); fftwf_free(bldSpec);
+    }
+};
 
 namespace {
 
@@ -26,31 +54,82 @@ std::vector<float> resampleIR(const std::vector<float>& ir, double srcRate, doub
     return std::vector<float>(out.begin() + (long)lat, out.end());
 }
 
+std::string rememberFile() {
+    char appdata[MAX_PATH] = {};
+    if (FAILED(SHGetFolderPathA(nullptr, CSIDL_APPDATA, nullptr, 0, appdata))) return {};
+    std::string dir = std::string(appdata) + "\\LEPP";
+    CreateDirectoryA(dir.c_str(), nullptr);
+    return dir + "\\cabinet_ir.txt";
+}
+
+std::string pickWavFile() {
+    std::string result;
+    const HRESULT co = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
+    IFileOpenDialog* dlg = nullptr;
+    if (SUCCEEDED(CoCreateInstance(CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&dlg))) && dlg) {
+        COMDLG_FILTERSPEC types[] = { { L"Impulse response (*.wav)", L"*.wav" }, { L"All files", L"*.*" } };
+        dlg->SetFileTypes(2, types);
+        dlg->SetTitle(L"Cabinet: choose an impulse response (.wav)");
+        if (SUCCEEDED(dlg->Show(nullptr))) {
+            IShellItem* item = nullptr;
+            if (SUCCEEDED(dlg->GetResult(&item)) && item) {
+                PWSTR w = nullptr;
+                if (SUCCEEDED(item->GetDisplayName(SIGDN_FILESYSPATH, &w)) && w) {
+                    int len = WideCharToMultiByte(CP_UTF8, 0, w, -1, nullptr, 0, nullptr, nullptr);
+                    if (len > 1) { result.assign(len - 1, '\0'); WideCharToMultiByte(CP_UTF8, 0, w, -1, &result[0], len, nullptr, nullptr); }
+                    CoTaskMemFree(w);
+                }
+                item->Release();
+            }
+        }
+        dlg->Release();
+    }
+    if (SUCCEEDED(co)) CoUninitialize();
+    return result;
+}
+
 } // namespace
 
-CabinetEffect::CabinetEffect() = default;
+CabinetEffect::CabinetEffect() : m_fft(std::make_unique<Fft>()) {}
 
 CabinetEffect::~CabinetEffect() {
-    if (m_planFwd) fftwf_destroy_plan((fftwf_plan)m_planFwd);
-    if (m_planInv) fftwf_destroy_plan((fftwf_plan)m_planInv);
-    if (m_fftIn)   fftwf_free(m_fftIn);
-    if (m_fftOut)  fftwf_free(m_fftOut);
-    if (m_ifftOut) fftwf_free(m_ifftOut);
+    delete m_live.exchange(nullptr);
+    delete m_next.exchange(nullptr);
+    delete m_trash.exchange(nullptr);
 }
 
 bool CabinetEffect::init(const std::map<std::string, std::string>& params, int sampleRate) {
     auto get = [&](const char* k, const std::string& d) { auto it = params.find(k); return it != params.end() ? it->second : d; };
-    m_sr = sampleRate > 0 ? sampleRate : 48000;
     auto num = [&](const char* k, double d) { try { return std::stod(get(k, std::to_string(d))); } catch (...) { return d; } };
-    m_mix  = (float)std::clamp(num("mix", 1.0), 0.0, 1.0);
-    m_gain = (float)std::pow(10.0, std::clamp(num("output_db", 0.0), -48.0, 24.0) / 20.0);
-    const double maxMs = std::clamp(num("max_length_ms", 100.0), 5.0, 2000.0);
+    m_sr    = sampleRate > 0 ? sampleRate : 48000;
+    m_mix   = (float)std::clamp(num("mix", 1.0), 0.0, 1.0);
+    m_gain  = (float)std::pow(10.0, std::clamp(num("output_db", 0.0), -48.0, 24.0) / 20.0);
+    m_maxMs = std::clamp(num("max_length_ms", 100.0), 5.0, 2000.0);
+    if (!m_fft->fwd || !m_fft->inv) return false;
 
-    const std::string path = get("ir_path", "");
-    if (path.empty()) {
-        std::cerr << "[cabinet] no ir_path set -- pick a cab IR .wav in the effect's params" << std::endl;
-        return false;
+    std::string path = get("ir_path", "");
+    if (path.empty()) {                                   // the IR picked last time
+        std::ifstream f(rememberFile());
+        std::getline(f, path);
     }
+    if (path.empty()) {
+        std::cout << "[cabinet] no IR yet: passing audio through -- press the effect's UI button to pick a cab IR .wav" << std::endl;
+        return true;
+    }
+    if (!loadIR(path)) std::cout << "[cabinet] passing audio through until a valid IR is picked" << std::endl;
+    return true;   // never reject the stage: without an IR it is a clean pass-through
+}
+
+bool CabinetEffect::createScreen() {
+    const std::string path = pickWavFile();
+    if (!path.empty() && loadIR(path)) {
+        std::ofstream f(rememberFile(), std::ios::trunc);
+        f << path << "\n";
+    }
+    return false;   // the picker was the whole "screen"
+}
+
+bool CabinetEffect::loadIR(const std::string& path) {
     unsigned int ch = 0, rate = 0;
     drwav_uint64 frames = 0;
     float* data = drwav_open_file_and_read_pcm_frames_f32(path.c_str(), &ch, &rate, &frames, nullptr);
@@ -59,18 +138,18 @@ bool CabinetEffect::init(const std::map<std::string, std::string>& params, int s
         if (data) drwav_free(data, nullptr);
         return false;
     }
-    m_stereoIR = (ch >= 2);
+    const bool stereo = (ch >= 2);
     std::vector<float> irs[2];
-    for (int c = 0; c < (m_stereoIR ? 2 : 1); ++c) {
+    for (int c = 0; c < (stereo ? 2 : 1); ++c) {
         irs[c].resize((size_t)frames);
         for (drwav_uint64 i = 0; i < frames; ++i) irs[c][(size_t)i] = data[i * ch + (unsigned)c];
     }
     drwav_free(data, nullptr);
 
     // engine rate, length cap with a 5 ms fade-out, unit energy (loudness-safe)
-    const size_t maxLen = (size_t)(maxMs * 0.001 * m_sr);
+    const size_t maxLen = (size_t)(m_maxMs * 0.001 * m_sr);
     double energy = 0.0;
-    for (int c = 0; c < (m_stereoIR ? 2 : 1); ++c) {
+    for (int c = 0; c < (stereo ? 2 : 1); ++c) {
         irs[c] = resampleIR(irs[c], (double)rate, m_sr);
         if (irs[c].size() > maxLen) {
             irs[c].resize(maxLen);
@@ -80,28 +159,27 @@ bool CabinetEffect::init(const std::map<std::string, std::string>& params, int s
         }
         for (float v : irs[c]) energy += (double)v * v;
     }
-    if (energy <= 0.0) { std::cerr << "[cabinet] IR is silent" << std::endl; return false; }
-    const float norm = (float)(1.0 / std::sqrt(energy / (m_stereoIR ? 2.0 : 1.0)));
-    for (int c = 0; c < (m_stereoIR ? 2 : 1); ++c) for (float& v : irs[c]) v *= norm;
+    if (energy <= 0.0) { std::cerr << "[cabinet] IR '" << path << "' is silent" << std::endl; return false; }
+    const float norm = (float)(1.0 / std::sqrt(energy / (stereo ? 2.0 : 1.0)));
+    for (int c = 0; c < (stereo ? 2 : 1); ++c) for (float& v : irs[c]) v *= norm;
 
-    // FFT plans (non-real-time; FFTW_ESTIMATE never touches the buffers)
-    m_fftIn   = fftwf_alloc_real(2 * kP);
-    m_ifftOut = fftwf_alloc_real(2 * kP);
-    m_fftOut  = fftwf_alloc_complex(kP + 1);
-    m_planFwd = fftwf_plan_dft_r2c_1d(2 * kP, m_fftIn, (fftwf_complex*)m_fftOut, FFTW_ESTIMATE);
-    m_planInv = fftwf_plan_dft_c2r_1d(2 * kP, (fftwf_complex*)m_fftOut, m_ifftOut, FFTW_ESTIMATE);
-    if (!m_planFwd || !m_planInv) return false;
+    auto k = std::make_unique<Kernel>();
+    k->stereoIR = stereo;
+    k->taps = irs[0].size();
+    k->conv[0].build(irs[0], *m_fft);
+    k->conv[1].build(stereo ? irs[1] : irs[0], *m_fft);
 
-    for (int c = 0; c < (m_stereoIR ? 2 : 1); ++c)
-        m_conv[c].build(irs[c], m_planFwd, m_planInv, m_fftIn, m_fftOut, m_ifftOut);
-    if (!m_stereoIR) m_conv[1].build(irs[0], m_planFwd, m_planInv, m_fftIn, m_fftOut, m_ifftOut);
+    // publish: free what the audio thread retired, swap the new kernel in
+    delete m_trash.exchange(nullptr);
+    delete m_next.exchange(k.release());   // a never-consumed previous one (stage not running)
 
+    m_irPath = path;
     std::cout << "[cabinet] '" << path << "' " << ch << "ch @" << rate << " Hz -> " << irs[0].size() << " taps @"
               << (int)m_sr << " Hz (" << (1000.0 * irs[0].size() / m_sr) << " ms), zero latency" << std::endl;
     return true;
 }
 
-void CabinetEffect::Convolver::build(const std::vector<float>& ir, void* planFwd, void*, float* fftIn, void* fftOut, float*) {
+void CabinetEffect::Convolver::build(const std::vector<float>& ir, Fft& fft) {
     head.assign(kP, 0.0f);
     for (int j = 0; j < kP; ++j) head[j] = (size_t)(kP - 1 - j) < ir.size() ? ir[(size_t)(kP - 1 - j)] : 0.0f;   // reversed
     hist.assign(2 * kP, 0.0f);
@@ -112,19 +190,19 @@ void CabinetEffect::Convolver::build(const std::vector<float>& ir, void* planFwd
     const int B = kP + 1;
     Hre.assign((size_t)K * B, 0.0f); Him.assign((size_t)K * B, 0.0f);
     Xre.assign((size_t)K * B, 0.0f); Xim.assign((size_t)K * B, 0.0f);
-    fftwf_complex* F = (fftwf_complex*)fftOut;
     for (int k = 0; k < K; ++k) {
-        std::fill(fftIn, fftIn + 2 * kP, 0.0f);
+        std::fill(fft.bldIn, fft.bldIn + 2 * kP, 0.0f);
         for (int i = 0; i < kP; ++i) {
             const size_t idx = (size_t)kP + (size_t)k * kP + (size_t)i;
-            if (idx < ir.size()) fftIn[i] = ir[idx];
+            if (idx < ir.size()) fft.bldIn[i] = ir[idx];
         }
-        fftwf_execute_dft_r2c((fftwf_plan)planFwd, fftIn, F);
-        for (int b = 0; b < B; ++b) { Hre[(size_t)k * B + b] = F[b][0]; Him[(size_t)k * B + b] = F[b][1]; }
+        fftwf_execute_dft_r2c(fft.fwd, fft.bldIn, fft.bldSpec);
+        for (int b = 0; b < B; ++b) { Hre[(size_t)k * B + b] = fft.bldSpec[b][0]; Him[(size_t)k * B + b] = fft.bldSpec[b][1]; }
     }
     fdlPos = 0;
     olsIn.assign(2 * kP, 0.0f);
     tailOut.assign(kP, 0.0f);
+    yr.assign(B, 0.0f); yi.assign(B, 0.0f);
     blockPos = 0;
 }
 
@@ -136,7 +214,7 @@ void CabinetEffect::Convolver::clear() {
     histPos = 0; fdlPos = 0; blockPos = 0;
 }
 
-float CabinetEffect::Convolver::processSample(float x, void* planFwd, void* planInv, float* fftIn, void* fftOut, float* ifftOut) {
+float CabinetEffect::Convolver::processSample(float x, Fft& fft) {
     // head: direct FIR over the last kP inputs (newest included) -> zero latency
     histPos = (histPos + 1) % kP;
     hist[(size_t)histPos] = x;
@@ -161,51 +239,70 @@ float CabinetEffect::Convolver::processSample(float x, void* planFwd, void* plan
         // block complete: its tail contribution is due from the NEXT sample on
         blockPos = 0;
         const int B = kP + 1;
-        fftwf_complex* F = (fftwf_complex*)fftOut;
-        std::memcpy(fftIn, olsIn.data(), sizeof(float) * 2 * kP);
-        fftwf_execute_dft_r2c((fftwf_plan)planFwd, fftIn, F);
+        std::memcpy(fft.rtIn, olsIn.data(), sizeof(float) * 2 * kP);
+        fftwf_execute_dft_r2c(fft.fwd, fft.rtIn, fft.rtSpec);
         float* xr = &Xre[(size_t)fdlPos * B];
         float* xi = &Xim[(size_t)fdlPos * B];
-        for (int b = 0; b < B; ++b) { xr[b] = F[b][0]; xi[b] = F[b][1]; }
+        for (int b = 0; b < B; ++b) { xr[b] = fft.rtSpec[b][0]; xi[b] = fft.rtSpec[b][1]; }
         // Y = sum_k X(block - k) * H_k   (split complex, vectorisable)
-        static thread_local float yr[kP + 1], yi[kP + 1];
-        std::fill(yr, yr + B, 0.0f); std::fill(yi, yi + B, 0.0f);
+        float* Yr = yr.data(); float* Yi = yi.data();
+        std::fill(Yr, Yr + B, 0.0f); std::fill(Yi, Yi + B, 0.0f);
         for (int k = 0; k < K; ++k) {
             const int slot = (fdlPos - k + K) % K;
             const float* ar = &Xre[(size_t)slot * B]; const float* ai = &Xim[(size_t)slot * B];
             const float* hr = &Hre[(size_t)k * B];    const float* hi = &Him[(size_t)k * B];
             for (int b = 0; b < B; ++b) {
-                yr[b] += ar[b] * hr[b] - ai[b] * hi[b];
-                yi[b] += ar[b] * hi[b] + ai[b] * hr[b];
+                Yr[b] += ar[b] * hr[b] - ai[b] * hi[b];
+                Yi[b] += ar[b] * hi[b] + ai[b] * hr[b];
             }
         }
         fdlPos = (fdlPos + 1) % K;
-        for (int b = 0; b < B; ++b) { F[b][0] = yr[b]; F[b][1] = yi[b]; }
-        fftwf_execute_dft_c2r((fftwf_plan)planInv, F, ifftOut);
+        for (int b = 0; b < B; ++b) { fft.rtSpec[b][0] = Yr[b]; fft.rtSpec[b][1] = Yi[b]; }
+        fftwf_execute_dft_c2r(fft.inv, fft.rtSpec, fft.rtOut);
         const float inv = 1.0f / (float)(2 * kP);
-        for (int i = 0; i < kP; ++i) tailOut[(size_t)i] = ifftOut[kP + i] * inv;   // overlap-save: keep the 2nd half
+        for (int i = 0; i < kP; ++i) tailOut[(size_t)i] = fft.rtOut[kP + i] * inv;   // overlap-save: keep the 2nd half
         std::memcpy(olsIn.data(), olsIn.data() + kP, sizeof(float) * kP);
     }
     return y;
 }
 
 void CabinetEffect::process(float* buf, size_t n) {
-    if (!m_planFwd) return;
+    // take a newly loaded IR (atomic swap; the old kernel is freed off-thread)
+    if (Kernel* nk = m_next.exchange(nullptr)) {
+        Kernel* old = m_live.exchange(nk);
+        if (old) { Kernel* stale = m_trash.exchange(old); (void)stale; }   // stale can only be non-null if two loads raced; loadIR frees trash first
+    }
+    Kernel* k = m_live.load();
+    if (!k) { if (m_gain != 1.0f) for (size_t i = 0; i < 2 * n; ++i) buf[i] *= m_gain; return; }   // no IR: pass-through
+
+    Fft& fft = *m_fft;
     const float wet = m_mix * m_gain, dry = (1.0f - m_mix) * m_gain;
     // Mono-in-stereo (what the amp outputs) with a mono IR: convolve once.
-    bool mono = !m_stereoIR;
+    bool mono = !k->stereoIR;
     if (mono) for (size_t i = 0; i < n; ++i) if (buf[2 * i] != buf[2 * i + 1]) { mono = false; break; }
     // mono -> stereo: the right convolver was idle; give it the left one's state
     // once (same sizes: element copy, no allocation) so it starts in step.
-    if (!m_stereoIR && !mono && m_wasMono) m_conv[1] = m_conv[0];
-    m_wasMono = mono;
+    if (!k->stereoIR && !mono && k->wasMono) k->conv[1] = k->conv[0];
+    k->wasMono = mono;
     for (size_t i = 0; i < n; ++i) {
         const float L = buf[2 * i], R = buf[2 * i + 1];
-        const float yl = m_conv[0].processSample(L, m_planFwd, m_planInv, m_fftIn, m_fftOut, m_ifftOut);
-        const float yr = mono ? yl : m_conv[1].processSample(R, m_planFwd, m_planInv, m_fftIn, m_fftOut, m_ifftOut);
+        const float yl = k->conv[0].processSample(L, fft);
+        const float yr = mono ? yl : k->conv[1].processSample(R, fft);
         buf[2 * i]     = dry * L + wet * yl;
         buf[2 * i + 1] = dry * R + wet * yr;
     }
 }
 
-void CabinetEffect::reset() { m_conv[0].clear(); m_conv[1].clear(); }
+std::map<std::string, std::string> CabinetEffect::currentSettings() const {
+    char b[64];
+    std::map<std::string, std::string> out;
+    out["ir_path"] = m_irPath;
+    sprintf_s(b, "%.9g", m_mix); out["mix"] = b;
+    sprintf_s(b, "%.9g", 20.0 * std::log10(std::max(1e-9f, m_gain))); out["output_db"] = b;
+    sprintf_s(b, "%.9g", m_maxMs); out["max_length_ms"] = b;
+    return out;
+}
+
+void CabinetEffect::reset() {
+    if (Kernel* k = m_live.load()) { k->conv[0].clear(); k->conv[1].clear(); }
+}

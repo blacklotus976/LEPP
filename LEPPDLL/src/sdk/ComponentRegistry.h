@@ -90,6 +90,7 @@ std::unique_ptr<ISoundEffect>  createSoundEffect(const std::string& name);
 // string-map convention every init() takes. Empty map (not an error) if the
 // config file or the entry isn't found — callers already treat missing keys
 // as "use the engine's own default".
+// Settings chosen on a component's settings screen (AudioApiSettingsStore.h) win over apiconfig.json.
 std::map<std::string, std::string> defaultParamsFor(const std::string& category, const std::string& name);
 
 } // namespace ComponentRegistry

@@ -1,4 +1,5 @@
 #include "WasapiAPI.h"
+#include "../AudioApiSettingsPanel.h"
 #include <iostream>
 #include <algorithm>
 #include <cctype>
@@ -80,6 +81,7 @@ IMMDevice* pickRenderDevice(IMMDeviceEnumerator* en, const std::string& selector
 WasapiAPI::WasapiAPI() {}
 
 WasapiAPI::~WasapiAPI() {
+    m_settingsPanel.reset();   // the screen reads this object: close it first
     keepRunning.store(false);
     if (hEvent) SetEvent(hEvent);
     if (renderThread.joinable()) renderThread.join();
@@ -92,6 +94,7 @@ WasapiAPI::~WasapiAPI() {
 }
 
 bool WasapiAPI::initialize(std::unique_ptr<IMusicEngine> synth_engine, const std::map<std::string, std::string>& params, const std::map<std::string, std::string>& synth_params) {
+    m_params = params;
     auto get = [&](const char* k, const std::string& d) { auto it = params.find(k); return it != params.end() ? it->second : d; };
     int requestedRate = synth_params.count("sample_rate") ? std::stoi(synth_params.at("sample_rate")) : SAMPLE_RATE;
     const bool explicitRate = synth_params.count("sample_rate_explicit") != 0;
@@ -247,6 +250,21 @@ bool WasapiAPI::initialize(std::unique_ptr<IMusicEngine> synth_engine, const std
               << "  period " << periodFrames << " fr = " << (1000.0 * periodFrames / rate) << " ms"
               << "  buffer " << m_bufferFrames << " fr" << std::endl;
 
+    {
+        char b[256];
+        m_statusLines.clear();
+        m_statusLines.push_back("Device: " + devName);
+        sprintf_s(b, "Mode: %s   %u Hz (device runs at %lu Hz)", m_exclusive ? "EXCLUSIVE (other apps muted)"
+                  : autoConvert ? "shared + Windows resampling" : lowLatency ? "shared, low-latency (other apps keep playing)" : "shared (other apps keep playing)",
+                  (unsigned)rate, (unsigned long)deviceRate);
+        m_statusLines.push_back(b);
+        const UINT32 queued = m_exclusive ? 2 * periodFrames : m_sharedFill;
+        sprintf_s(b, "Period %u frames = %.2f ms   queued ~%u frames = %.2f ms (output delay)",
+                  periodFrames, 1000.0 * periodFrames / rate, queued, 1000.0 * queued / rate);
+        m_statusLines.push_back(b);
+        sprintf_s(b, "Format: %d ch, %d-bit %s", m_devChannels, m_devBits, m_devFloat ? "float" : "int");
+        m_statusLines.push_back(b);
+    }
     pAudioClient->Start();
     renderThread = std::thread(&WasapiAPI::renderLoop, this);
     return true;
@@ -318,3 +336,43 @@ void WasapiAPI::renderLoop() {
     }
     if (hMmcss) AvRevertMmThreadCharacteristics(hMmcss);
 }
+
+// ── Settings screen ──────────────────────────────────────────────────────────
+bool WasapiAPI::createScreen() {
+    if (m_settingsPanel) return false;
+    auto cur = [&](const char* k, const std::string& d) { auto it = m_params.find(k); return it != m_params.end() ? it->second : d; };
+    using F = AudioApiSettingsPanel::Field;
+    F dev{ "device", "Output device", "Where the sound goes. 'default' follows the device selected in Windows." };
+    dev.values = { "default" }; dev.labels = { "default (the Windows output device)" };
+    {
+        IMMDeviceEnumerator* en = nullptr;
+        if (SUCCEEDED(CoCreateInstance(__uuidof(MMDeviceEnumerator), NULL, CLSCTX_ALL, __uuidof(IMMDeviceEnumerator), (void**)&en)) && en) {
+            IMMDeviceCollection* col = nullptr;
+            if (SUCCEEDED(en->EnumAudioEndpoints(eRender, DEVICE_STATE_ACTIVE, &col)) && col) {
+                UINT n = 0; col->GetCount(&n);
+                for (UINT i = 0; i < n; ++i) {
+                    IMMDevice* d = nullptr;
+                    if (SUCCEEDED(col->Item(i, &d)) && d) { const std::string nm = friendlyNameOf(d); dev.values.push_back(nm); dev.labels.push_back(nm); d->Release(); }
+                }
+                col->Release();
+            }
+            en->Release();
+        }
+    }
+    AudioApiSettingsPanel::select(dev, cur("device", cur("device_id", "default")) == "-1" ? "default" : cur("device", "default"));
+    F ex{ "exclusive", "Mode", "Exclusive: lowest latency, other apps are muted. Shared: other apps (YouTube) keep playing." };
+    ex.values = { "true", "false" }; ex.labels = { "Exclusive (lowest latency, mutes other apps)", "Shared (other apps keep playing)" };
+    AudioApiSettingsPanel::select(ex, cur("exclusive", "true"));
+    F buf{ "buffer_size", "Buffer (frames)", "The device period. Auto = the smallest the device allows. Raise it if you hear crackles." };
+    buf.values = { "0", "64", "96", "128", "192", "256", "480", "512", "1024" };
+    buf.labels = { "Auto (device minimum)", "64", "96", "128", "192", "256", "480", "512", "1024" };
+    AudioApiSettingsPanel::select(buf, cur("buffer_size", "0"));
+    F sr{ "sample_rate", "Sample rate", "device = whatever the device runs at (no conversion). The Out rate selector overrides this." };
+    sr.values = { "device", "engine" }; sr.labels = { "Device's own rate", "Engine default rate" };
+    AudioApiSettingsPanel::select(sr, cur("sample_rate", "device"));
+    m_settingsPanel = std::make_unique<AudioApiSettingsPanel>("WASAPI_Exclusive", std::vector<F>{ dev, ex, buf, sr },
+        [this] { return m_statusLines; });
+    m_settingsPanel->start("WASAPI settings", 760, 420);
+    return true;
+}
+void WasapiAPI::destroyScreen() { m_settingsPanel.reset(); }

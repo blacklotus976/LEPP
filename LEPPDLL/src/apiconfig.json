@@ -38,9 +38,21 @@
         "description": "Native Direct-to-Metal ASIO Backend. Built for professional external audio interfaces.\n\n[DRIVERS (Change in params)]\n• 'FlexASIO': Highly recommended. Safe, polite, and routes audio perfectly while letting other apps play.\n• 'ASIO4ALL v2': Aggressive, ultra-low latency. Will mute all other Windows apps.\n\n[ROUTING / NO SOUND?]\nWe do not control ASIO4ALL routing (yet). If audio plays from your monitor instead of headphones, open the green ASIO4ALL system tray icon (bottom right of Windows) and manually turn on your headphones.\n\n[CRASH RECOVERY]\nIf a hard crash leaves a permanent buzzing sound in your ears:\n1. Click Start and type 'Services'.\n2. Find 'Windows Audio', right-click, and select 'Restart'.\n\n[FIND INSTALLED DRIVERS]\nTo see all drivers installed on your PC, paste this into PowerShell:\nGet-ChildItem -Path HKLM:\\SOFTWARE\\ASIO"
       },
       "params": {
-        "driver_name": "ASIO 2.0 - ESI UGM192",
+        "driver_name": "auto",
         "buffer_size": 64,
         "sample_rate": "device",
+        "guitar_input": "auto",
+        "input_gain_db": "0"
+      }
+    },
+    "ASIO_GuitarInterface": {
+      "metadata": {
+        "os": "Windows",
+        "description": "Guitar interface as input AND output: guitar in -> engine -> effects -> the interface's own headphones, through its ASIO driver in ONE callback (one clock, the interface's own sample rate, no converter, ~4-7 ms round trip on a UGM192). Windows audio (YouTube etc.) keeps playing on the Windows output device. Use input mode 'None' (the guitar arrives through this API) and engine 'IdentityForwardEngine'."
+      },
+      "params": {
+        "driver_name": "auto",
+        "buffer_size": 64,
         "guitar_input": "auto",
         "input_gain_db": "0"
       }
