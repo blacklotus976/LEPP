@@ -147,7 +147,7 @@ float Geometry::landmarkCm(const char* name) {
     return -1.f;
 }
 
-void Geometry::compute(const Pose& p, const Body& b, int sections, MouthShape& out) const {
+void Geometry::compute(const Pose& p, const Body& b, int sections, float sectionLenCm, MouthShape& out) const {
     const float jawTh = p[JAW] * 0.24f * b.jawRange;    // up to ~14 degrees
     const float ts    = b.tongueSize;
 
@@ -249,10 +249,15 @@ void Geometry::compute(const Pose& p, const Body& b, int sections, MouthShape& o
     // ── Sample the grid ─────────────────────────────────────────────────────
     out.area.assign(sections, 0.f);
     out.dist.assign(sections, 0.f);
+    out.teethFrom = out.teethTo = -1;
     const float scale = kNominalLength / b.lengthCm;          // physical cm -> nominal
-    const float sectionLen = b.lengthCm / sections;
+    const float sectionLen = sectionLenCm;
     for (int i = 0; i < sections; ++i) {
         float s = (i + 0.5f) * sectionLen * scale;             // nominal arclength
+        // The last section plus the tract's fractional end section are, together,
+        // the lip end: sample the middle of what is left up to the lips.
+        if (i == sections - 1 && sectionLen * sections < b.lengthCm)
+            s = 0.5f * ((sections - 1) * sectionLen + b.lengthCm) * scale;
         Line L = midline(s);
         float x = L.c.x;
         float A, d;
@@ -286,6 +291,10 @@ void Geometry::compute(const Pose& p, const Body& b, int sections, MouthShape& o
         }
         out.area[i] = std::max(0.f, A);
         out.dist[i] = d;
+        if (s >= kOralStart) {
+            if (x < kIncisorX0) out.teethFrom = i;                       // last section behind the teeth
+            else if (x >= kIncisorX1 && out.teethTo < 0) out.teethTo = i; // first one in front
+        }
     }
     out.velumArea = 1.6f * smooth01(p[VELUM]);
 

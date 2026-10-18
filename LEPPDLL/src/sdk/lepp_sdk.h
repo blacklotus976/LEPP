@@ -92,6 +92,12 @@ LEPP_SDK_API int         lepp_engine_is_raw_aware(LeppRuntime* rt);
 LEPP_SDK_API void lepp_set_muted(LeppRuntime* rt, int muted);
 LEPP_SDK_API int  lepp_is_muted(LeppRuntime* rt);
 LEPP_SDK_API int  lepp_start_recording(LeppRuntime* rt);
+// Session WAV in a chosen sample format. 64-bit float is the largest
+// format a WAV can hold; the engine itself runs in 32-bit float.
+typedef enum LeppSampleFormat {
+    LEPP_PCM16 = 0, LEPP_PCM24 = 1, LEPP_PCM32 = 2, LEPP_FLOAT32 = 3, LEPP_FLOAT64 = 4
+} LeppSampleFormat;
+LEPP_SDK_API int  lepp_start_recording_format(LeppRuntime* rt, int format);
 LEPP_SDK_API void lepp_stop_recording(LeppRuntime* rt);
 LEPP_SDK_API int  lepp_is_recording(LeppRuntime* rt);
 
@@ -251,7 +257,7 @@ LEPP_SDK_API uint64_t lepp_graphics_last_seq(LeppRuntime* rt);
 // ── Recording location ───────────────────────────────────────────────────
 LEPP_SDK_API const char* lepp_recording_folder(void);
 
-// ── Loop pedal (a footswitch on an audio input) + the Identity looper ────
+// ── Loop pedal (a footswitch on an audio input) ──────────────────────────
 // Devices are capture endpoints: open one, run calibration (press the pedal
 // when asked), then every press increments lepp_pedal_press_count().
 LEPP_SDK_API int         lepp_pedal_device_count(void);            // refreshes the list
@@ -264,19 +270,39 @@ LEPP_SDK_API const char* lepp_pedal_instruction(LeppRuntime* rt);
 LEPP_SDK_API float       lepp_pedal_level(LeppRuntime* rt);
 LEPP_SDK_API float       lepp_pedal_threshold(LeppRuntime* rt);
 LEPP_SDK_API uint64_t    lepp_pedal_press_count(LeppRuntime* rt);
-// Looper: needs IdentityForwardEngine as the active engine (lepp_loop_available).
-LEPP_SDK_API int    lepp_loop_available(LeppRuntime* rt);
-LEPP_SDK_API int    lepp_loop_start_recording(LeppRuntime* rt);
-LEPP_SDK_API int    lepp_loop_is_recording(LeppRuntime* rt);
-// Stops recording; returns the take's length in mono samples (kept inside the
-// runtime until copied out with lepp_loop_copy_take).
-LEPP_SDK_API size_t lepp_loop_stop_recording(LeppRuntime* rt);
-LEPP_SDK_API size_t lepp_loop_copy_take(LeppRuntime* rt, float* out, size_t maxSamples);
-LEPP_SDK_API int    lepp_loop_set_buffer(LeppRuntime* rt, const float* mono, size_t n);   // n = 0 clears
-LEPP_SDK_API int    lepp_loop_set_playing(LeppRuntime* rt, int playing);
-LEPP_SDK_API int    lepp_loop_is_playing(LeppRuntime* rt);
-LEPP_SDK_API int    lepp_loop_has_buffer(LeppRuntime* rt);
-LEPP_SDK_API int    lepp_loop_play_preview(LeppRuntime* rt, const float* mono, size_t n);
+// 1: every press goes straight to lepp_looper_press(), stamped with the
+// capture time of the press itself (no UI polling in between).
+LEPP_SDK_API void        lepp_pedal_drive_looper(LeppRuntime* rt, int on);
+
+// ── Looper ───────────────────────────────────────────────────────────────
+// Works with every engine: it records what you play (after the effect
+// chain) and plays the loop on top. One-button cycle, like a hardware
+// looper: empty -> record -> play -> overdub -> play -> ...
+// Every press is placed on the frame you HEARD when pressing.
+typedef enum LeppLooperState {
+    LEPP_LOOPER_EMPTY = 0, LEPP_LOOPER_RECORDING = 1, LEPP_LOOPER_PLAYING = 2,
+    LEPP_LOOPER_OVERDUBBING = 3, LEPP_LOOPER_STOPPED = 4
+} LeppLooperState;
+LEPP_SDK_API void      lepp_looper_press(LeppRuntime* rt);
+LEPP_SDK_API void      lepp_looper_stop(LeppRuntime* rt);          // stop / play from the top
+LEPP_SDK_API void      lepp_looper_undo(LeppRuntime* rt);
+LEPP_SDK_API void      lepp_looper_redo(LeppRuntime* rt);
+LEPP_SDK_API void      lepp_looper_clear(LeppRuntime* rt);
+LEPP_SDK_API int       lepp_looper_state(LeppRuntime* rt);         // LeppLooperState
+LEPP_SDK_API long long lepp_looper_length(LeppRuntime* rt);        // frames, 0 = no loop yet
+LEPP_SDK_API long long lepp_looper_position(LeppRuntime* rt);      // frames into the loop (or recorded so far)
+LEPP_SDK_API int       lepp_looper_layers(LeppRuntime* rt);        // audible layers (1 = base take)
+LEPP_SDK_API int       lepp_looper_redo_count(LeppRuntime* rt);
+LEPP_SDK_API void      lepp_looper_set_gain(LeppRuntime* rt, float gain);
+LEPP_SDK_API float     lepp_looper_gain(LeppRuntime* rt);
+// Output latency (frames) subtracted when placing a press; -1 = one audio block.
+LEPP_SDK_API void      lepp_looper_set_latency(LeppRuntime* rt, int frames);
+// Waveform: `buckets` min/max pairs of one layer over [start, end) frames,
+// read from the peak pyramid. Returns the number of buckets written.
+LEPP_SDK_API int       lepp_looper_peaks(LeppRuntime* rt, int layer, long long start, long long end,
+                                         int buckets, float* outMin, float* outMax);
+// Writes the loop (all audible layers) to `path`. format: LeppSampleFormat.
+LEPP_SDK_API int       lepp_looper_export(LeppRuntime* rt, const char* path, int format);
 
 // lepp.dll also exports lepp_plugin.h's five lepp_plugin_* functions for
 // all built-in components -- the main DLL is itself a loadable component DLL.

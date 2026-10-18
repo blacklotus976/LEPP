@@ -133,13 +133,12 @@ bool IdentityForwardEngine::init(const std::map<std::string, std::string>& param
     
 
     LiveAudioBus::instance().configure();
-    size_t rate = kLoopRecordSampleRateAssumed;
+    double rate = 48000.0;
     if (auto it = params.find("sample_rate"); it != params.end()) {
-        try { int r = std::stoi(it->second); if (r >= 8000 && r <= 384000) rate = (size_t)r; } catch (...) {}
+        try { int r = std::stoi(it->second); if (r >= 8000 && r <= 384000) rate = (double)r; } catch (...) {}
     }
-    m_loopRecordBuffer.reserve(kMaxLoopRecordSeconds * rate);   // 60 s at the REAL rate (no allocation while recording)
     // This engine is the bus's consumer: it pulls at the engine (universal) rate.
-    if (params.count("sample_rate")) LiveAudioBus::instance().setOutputRate((double)rate);
+    if (params.count("sample_rate")) LiveAudioBus::instance().setOutputRate(rate);
     return true;
 }
 
@@ -149,19 +148,6 @@ void IdentityForwardEngine::renderBuffer(float* output, size_t frameCount, long 
     // Pull mono samples from the bus (single pull)
     size_t samplesRead = LiveAudioBus::instance().pull(monoScratch.data(), frameCount);
     (void)samplesRead;
-
-    // ── Loop-record capture: append whatever's live right now, by index
-    // into the pre-reserved buffer (no allocation on this thread). Once
-    // full, just stop -- 60s is already generous for a loop pedal take.
-    if (m_loopRecording.load(std::memory_order_relaxed)) {
-        size_t cap = m_loopRecordBuffer.capacity();
-        if (m_loopRecordBuffer.size() < cap) {
-            size_t room = cap - m_loopRecordBuffer.size();
-            size_t n = std::min(room, frameCount);
-            for (size_t i = 0; i < n; ++i) m_loopRecordBuffer.push_back(monoScratch[i]);
-            if (m_loopRecordBuffer.size() >= cap) m_loopRecording.store(false, std::memory_order_relaxed);
-        }
-    }
 
     // AVX‑accelerated mono → stereo expansion (live passthrough)
     size_t i = 0;
@@ -178,67 +164,6 @@ void IdentityForwardEngine::renderBuffer(float* output, size_t frameCount, long 
         output[2 * i + 1] = s;
     }
 
-    // ── Loop playback: mixed ADDITIVELY on top of live passthrough, so
-    // playing live over your own loop (the entire point of a loop pedal)
-    // just works. Restarts at the end -- "duration, like playing a normal
-    // sound file, that just wraps" per spec.
-    if (m_loopPlaying.load(std::memory_order_relaxed)) {
-        std::lock_guard<std::mutex> lock(m_loopMutex); // once per call, not per-sample
-        size_t loopLen = m_loopBuffer.size();
-        if (loopLen > 0) {
-            for (size_t f = 0; f < frameCount; ++f) {
-                float s = m_loopBuffer[m_loopPlayPos];
-                output[2 * f]     = std::clamp(output[2 * f]     + s, -1.0f, 1.0f);
-                output[2 * f + 1] = std::clamp(output[2 * f + 1] + s, -1.0f, 1.0f);
-                m_loopPlayPos = (m_loopPlayPos + 1) % loopLen; // wrap == restart at end
-            }
-        }
-    }
-
-    // ── One-shot preview playback (trim popup's "Play Selection") ──────────
-    if (m_previewPlaying.load(std::memory_order_relaxed)) {
-        std::lock_guard<std::mutex> lock(m_previewMutex);
-        size_t len = m_previewBuffer.size();
-        for (size_t f = 0; f < frameCount && m_previewPos < len; ++f, ++m_previewPos) {
-            float s = m_previewBuffer[m_previewPos];
-            output[2 * f]     = std::clamp(output[2 * f]     + s, -1.0f, 1.0f);
-            output[2 * f + 1] = std::clamp(output[2 * f + 1] + s, -1.0f, 1.0f);
-        }
-        if (m_previewPos >= len) m_previewPlaying.store(false, std::memory_order_relaxed);
-    }
-}
-
-void IdentityForwardEngine::startLoopRecording() {
-    m_loopRecordBuffer.clear(); // capacity is retained (reserved in init())
-    m_loopRecordWritePos = 0;
-    m_loopRecording.store(true, std::memory_order_relaxed);
-}
-
-std::vector<float> IdentityForwardEngine::stopLoopRecording() {
-    m_loopRecording.store(false, std::memory_order_relaxed);
-    return m_loopRecordBuffer; // copy out -- the popup owns trimming from here
-}
-
-void IdentityForwardEngine::setLoopBuffer(std::vector<float> trimmedMono) {
-    bool has = !trimmedMono.empty();
-    std::vector<float> old;   // freed AFTER the unlock: render() never waits on a large free
-    {
-        std::lock_guard<std::mutex> lock(m_loopMutex);
-        old.swap(m_loopBuffer);
-        m_loopBuffer = std::move(trimmedMono);
-        m_loopPlayPos = 0;
-        m_hasLoopBuffer.store(has, std::memory_order_relaxed);
-        if (!has) m_loopPlaying.store(false, std::memory_order_relaxed);
-    }
-}
-
-void IdentityForwardEngine::playPreview(std::vector<float> mono) {
-    std::vector<float> old;   // freed after the unlock (see setLoopBuffer)
-    std::lock_guard<std::mutex> lock(m_previewMutex);
-    old.swap(m_previewBuffer);
-    m_previewBuffer = std::move(mono);
-    m_previewPos = 0;
-    m_previewPlaying.store(!m_previewBuffer.empty(), std::memory_order_relaxed);
 }
 
 bool IdentityForwardEngine::createScreen() {

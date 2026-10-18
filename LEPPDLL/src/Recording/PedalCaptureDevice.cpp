@@ -243,6 +243,7 @@ void PedalCaptureDevice::processWindow(const float* mono, size_t n) {
             bool above = rms > thr;
             if (above && !m_above) {
                 m_pressEdges.fetch_add(1, std::memory_order_relaxed);
+                firePress(i);
                 m_refractorySamplesLeft = static_cast<size_t>(m_sampleRate * 0.3);
             }
             m_above = above;
@@ -268,6 +269,20 @@ void PedalCaptureDevice::pushConverted(const BYTE* data, UINT32 frames, bool sil
     processWindow(m_monoScratch.data(), frames);
 }
 
+void PedalCaptureDevice::firePress(size_t sampleInPacket) {
+    if (!m_qpcFreq) { LARGE_INTEGER f; QueryPerformanceFrequency(&f); m_qpcFreq = f.QuadPart; }
+    int64_t qpc;
+    if (m_packetQpc100ns) {
+        // Packet start (100 ns units) + offset of the crossing sample -> QPC ticks.
+        const double t100 = (double)m_packetQpc100ns + (double)sampleInPacket * 1e7 / m_sampleRate;
+        qpc = (int64_t)(t100 * (double)m_qpcFreq / 1e7);
+    } else {
+        LARGE_INTEGER t; QueryPerformanceCounter(&t); qpc = t.QuadPart;
+    }
+    std::lock_guard<std::mutex> lk(m_cbMutex);
+    if (m_onPress) m_onPress(qpc);
+}
+
 void PedalCaptureDevice::captureLoop() {
     while (m_keepRunning.load(std::memory_order_relaxed)) {
         WaitForSingleObject(m_event, 200);
@@ -276,8 +291,9 @@ void PedalCaptureDevice::captureLoop() {
         UINT32 packet = 0;
         if (FAILED(m_captureClient->GetNextPacketSize(&packet))) continue;
         while (packet > 0) {
-            BYTE* pData = nullptr; UINT32 frames = 0; DWORD flags = 0;
-            if (FAILED(m_captureClient->GetBuffer(&pData, &frames, &flags, nullptr, nullptr))) break;
+            BYTE* pData = nullptr; UINT32 frames = 0; DWORD flags = 0; UINT64 qpcPos = 0;
+            if (FAILED(m_captureClient->GetBuffer(&pData, &frames, &flags, nullptr, &qpcPos))) break;
+            m_packetQpc100ns = qpcPos;
             pushConverted(pData, frames, (flags & AUDCLNT_BUFFERFLAGS_SILENT) != 0);
             m_captureClient->ReleaseBuffer(frames);
             if (FAILED(m_captureClient->GetNextPacketSize(&packet))) break;

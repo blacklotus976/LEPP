@@ -76,6 +76,9 @@ struct MouthShape {
     // Front-view quantities (cm).
     float lipGap = 0, lipWidthCm = 0, upperTeethShow = 0, lowerTeethShow = 0, tongueOut = 0;
     float jawAngle = 0;
+    // Tube sections just behind and just in front of the upper incisors
+    // (-1 = not found): where the teeth bypass attaches.
+    int teethFrom = -1, teethTo = -1;
 };
 
 // Anatomy: what a real mouth can and cannot do, applied to any pose before it
@@ -91,7 +94,13 @@ Pose applyAnatomy(const Pose& in, const Body& b, bool* hit = nullptr);
 class Geometry {
 public:
     // Areas for a tract of `sections` sections spanning body.lengthCm.
-    void compute(const Pose& p, const Body& b, int sections, MouthShape& out) const;
+    void compute(const Pose& p, const Body& b, int sections, MouthShape& out) const {
+        compute(p, b, sections, b.lengthCm / sections, out);
+    }
+    // `sectionLenCm`: the ACOUSTIC length of one tube section (Tract::dx()).
+    // With a fractional end section, sections * dx < lengthCm: sampling the
+    // anatomy at L / sections instead squeezed the mouth toward the glottis.
+    void compute(const Pose& p, const Body& b, int sections, float sectionLenCm, MouthShape& out) const;
 
     // Nominal (unscaled) anatomical arclength of the whole tract.
     static constexpr float kNominalLength = 14.5f;

@@ -45,6 +45,48 @@ struct Settings {
     Retrigger retrigger = Retrigger::Restart;
     bool  livePose = false;        // free play: mouth follows the live sliders, always on
     float autoPedalSec = 0.0f;     // > 0: the pedal presses itself every N seconds (timed show)
+
+    // â”€â”€ Neck / larynx â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+    // Larynx height moves the whole tube: lowered = longer tract, darker
+    // (classical / "opera" covering); raised = shorter, brighter (belting,
+    // screaming). Default 0 = the body's resting position.
+    float larynx = 0.0f;           // -1 lowered (+1.2 cm) .. +1 raised (-1.2 cm)
+    // Extreme-vocal throat ("metal"): 0 = off. Applies what research on
+    // growl/scream finds above the vocal folds:
+    //   * the aryepiglottic sphincter narrows the epilarynx -> a bright
+    //     "ring" (a strong resonance near 3 kHz);
+    //   * the pharynx tightens;
+    //   * the false (ventricular) folds vibrate with the source, closing on
+    //     every other cycle -> period doubling, a sub-octave growl, and
+    //     cycle-to-cycle jitter -> roughness;
+    //   * turbulence at the narrowed throat, driven by your playing.
+    float metal = 0.0f;            // 0..1
+    // Contact: a tongue hitting a lip corner or the lips meeting make a short,
+    // wet transient (scaled by your playing -- never a sound of its own).
+    float contact = 0.0f;          // 0..1 (opt-in: a contact IS a click, by design)
+    // Air pushed through the mouth (0 = the guitar alone, no breath) and how
+    // much loud passages lose at the tightest point (Bernoulli kinetic loss:
+    // narrow shapes damp and compress, like a real constriction).
+    float airflow = 0.0f;          // 0..1 (up to ~300 cm^3/s)
+    float pressureDrive = 0.0f;    // 0..1
+    // Puffed cheeks: the cheek walls bulge out, the oral cavity grows (up to
+    // ~2.5x its cross-section behind the teeth): a bigger, lower resonator.
+    float cheekPuff = 0.0f;        // 0..1
+    // A living mouth never holds perfectly still: tongue, jaw and lips drift a
+    // little (slow, smooth, a few Hz). 0 = frozen (robotic), 1 = loose.
+    float liveliness = 0.35f;      // 0..1
+    // Whistle: breath through the lip gap (0 = off). The pitch is the mouth's
+    // own resonance: tongue forward / smaller cavity = higher.
+    float whistle = 0.0f;          // 0..1
+    // Formant tuning, as singers do: high notes -> jaw opens, lips spread and
+    // show the teeth (the mouth's first resonance stays above the note); low
+    // notes -> rounded. The note is found from your playing (no latency).
+    float formantTune = 0.0f;      // 0..1
+    // Sibilance: turbulence at the constriction during fricatives (S, SH, F,
+    // Z...), its air taken from your playing -- the hiss pulses with the
+    // guitar's own waveform and is silent when you stop. Independent of
+    // noiseGain (that one adds breath everywhere).
+    float sibilance = 0.7f;        // 0..1
 };
 
 // What the UI shows (published by the audio thread, read lock-free).
@@ -149,7 +191,27 @@ private:
     float m_outPeak = 0;
     int   m_fricIdx = -1;
     float m_envAtk = 0, m_envRel = 0;
+    // metal throat: false-fold period doubling
+    float m_ffLp = 0, m_ffPrev = 0, m_ffGain = 1, m_ffTarget = 1;
+    int   m_ffToggle = 0;
+    // contact transient
+    bool  m_hitPrev = false;
+    float m_contactEnv = 0.f;
+    int   m_contactIdx = -1;
+    // liveliness: per-articulator slow wander (two cascaded one-poles of noise)
+    std::array<float, ART_COUNT> m_wander1{}, m_wander2{};
+    float m_oralVolPrev = -1.f;    // bellows: last oral volume (cm^3)
+    float m_bellowsLp = 0.f;       // bellows: slow (static) part, removed
+    float m_oralVolSmooth = 20.f;  // bellows: oral volume (cm^3), smoothed
+    float m_puffSmooth = 0.f;      // cheek puff, gliding like tissue
+    float m_sibLp1 = 0.f, m_sibLp2 = 0.f;   // jet turbulence spectrum
+    float m_sibCoef = 0.48f;                // its corner (set per fricative from the constriction)
+    // note finder for formant tuning: positive zero crossings of a low-passed input
+    float m_ptLp = 0.f, m_ptPrev = 0.f, m_f0Est = 0.f; int m_ptSince = 0;
 };
+
+// Tube length for a body + larynx height.
+inline float tractLengthCm(const Settings& s) { return s.body.lengthCm - 1.2f * s.larynx; }
 
 const char* stateName(PedalState s);
 

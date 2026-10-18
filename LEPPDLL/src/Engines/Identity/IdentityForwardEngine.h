@@ -120,31 +120,6 @@ public:
     void showScope(bool show);
     bool isScopeVisible() const;
 
-    // ─── Loop pedal: record + loop playback ─────────────────────────────────
-    // Deliberately simple: captures whatever this engine is already
-    // forwarding (LiveAudioBus, mono) into an in-memory buffer while
-    // recording is on, and can play a (trimmed) captured buffer back on a
-    // continuous loop, mixed ADDITIVELY with the live passthrough -- so
-    // playing live over your own loop (the whole point of a loop pedal)
-    // just works, exactly like a real loop pedal (Boss RC-class).
-    void startLoopRecording();
-    // Stops recording and returns the raw captured mono buffer (for the
-    // trim/preview popup to work with); this engine keeps no reference to
-    // it until setLoopBuffer() hands a (possibly trimmed) copy back.
-    std::vector<float> stopLoopRecording();
-    bool isLoopRecording() const { return m_loopRecording.load(std::memory_order_relaxed); }
-    // Sets (or, with an empty vector, clears) the loop to play back.
-    // Restarts playback position at 0.
-    void setLoopBuffer(std::vector<float> trimmedMono);
-    void setLoopPlaying(bool playing) { m_loopPlaying.store(playing, std::memory_order_relaxed); }
-    bool isLoopPlaying() const { return m_loopPlaying.load(std::memory_order_relaxed); }
-    bool hasLoopBuffer() const { return m_hasLoopBuffer.load(std::memory_order_relaxed); }
-
-    // One-shot preview playback (for the trim popup's "Play Selection"
-    // button) -- plays `mono` through once, additively, then stops on its
-    // own; entirely separate from the looping buffer above.
-    void playPreview(std::vector<float> mono);
-    bool isPreviewPlaying() const { return m_previewPlaying.load(std::memory_order_relaxed); }
 
     // --- IChannel overrides ---
     int getChannelCount() const override { return 1; }
@@ -177,25 +152,4 @@ private:
     std::unique_ptr<IdentityScopePanel> m_scopePanel;
     std::atomic<bool> m_scopeVisible{false};
 
-    // ── loop-record capture (real-time thread writes by index, never
-    // reallocates -- pre-reserved to kMaxLoopRecordSeconds) ────────────────
-    static constexpr size_t kMaxLoopRecordSeconds = 60;
-    static constexpr size_t kLoopRecordSampleRateAssumed = 48000; // fallback when init() gets no sample_rate
-    std::atomic<bool> m_loopRecording{false};
-    std::vector<float> m_loopRecordBuffer;
-    size_t m_loopRecordWritePos = 0;
-
-    // ── loop playback (swapped in under m_loopMutex; render() takes the
-    // lock once per call, not per-sample -- cheap, uncontended in practice) ─
-    std::mutex m_loopMutex;
-    std::vector<float> m_loopBuffer;
-    size_t m_loopPlayPos = 0;
-    std::atomic<bool> m_loopPlaying{false};
-    std::atomic<bool> m_hasLoopBuffer{false};
-
-    // ── one-shot preview (separate buffer/position from the loop above) ────
-    std::mutex m_previewMutex;
-    std::vector<float> m_previewBuffer;
-    size_t m_previewPos = 0;
-    std::atomic<bool> m_previewPlaying{false};
 };

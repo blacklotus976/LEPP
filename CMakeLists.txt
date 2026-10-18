@@ -78,3 +78,8 @@ target_include_directories(ab_render PRIVATE ${CMAKE_SOURCE_DIR}/LEPPDLL/src/sdk
 target_compile_definitions(ab_render PRIVATE __WINDOWS_MM__ LEPP_BUILDING_CORE)
 
 add_dependencies(ab_render lepp_example_sine)
+
+# --- recording_tests: looper, WAV formats, amp aliasing (tests/recording_tests.cpp)
+add_executable(recording_tests tests/recording_tests.cpp)
+target_link_libraries(recording_tests PRIVATE lepp_core_objs)
+target_compile_definitions(recording_tests PRIVATE __WINDOWS_MM__ LEPP_BUILDING_CORE)

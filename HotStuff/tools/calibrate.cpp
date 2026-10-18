@@ -12,6 +12,7 @@
 #include <cmath>
 #include <algorithm>
 #include <functional>
+#include <string>
 using namespace hotstuff;
 
 static const char* kMap[][2] = {{"IY","i"},{"IH","I"},{"EY","e"},{"EH","E"},{"AE","ae"},{"AA","a"},
@@ -20,24 +21,53 @@ static const int kFree[] = {JAW, TB_X, TB_Y, LIP_ROUND, LIP_SPREAD, LIP_PROTRUDE
 
 int main(int argc, char** argv) {
     Mode mode = (argc > 1 && argv[1][0] == 'A') ? Mode::A_Mouth : Mode::B_FullTract;
-    TractConfig cfg; Tract t; t.configure(cfg);
+    // "wide": free all 8 articulators for every vowel, a weaker pull toward the
+    // starting pose, and restarts -- for re-placing the table after the tube
+    // physics changed (the starting poses were tuned to the old tube).
+    const bool wide = argc > 2 && std::string(argv[2]) == "wide";
+    const double pull = wide ? 0.01 : 0.04;
+    // "only=XX": calibrate one vowel. "maxjaw=v": an anatomical ceiling on the
+    // jaw (a search free to open it found /i/ with the jaw wide open -- right
+    // formants, wrong mouth, and the jaw experiment test rightly failed it).
+    std::string only; double maxJaw = 9.0; bool noTip = false; double tbxMin = -9.0;
+    for (int i = 2; i < argc; ++i) {
+        std::string a = argv[i];
+        if (a.rfind("only=", 0) == 0) only = a.substr(5);
+        if (a.rfind("maxjaw=", 0) == 0) maxJaw = std::stod(a.substr(7));
+        if (a == "notip") noTip = true;
+        if (a.rfind("tbxmin=", 0) == 0) tbxMin = std::stod(a.substr(7));   // front vowels: the tongue body stays forward     // tongue tip stays where the start pose has it
+    }
+    // "len=14.0": body length; "accurate": exact length + piriform pockets on.
+    double bodyLen = 0; bool accurate = false;
+    for (int i = 2; i < argc; ++i) { std::string a = argv[i];
+        if (a.rfind("len=", 0) == 0) bodyLen = std::stod(a.substr(4));
+        if (a == "accurate") accurate = true; }
     Body body; Geometry geo;
+    if (bodyLen > 0) body.lengthCm = (float)bodyLen;
+    TractConfig cfg; cfg.lengthCm = body.lengthCm;
+    if (accurate) { cfg.fractionalLength = true; cfg.piriform = true; }
+    Tract t; t.configure(cfg);
     for (auto& m : kMap) {
+        if (!only.empty() && only != m[0]) continue;
+        // Front vowels are closed-jaw vowels: never let the search open the jaw
+        // to fake their formants (the jaw-opening experiment test catches that).
+        const std::string vname = m[0];
+        const double jawCap = (wide && (vname == "IY" || vname == "IH" || vname == "EY")) ? std::min(maxJaw, 0.4) : maxJaw;
         const PhonemeDef* ph = findPhoneme(m[0]);
         const VowelRef* ref = findVowelRef(m[1]);
         Pose p0 = ph->pose;
-        int nf = (std::string(m[0]) == "ER") ? 8 : 6;
+        int nf = (!noTip && (wide || std::string(m[0]) == "ER")) ? 8 : 6;
         auto cost = [&](const std::vector<double>& x) {
             Pose p = p0;
             double pen = 0;
             for (int i = 0; i < nf; ++i) {
                 int a = kFree[i];
-                double v = std::clamp(x[i], (double)artMin(a), (double)artMax(a));
+                double v = std::clamp(x[i], a == TB_X ? std::max(tbxMin, (double)artMin(a)) : (double)artMin(a), a == JAW ? std::min(jawCap, (double)artMax(a)) : (double)artMax(a));
                 pen += (x[i] - v) * (x[i] - v) * 100;
                 p[a] = (float)v;
-                pen += 0.04 * (v - p0[a]) * (v - p0[a]);
+                pen += pull * (v - p0[a]) * (v - p0[a]);
             }
-            MouthShape ms; geo.compute(p, body, t.sections(), ms);
+            MouthShape ms; geo.compute(p, body, t.sections(), (float)t.dx(), ms);
             auto f = mode == Mode::A_Mouth ? envelopeFormants(cfg, mode, ms.area, ms.velumArea) : tractFormants(cfg, mode, ms.area, ms.velumArea, 3);
             if (f.size() < 3) return 1e3 + pen;
             double d1 = hzToBark(f[0]) - hzToBark(ref->f1), d2 = hzToBark(f[1]) - hzToBark(ref->f2), d3 = hzToBark(f[2]) - hzToBark(ref->f3);
@@ -56,10 +86,13 @@ int main(int argc, char** argv) {
         int n = nf;
         std::vector<std::vector<double>> s(n + 1, std::vector<double>(n));
         for (int i = 0; i < n; ++i) s[0][i] = p0[kFree[i]];
-        for (int k = 1; k <= n; ++k) { s[k] = s[0]; s[k][k - 1] += 0.25; }
         std::vector<double> fv(n + 1);
+        for (int restart = 0; restart < (wide ? 4 : 1); ++restart) {
+        if (restart > 0) { int b0 = int(std::min_element(fv.begin(), fv.end()) - fv.begin()); s[0] = s[b0]; }
+        const double step = restart == 0 ? 0.25 : (restart % 2 ? 0.5 : -0.35);
+        for (int k = 1; k <= n; ++k) { s[k] = s[0]; s[k][k - 1] += step; }
         for (int k = 0; k <= n; ++k) fv[k] = cost(s[k]);
-        for (int it = 0; it < 400; ++it) {
+        for (int it = 0; it < (wide ? 700 : 400); ++it) {
             std::vector<int> idx(n + 1); for (int k = 0; k <= n; ++k) idx[k] = k;
             std::sort(idx.begin(), idx.end(), [&](int a, int b) { return fv[a] < fv[b]; });
             auto S = s; auto F = fv; for (int k = 0; k <= n; ++k) { s[k] = S[idx[k]]; fv[k] = F[idx[k]]; }
@@ -72,9 +105,10 @@ int main(int argc, char** argv) {
                    if (fc < fv[n]) { s[n] = xc; fv[n] = fc; }
                    else for (int k = 1; k <= n; ++k) { for (int i = 0; i < n; ++i) s[k][i] = s[0][i] + 0.5 * (s[k][i] - s[0][i]); fv[k] = cost(s[k]); } }
         }
+        }
         int b = int(std::min_element(fv.begin(), fv.end()) - fv.begin());
-        Pose p = p0; for (int i = 0; i < nf; ++i) p[kFree[i]] = (float)std::clamp(s[b][i], (double)artMin(kFree[i]), (double)artMax(kFree[i]));
-        MouthShape ms; geo.compute(p, body, t.sections(), ms);
+        Pose p = p0; for (int i = 0; i < nf; ++i) p[kFree[i]] = (float)std::clamp(s[b][i], kFree[i] == TB_X ? std::max(tbxMin, (double)artMin(TB_X)) : (double)artMin(kFree[i]), kFree[i] == JAW ? std::min(jawCap, (double)artMax(JAW)) : (double)artMax(kFree[i]));
+        MouthShape ms; geo.compute(p, body, t.sections(), (float)t.dx(), ms);
         auto f = mode == Mode::A_Mouth ? envelopeFormants(cfg, mode, ms.area, ms.velumArea) : tractFormants(cfg, mode, ms.area, ms.velumArea, 3);
         if (f.size() < 3) f.resize(3, 0.f);
         auto v = classifyVowel(f[0], f[1], f[2]);

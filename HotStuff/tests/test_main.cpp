@@ -8,6 +8,7 @@
 #include "hotstuff/Analysis.h"
 #include "hotstuff/Phonemes.h"
 #include "hotstuff/Script.h"
+#include "../tools/Reel.h"
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -109,7 +110,7 @@ int main() {
     // ─────────────────────────────────────────────────────────────────────
     section("1. Tube physics: uniform 14.5 cm tube resonates at (2k-1) c / 4L");
     {
-        TractConfig cfg; Tract t; t.configure(cfg);
+        TractConfig cfg; cfg.piriform = false; Tract t; t.configure(cfg);   // the bare tube: no side pockets
         std::vector<float> A(t.sections(), 3.f);
         auto f = tractFormants(cfg, Mode::B_FullTract, A, 0.f, 3);
         for (int k = 0; k < 3; ++k) {
@@ -131,7 +132,7 @@ int main() {
         Geometry g; Body b; MouthShape m;
         int correct = 0;
         for (auto& vm : kVowelMap) {
-            g.compute(findPhoneme(vm[0])->pose, b, t.sections(), m);
+            g.compute(findPhoneme(vm[0])->pose, b, t.sections(), (float)t.dx(), m);
             auto f = tractFormants(cfg, Mode::B_FullTract, m.area, m.velumArea, 3);
             auto ref = findVowelRef(vm[1]);
             auto got = classifyVowel(f[0], f[1], f[2]);
@@ -142,7 +143,7 @@ int main() {
         }
         CHECK(correct >= 10, "%d / 12 vowels heard as intended (tube transfer function)", correct);
         for (const char* corner : {"IY", "AA", "UW", "AE"}) {
-            g.compute(findPhoneme(corner)->pose, b, t.sections(), m);
+            g.compute(findPhoneme(corner)->pose, b, t.sections(), (float)t.dx(), m);
             auto f = tractFormants(cfg, Mode::B_FullTract, m.area, m.velumArea, 3);
             const char* want = corner[0] == 'I' ? "i" : corner[0] == 'U' ? "u" : corner[1] == 'A' ? "a" : "ae";
             CHECK(classifyVowel(f[0], f[1], f[2]) == findVowelRef(want), "corner vowel %s is unambiguous", corner);
@@ -155,10 +156,10 @@ int main() {
         TractConfig cfg; Tract t; t.configure(cfg);
         Geometry g; Body b; MouthShape m;
         Pose iy = findPhoneme("IY")->pose;
-        g.compute(iy, b, t.sections(), m);
+        g.compute(iy, b, t.sections(), (float)t.dx(), m);
         auto f0 = tractFormants(cfg, Mode::B_FullTract, m.area, 0, 3);
         Pose jawOpen = iy; jawOpen[JAW] = 1.0f;
-        g.compute(jawOpen, b, t.sections(), m);
+        g.compute(jawOpen, b, t.sections(), (float)t.dx(), m);
         auto f1 = tractFormants(cfg, Mode::B_FullTract, m.area, 0, 3);
         auto v1 = classifyVowel(f1[0], f1[1], f1[2]);
         CHECK(v1 != findVowelRef("i") && f1[0] > 1.4 * f0[0],
@@ -167,7 +168,7 @@ int main() {
         int notI = 0;
         for (float lat : {-1.f, 0.f, 1.f}) {
             tongueOut[TIP_LAT] = lat;
-            g.compute(tongueOut, b, t.sections(), m);
+            g.compute(tongueOut, b, t.sections(), (float)t.dx(), m);
             auto f = tractFormants(cfg, Mode::B_FullTract, m.area, 0, 3);
             auto v = classifyVowel(f[0], f[1], f[2]);
             std::printf("         tongue out, lateral %+.0f: F1 %.0f F2 %.0f -> /%s/\n", lat, f[0], f[1], v->sym);
@@ -547,7 +548,9 @@ int main() {
     section("16. Smooth: the filter glides, it never clicks");
     {
         auto lib = loadLibrary(HOTSTUFF_EVENTS_DIR "/band_intro.hot");
-        Engine e; Settings s; s.autoNext = true; s.retrigger = Retrigger::Next; e.setSettings(s); e.prepare(FS);
+        // The FILTER must glide; hiss is a fast signal by nature and would read
+        // as a "kink", so sibilance is off for this check.
+        Engine e; Settings s; s.autoNext = true; s.retrigger = Retrigger::Next; s.sibilance = 0.f; e.setSettings(s); e.prepare(FS);
         e.setLibrary(std::make_shared<EventLibrary>(lib));
         // A steady 220 Hz sine: any click shows up as a sample jump far beyond the tone's own.
         std::vector<float> in((size_t)(30 * FS));
@@ -564,6 +567,18 @@ int main() {
         // resonances raise it; a click is >~0.5.
         std::printf("         worst kink over 30 s of every sound: %.3f (a pure 220 Hz sine: 0.0008, a click: >0.5)\n", worst);
         CHECK(worst < 0.5, "no clicks across every built-in sound (worst kink %.3f)", worst);
+    }
+    // ─────────────────────────────────────────────────────────────────────
+    section("17. Listening reel: every scenario, both modes, one standard input");
+    {
+        // Reference input: a harmonic stack at 110 Hz (1/k, to 20 kHz). Written
+        // next to where the tests run on every run, so each build can be heard.
+        const int n = hotstuff_reel::renderReel("hotstuff_reel.wav", "hotstuff_reel.csv");
+        hotstuff_reel::renderReel("hotstuff_reel_modeA.wav", "hotstuff_reel_modeA.csv", Mode::A_Mouth);
+        hotstuff_reel::renderReference("hotstuff_reference.wav");   // the note alone, same melody
+        std::FILE* f = std::fopen("hotstuff_reel.wav", "rb");
+        long bytes = 0; if (f) { std::fseek(f, 0, SEEK_END); bytes = std::ftell(f); std::fclose(f); }
+        CHECK(n > 10 && bytes > 1000000, "hotstuff_reel.wav: %d segments, %.1f MB (hotstuff_reel.csv says where each starts)", n, bytes / 1e6);
     }
     std::printf("\n%d passed, %d failed\n", g_pass, g_fail);
     return g_fail ? 1 : 0;

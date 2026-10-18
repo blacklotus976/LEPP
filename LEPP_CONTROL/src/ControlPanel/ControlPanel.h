@@ -146,19 +146,19 @@ private:
     // now been reported + forgotten); false for any ordinary failure.
     bool handleComponentDllFailure(int kind, const std::string& name);
 
-    // ── Loop pedal (Identity engine's looper, driven by an analog
-    //    momentary-switch footswitch on a 3.5mm jack) ───────────────────────
-    void drawLoopPedalPanel();
+    // ── Recording screen (ControlPanelRecorder.cpp) ─────────────────────
+    // Opened by the START RECORDING button at the end of the panel: the
+    // looper (record / play / overdub / undo), its waveform, the session WAV
+    // in a chosen format, and the footswitch pedal that drives it all.
+    void drawRecordButton();
+    void drawRecorderWindow();
+    void drawRecorderPedal();
+    void drawRecorderWaveform(float height);
+    bool m_showRecorder = false;
+    int  m_recFormat = 3;                  // LeppSampleFormat, default 32-bit float
+    int  m_recLatency = -1;                // looper press latency override (-1 = auto)
+    std::vector<float> m_peakMin, m_peakMax;
     std::vector<std::string> m_pedalDeviceList;
-    int m_pedalDeviceIndex = -1;
-    uint64_t m_pedalLastEdgeCount = 0;
-    bool m_pedalLoopEnabled = false;
-
-    // Trim/preview popup state, filled from the stopped take.
-    bool m_loopTrimPopupOpen = false;
-    std::vector<float> m_loopRawRecording; // full untrimmed capture
-    float m_loopTrimStart = 0.0f;          // seconds
-    float m_loopTrimEnd   = 0.0f;          // seconds
-    int m_loopRecordSampleRate = 48000;    // rate the take was captured at (mono)
-    void drawLoopTrimPopup();
+    int  m_pedalDeviceIndex = -1;
+    bool m_pedalDrivesLooper = false;
 };

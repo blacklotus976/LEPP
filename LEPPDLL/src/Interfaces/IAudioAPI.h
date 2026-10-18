@@ -172,6 +172,8 @@ public:
     }
 
     bool startRecording()  { return synth.startRecording(); }
+    bool startRecording(lepp_rec::SampleFormat f) { return synth.startRecording(f); }
+    void setLooper(lepp_rec::Looper* l) { synth.setLooper(l); }
     void stopRecording()   { synth.stopRecording(); }
     bool isRecording() const { return synth.isRecording(); }
 

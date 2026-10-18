@@ -231,7 +231,7 @@ protected:
 "POWER AMP:\n"
 "  drive = (master/5)/max(0.2,power_scale)   (low 'wattage' breaks up sooner).\n"
 "  SAG (supply droop): e += (|y|>e?0.6:0.02)*(|y|-e); y *= 1 - sag*min(1,e).\n"
-"  powerClip (hard-knee): for |v|>k=0.7, v = k + (v-k)/(1+(v-k)^2), then /norm.\n"
+"  powerClip (smooth knee): for |v|>k=0.7, v = k + 0.3*tanh((|v|-k)/0.3), then /norm.\n"
 "  tube_type scales drive (6L6=1.0, EL34=1.2, KT88=1.4, 6V6=0.8); class A bites\n"
 "  a touch harder; cold bias adds a crossover edge ~ (0.5-bias)*exp(-8|v|).\n"
 "  NFB: presence = highShelf, resonance = lowShelf, both scaled by (1-neg_fb).\n\n"
@@ -374,7 +374,7 @@ std::map<std::string, std::string> AmpEffect::currentSettings() const {
 
 std::string AmpEffect::voicingSummary() const {
     return model + " | " + powerClass + " | cab:" + (cabOn > 0.5f ? cabType : std::string("off"))
-         + (osFactor > 1 ? " | 2x-OS" : "");
+         + (osFactor > 1 ? " | " + std::to_string(osFactor) + "x-OS" : "");
 }
 
 // ── config ────────────────────────────────────────────────────────────────────
@@ -395,11 +395,20 @@ bool AmpEffect::init(const std::map<std::string, std::string>& p, int sampleRate
     // >= 88.2 kHz the base rate already does that, so the default is 2x only
     // below it ("oversample" in params still forces 1 or 2).
     const double rs = 44100.0 / std::max(8000.0, sr);
-    const int osDefault = (sr < 88200.0) ? 2 : 1;
-    osFactor = std::clamp(std::stoi(get("oversample", std::to_string(osDefault))), 1, 2);
+    // Core rate ~384 kHz: 8x below 88.2k, 4x up to 96k, 2x above. A hi-gain
+    // cascade is nearly a square wave (harmonics fall only 6 dB/octave), so
+    // each doubling buys ~6 dB less aliasing; measured in
+    // tests/recording_tests.cpp, 8x costs ~12% of one core. "oversample" in
+    // params forces 1/2/4/8/16.
+    const int osDefault = (sr < 88200.0) ? 8 : (sr < 176400.0 ? 4 : 2);
+    osFactor = std::stoi(get("oversample", std::to_string(osDefault)));
+    osFactor = (osFactor >= 16) ? 16 : (osFactor >= 8) ? 8 : (osFactor >= 4) ? 4 : (osFactor >= 2 ? 2 : 1);
     coreFs   = sr * osFactor;
     envScale = (float)(rs / osFactor);
-    os.init(sr);
+    // Minimum-phase stages by default: ~0.1 ms instead of ~1.6 ms at 8x, same
+    // image rejection (tests/recording_tests.cpp). A guitarist hears this
+    // delay on every note; "os_phase=linear" restores the linear-phase FIR.
+    os.init(osFactor, 100.0, get("os_phase", "min") != "linear");
     auto perRate = [&](float perSampleAt44k) {   // keep a per-sample decay's TIME constant
         return rs == 1.0 ? perSampleAt44k : (float)std::pow((double)perSampleAt44k, rs);
     };
@@ -679,8 +688,10 @@ void AmpEffect::reset() {
     roomPosL = roomPosR = 0;
     sagEnv = 0.f; gateEnv = 0.f; compEnv = 0.f; modPhase = 0.f;
     os.reset();
+    for (auto& a : m_stageAdaa) a.reset();
+    m_boostAdaa.reset(); m_boostClip.reset();
     delayToneL.reset(); delayToneR.reset();
-    delayPosL = delayPosR = 0; modDelayPos = 0; prePosL = prePosR = 0;
+    delayPosL = delayPosR = 0; modDelayPos = 0; delaySmS = -1.0f; prePosL = prePosR = 0;
     std::fill(delayBufL.begin(), delayBufL.end(), 0.0f);
     std::fill(delayBufR.begin(), delayBufR.end(), 0.0f);
     std::fill(modDelayL.begin(), modDelayL.end(), 0.0f);
@@ -747,7 +758,9 @@ float AmpEffect::preamp(float x) {
         if (d != m_normD) { m_normD = d; m_norm = AmpShape::fastTanh(d + preampBias) - m_tanhBias; }   // cached per drive value
         const float norm = m_norm;
         for (int s = 0; s < stages; ++s) {
-            y = AmpShape::softClipK(y, d, preampBias, m_tanhBias, norm) * stageMakeup;
+            // softClipK with the tanh replaced by its ADAA form (same curve, far fewer aliases).
+            const float t = m_stageAdaa[(size_t)s](y * d + preampBias) - m_tanhBias;
+            y = ((std::fabs(norm) > 1e-6f) ? t / norm : t) * stageMakeup;
             y = interStageHP[(size_t)s].process(y);
         }
     }
@@ -760,9 +773,16 @@ float AmpEffect::applyBoost(float x) {
     float gain  = 1.0f + boostDrive * 0.2f;
     float y = x * gain;
     switch (boostType) {
-        case 1: y = AmpShape::softClip(y, drive, 0.0f);  break;  // Tube Screamer
-        case 2: y = AmpShape::softClip(y, drive, 0.15f); break;  // Blues Breaker
-        case 3: y = std::clamp(y, -drive, drive);        break;  // Distortion
+        case 1: case 2: {                                         // Tube Screamer / Blues Breaker
+            // AmpShape::softClip with its x-dependent tanh in ADAA form.
+            const float asym = (boostType == 2) ? 0.15f : 0.0f;
+            const float d = std::max(0.001f, drive), tA = std::tanh(asym);
+            const float norm = std::tanh(d + asym) - tA;
+            const float t = m_boostAdaa(y * d + asym) - tA;
+            y = (std::fabs(norm) > 1e-6f) ? t / norm : t;
+            break;
+        }
+        case 3: y = m_boostClip(y, drive); break;               // Distortion: hard clip, ADAA
         default: break;
     }
     return y;
@@ -859,16 +879,16 @@ void AmpEffect::processModulation(float* buf, size_t n) {
     }
 
     // Chorus(1) / Flanger(2) / Vibrato(4) — modulated delay
-    int   maxD   = (int)modDelayL.size() - 1;
-    int   baseD  = (modType == 1) ? (int)(sr * 0.020) : (int)(sr * 0.005);
-    float depthS = modDepth * 0.010f * (float)sr;
+    // Fractional, interpolated delay: an integer delay that the LFO moves
+    // jumps one whole sample at a time, which is heard as grainy, stepped pitch.
+    const float maxD   = (float)modDelayL.size() - 2.0f;
+    const float baseD  = (modType == 1) ? (float)(sr * 0.020) : (float)(sr * 0.005);
+    const float depthS = modDepth * 0.010f * (float)sr;
     for (size_t i = 0; i < n; ++i) {
         modPhase += rateRad; if (modPhase > 2*(float)AMPDSP_PI) modPhase -= 2*(float)AMPDSP_PI;
         float lfo = 0.5f + 0.5f * std::sin(modPhase);
-        int d = std::clamp(baseD + (int)(depthS * lfo), 1, maxD);
-        int rL = (modDelayPos - d + (int)modDelayL.size()) % (int)modDelayL.size();
-        int rR = (modDelayPos - d + (int)modDelayR.size()) % (int)modDelayR.size();
-        float dL = modDelayL[(size_t)rL], dR = modDelayR[(size_t)rR];
+        const float d = std::clamp(baseD + depthS * lfo, 1.0f, maxD);
+        float dL = readFrac(modDelayL, modDelayPos, d), dR = readFrac(modDelayR, modDelayPos, d);
         float fb = (modType == 2) ? modFeedback : 0.0f;     // feedback only on flanger
         modDelayL[(size_t)modDelayPos] = ampFlush(buf[2*i]   + fb * dL);
         modDelayR[(size_t)modDelayPos] = ampFlush(buf[2*i+1] + fb * dR);
@@ -881,11 +901,15 @@ void AmpEffect::processModulation(float* buf, size_t n) {
 
 void AmpEffect::processDelay(float* buf, size_t n) {
     if (delayBypass < 0.5f || delayMix < 0.001f) return;
-    int d = std::clamp((int)(delayTime * 0.001f * sr), 1, (int)delayBufL.size() - 1);
+    // The read head glides to a new delay time (~50 ms, tape-style) instead of
+    // jumping there: a jump is a discontinuity, i.e. a click on every knob
+    // move or tap-tempo.
+    const float target = std::clamp(delayTime * 0.001f * (float)sr, 1.0f, (float)delayBufL.size() - 2.0f);
+    if (delaySmS < 0.0f) delaySmS = target;
+    const float glide = 1.0f - std::exp(-1.0f / (0.050f * (float)sr));
     for (size_t i = 0; i < n; ++i) {
-        int rL = (delayPosL - d + (int)delayBufL.size()) % (int)delayBufL.size();
-        int rR = (delayPosR - d + (int)delayBufR.size()) % (int)delayBufR.size();
-        float dL = delayBufL[(size_t)rL], dR = delayBufR[(size_t)rR];
+        delaySmS += glide * (target - delaySmS);
+        float dL = readFrac(delayBufL, delayPosL, delaySmS), dR = readFrac(delayBufR, delayPosR, delaySmS);
         delayBufL[(size_t)delayPosL] = ampFlush(buf[2*i]   + delayToneL.process(dL) * delayFeedback);
         delayBufR[(size_t)delayPosR] = ampFlush(buf[2*i+1] + delayToneR.process(dR) * delayFeedback);
         delayPosL = (delayPosL + 1) % (int)delayBufL.size();
@@ -974,20 +998,24 @@ void AmpEffect::process(float* buffer, size_t frameCount) {
     m_gateAtk  = 1.0f - std::exp(-1.0f / (0.3f * 0.001f * (float)coreFs));
     m_gateRel  = 1.0f - std::exp(-1.0f / (gateReleaseMs * 0.001f * (float)coreFs));
 
-    // Wah centre (per block) — a swept resonant peak, pre-distortion.
+    // Wah: the swept band moves every kWahStep samples, not once per host
+    // block. At a 2048-frame block (43 ms) the per-block sweep was audible as
+    // discrete steps; 32 samples (< 1 ms) is smooth.
     wahActive = (wahBypass > 0.5f) && (wahDepth > 0.001f);
-    if (wahActive) {
+    constexpr size_t kWahStep = 32;
+    auto updateWah = [&](size_t start, size_t len) {
         float pos;
         if (wahMode == "auto") {
             float pk = 0.f;
-            for (size_t i = 0; i < frameCount; ++i)
+            for (size_t i = start; i < start + len; ++i)
                 pk = max(pk, std::fabs(0.5f * (buffer[2*i] + buffer[2*i+1])));
-            const double blocks = (double)frameCount * m_wahBlockRs / 256.0;
-            const float k = (blocks == 1.0) ? 0.4f : (float)(1.0 - std::pow(0.6, blocks));
+            // Same release law as before, rescaled from "per 256-frame block" to this step.
+            const double blocks = (double)len * m_wahBlockRs / 256.0;
+            const float k = (float)(1.0 - std::pow(0.6, blocks));
             wahEnv += k * (pk - wahEnv);
             pos = std::clamp(wahEnv * 4.0f, 0.f, 1.f) * wahDepth;
         } else {
-            wahPhase += 2.0f * (float)AMPDSP_PI * wahRate * (float)frameCount / (float)sr;
+            wahPhase += 2.0f * (float)AMPDSP_PI * wahRate * (float)len / (float)sr;
             if (wahPhase > 2.0f * (float)AMPDSP_PI) wahPhase -= 2.0f * (float)AMPDSP_PI;
             pos = (0.5f + 0.5f * std::sin(wahPhase)) * wahDepth;
         }
@@ -996,13 +1024,14 @@ void AmpEffect::process(float* buffer, size_t frameCount) {
         Biquad t = Biquad::bandpass(sr, center, std::min(wahQ, 6.0f));  // 0dB bandpass —
         wahFilt.b0=t.b0; wahFilt.b1=t.b1; wahFilt.b2=t.b2;    // copy COEFFS only, keep z1/z2
         wahFilt.a1=t.a1; wahFilt.a2=t.a2;                     // so the swept wah doesn't click
-    }
+    };
 
     // Compressor first (input pedal).
     processCompressor(buffer, frameCount);
 
     // ── Amp core: boost pre-gain → mono → wah → 2× oversampled nonlinear core ──
     for (size_t i = 0; i < frameCount; ++i) {
+        if (wahActive && i % kWahStep == 0) updateWah(i, std::min(kWahStep, frameCount - i));
         float b = sBoost.next(boostGain);
         float L = buffer[2*i] * b, R = buffer[2*i+1] * b;
         float mono = 0.5f * (L + R);
@@ -1012,13 +1041,7 @@ void AmpEffect::process(float* buffer, size_t frameCount) {
 
         sDrive.next(inputGain); sMaster.next(master); sSag.next(sagAmount);  // smooth core gains
 
-        float y;
-        if (osFactor == 2) {
-            float u0, u1; os.up(mono, u0, u1);
-            y = os.down(ampCore(u0), ampCore(u1));
-        } else {
-            y = ampCore(mono);
-        }
+        const float y = os.process(mono, [this](float u) { return ampCore(u); });
         buffer[2*i] = y; buffer[2*i+1] = y;
     }
 

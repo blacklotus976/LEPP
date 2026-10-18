@@ -181,10 +181,14 @@ namespace AmpShape {
     inline float powerClip(float x, float drive) {
         float d = std::max(0.001f, drive);
         float y = x * d;
-        const float k = 0.7f;
-        if (y > k)  y = k + (y - k) / (1.0f + (y - k) * (y - k));
-        if (y < -k) y = -k + (y + k) / (1.0f + (y + k) * (y + k));
-        return std::clamp(y, -1.0f, 1.0f) / std::max(0.2f, d * 0.7f);
+        // Linear up to the knee, then a tanh shoulder that meets it with slope 1
+        // and approaches +-1 smoothly. The previous k + t/(1+t^2) peaked at 1.2
+        // and then bent BACK DOWN (fold-over) before a hard +-1 clamp: two sharp
+        // corners, i.e. harmonics without limit, i.e. aliasing.
+        const float k = 0.7f, r = 1.0f - k;
+        const float a = std::fabs(y);
+        if (a > k) y = std::copysign(k + r * std::tanh((a - k) / r), y);
+        return y / std::max(0.2f, d * 0.7f);
     }
 
 } // namespace AmpShape

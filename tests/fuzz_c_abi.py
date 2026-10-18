@@ -84,13 +84,18 @@ SIGS = {
     "lepp_pedal_begin_calibration": (None, [C.c_void_p]), "lepp_pedal_is_calibrated": (C.c_int, [C.c_void_p]),
     "lepp_pedal_instruction": (C.c_char_p, [C.c_void_p]), "lepp_pedal_level": (C.c_float, [C.c_void_p]),
     "lepp_pedal_threshold": (C.c_float, [C.c_void_p]), "lepp_pedal_press_count": (C.c_uint64, [C.c_void_p]),
-    "lepp_loop_available": (C.c_int, [C.c_void_p]), "lepp_loop_start_recording": (C.c_int, [C.c_void_p]),
-    "lepp_loop_is_recording": (C.c_int, [C.c_void_p]), "lepp_loop_stop_recording": (C.c_size_t, [C.c_void_p]),
-    "lepp_loop_copy_take": (C.c_size_t, [C.c_void_p, C.POINTER(C.c_float), C.c_size_t]),
-    "lepp_loop_set_buffer": (C.c_int, [C.c_void_p, C.POINTER(C.c_float), C.c_size_t]),
-    "lepp_loop_set_playing": (C.c_int, [C.c_void_p, C.c_int]), "lepp_loop_is_playing": (C.c_int, [C.c_void_p]),
-    "lepp_loop_has_buffer": (C.c_int, [C.c_void_p]),
-    "lepp_loop_play_preview": (C.c_int, [C.c_void_p, C.POINTER(C.c_float), C.c_size_t]),
+    "lepp_pedal_drive_looper": (None, [C.c_void_p, C.c_int]),
+    "lepp_looper_press": (None, [C.c_void_p]), "lepp_looper_stop": (None, [C.c_void_p]),
+    "lepp_looper_undo": (None, [C.c_void_p]), "lepp_looper_redo": (None, [C.c_void_p]),
+    "lepp_looper_clear": (None, [C.c_void_p]), "lepp_looper_state": (C.c_int, [C.c_void_p]),
+    "lepp_looper_length": (C.c_longlong, [C.c_void_p]), "lepp_looper_position": (C.c_longlong, [C.c_void_p]),
+    "lepp_looper_layers": (C.c_int, [C.c_void_p]), "lepp_looper_redo_count": (C.c_int, [C.c_void_p]),
+    "lepp_looper_set_gain": (None, [C.c_void_p, C.c_float]), "lepp_looper_gain": (C.c_float, [C.c_void_p]),
+    "lepp_looper_set_latency": (None, [C.c_void_p, C.c_int]),
+    "lepp_looper_peaks": (C.c_int, [C.c_void_p, C.c_int, C.c_longlong, C.c_longlong, C.c_int,
+                                    C.POINTER(C.c_float), C.POINTER(C.c_float)]),
+    "lepp_looper_export": (C.c_int, [C.c_void_p, C.c_char_p, C.c_int]),
+    "lepp_start_recording_format": (C.c_int, [C.c_void_p, C.c_int]),
 }
 
 
@@ -276,7 +281,7 @@ def execute(dll, acts, verbose=True):
                 getattr(lib, f)(None, b"LEPPEW")
             lib.lepp_note_on(None, None); lib.lepp_start_recording(None); lib.lepp_runtime_destroy(None)
             for f in ("lepp_reapply_graphics", "lepp_engine_channel_count", "lepp_engine_memory_bytes",
-                      "lepp_loop_available", "lepp_loop_stop_recording", "lepp_pedal_is_open", "lepp_pedal_press_count"):
+                      "lepp_looper_press", "lepp_looper_clear", "lepp_looper_state", "lepp_pedal_is_open", "lepp_pedal_press_count"):
                 getattr(lib, f)(None)
             lib.lepp_component_ui(None, 4, 2); lib.lepp_effect_add(None, b"x"); lib.lepp_effect_ui(None, 1, 2)
             lib.lepp_note_named(None, b"C4", 1, 100, 0); lib.lepp_pedal_open(None, 0)
@@ -327,17 +332,20 @@ def execute(dll, acts, verbose=True):
             check(lib.lepp_recording_folder() is not None, "recording_folder NULL")
         elif kind == "reapply": lib.lepp_reapply_graphics(rt)
         elif kind == "loop":
-            n = a[2]
-            buf = (C.c_float * max(n, 1))()
-            lib.lepp_loop_available(rt); lib.lepp_loop_start_recording(rt); lib.lepp_loop_is_recording(rt)
-            got = lib.lepp_loop_stop_recording(rt)
-            take = (C.c_float * max(got, 1))()
-            check(lib.lepp_loop_copy_take(rt, take, got) <= got, "copy_take wrote more than asked")
-            lib.lepp_loop_copy_take(rt, None, 100)
-            lib.lepp_loop_set_buffer(rt, buf, n); lib.lepp_loop_set_buffer(rt, None, 50)
-            lib.lepp_loop_set_playing(rt, 1); lib.lepp_loop_is_playing(rt); lib.lepp_loop_has_buffer(rt)
-            lib.lepp_loop_play_preview(rt, buf, n); lib.lepp_loop_play_preview(rt, None, 9)
-            lib.lepp_loop_set_playing(rt, 0)
+            n = max(a[2], 1)
+            mn = (C.c_float * n)(); mx = (C.c_float * n)()
+            for op in (lib.lepp_looper_press, lib.lepp_looper_press, lib.lepp_looper_undo, lib.lepp_looper_redo,
+                       lib.lepp_looper_stop, lib.lepp_looper_press):
+                op(rt)
+            st = lib.lepp_looper_state(rt)
+            check(0 <= st <= 4, f"looper state out of range: {st}")
+            check(lib.lepp_looper_length(rt) >= 0 and lib.lepp_looper_layers(rt) >= 0, "looper length/layers negative")
+            check(lib.lepp_looper_peaks(rt, a[1] % 40 - 4, 0, 48000, n, mn, mx) <= n, "peaks wrote more than asked")
+            lib.lepp_looper_peaks(rt, 0, 100, 0, n, mn, mx); lib.lepp_looper_peaks(rt, 0, 0, 100, n, None, None)
+            lib.lepp_looper_set_gain(rt, (a[2] % 7) - 1.5); lib.lepp_looper_set_latency(rt, a[2] - 50)
+            lib.lepp_looper_export(rt, None, 3); lib.lepp_looper_export(rt, b"", a[1] % 9 - 2)
+            lib.lepp_start_recording_format(rt, a[1] % 9 - 2); lib.lepp_stop_recording(rt)
+            lib.lepp_looper_clear(rt)
         elif kind == "pedal":
             cnt = lib.lepp_pedal_device_count()
             lib.lepp_pedal_device_name(-1); lib.lepp_pedal_device_name(cnt + 5)

@@ -15,8 +15,8 @@
 //      own ringing/release).
 //
 // Deliberately NOT an IInputHandler / IMusicEngine -- this is a narrow,
-// self-contained utility the Identity engine's loop-pedal feature owns and
-// polls, independent of whatever the main INPUT MODE / instrument capture
+// self-contained utility that drives the looper (Recording/Looper.h),
+// independent of whatever the main INPUT MODE / instrument capture
 // path (WasapiInputCaptureMode, GuitarInputCaptureMode) is doing on its own,
 // possibly different, device.
 #pragma once
@@ -26,6 +26,9 @@
 #include <Audioclient.h>
 #include <mmdeviceapi.h>
 #include <atomic>
+#include <cstdint>
+#include <functional>
+#include <mutex>
 #include <thread>
 #include <string>
 #include <vector>
@@ -70,6 +73,13 @@ public:
     // COUNT of presses since last poll matters here, never per-press payload).
     uint64_t pressEdgeCount() const { return m_pressEdges.load(std::memory_order_relaxed); }
 
+    // Called on the capture thread for every press, with the QPC time of the
+    // sample where the press crossed the threshold (from the WASAPI packet's
+    // own timestamp, not from when a UI happened to notice). Empty = none.
+    void setPressCallback(std::function<void(int64_t qpc)> fn) {
+        std::lock_guard<std::mutex> lk(m_cbMutex); m_onPress = std::move(fn);
+    }
+
 private:
     void captureLoop();
     void pushConverted(const BYTE* data, UINT32 frames, bool silent);
@@ -104,6 +114,11 @@ private:
 
     // ── runtime edge detector (capture thread only, besides the atomic) ────
     std::atomic<uint64_t> m_pressEdges{0};
+    void firePress(size_t sampleInPacket);
+    uint64_t m_packetQpc100ns = 0;      // WASAPI: time of the current packet's first sample
+    int64_t  m_qpcFreq = 0;
+    std::mutex m_cbMutex;
+    std::function<void(int64_t)> m_onPress;
     bool m_above = false;
     size_t m_refractorySamplesLeft = 0;
 };

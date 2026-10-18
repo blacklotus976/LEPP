@@ -85,6 +85,16 @@ public:
         if (get("mode") == "B") s.mode = Mode::B_FullTract;
         if (!get("wet").empty()) try { s.wet = std::stof(get("wet")); } catch (...) {}
         if (!get("auto_pedal_s").empty()) try { s.autoPedalSec = std::stof(get("auto_pedal_s")); } catch (...) {}
+        if (!get("larynx").empty()) try { s.larynx = std::clamp(std::stof(get("larynx")), -1.f, 1.f); } catch (...) {}
+        if (!get("metal").empty())  try { s.metal  = std::clamp(std::stof(get("metal")), 0.f, 1.f); } catch (...) {}
+        if (!get("cheek_puff").empty()) try { s.cheekPuff = std::clamp(std::stof(get("cheek_puff")), 0.f, 1.f); } catch (...) {}
+        if (!get("whistle").empty()) try { s.whistle = std::clamp(std::stof(get("whistle")), 0.f, 1.f); } catch (...) {}
+        if (!get("follow_note").empty()) try { s.formantTune = std::clamp(std::stof(get("follow_note")), 0.f, 1.f); } catch (...) {}
+        if (!get("sibilance").empty()) try { s.sibilance = std::clamp(std::stof(get("sibilance")), 0.f, 1.f); } catch (...) {}
+        if (!get("liveliness").empty()) try { s.liveliness = std::clamp(std::stof(get("liveliness")), 0.f, 1.f); } catch (...) {}
+        if (!get("contact").empty()) try { s.contact = std::clamp(std::stof(get("contact")), 0.f, 1.f); } catch (...) {}
+        if (!get("airflow").empty()) try { s.airflow = std::clamp(std::stof(get("airflow")), 0.f, 1.f); } catch (...) {}
+        if (!get("pressure").empty()) try { s.pressureDrive = std::clamp(std::stof(get("pressure")), 0.f, 1.f); } catch (...) {}
         m_demo = get("demo_poses") == "1";              // showroom: cycle the mouth through its range
         if (m_demo) s.livePose = true;
         s.noiseGain = 0.f; s.guitarIsAir = true;   // the effect only shapes the input
@@ -431,6 +441,22 @@ void HotStuffEffect::uiVoice() {
     ch |= ImGui::SliderFloat("jaw range", &b.jawRange, 0.5f, 1.5f);
     ch |= ImGui::SliderFloat("palate height", &b.palateHeight, 0.7f, 1.4f);
     ch |= ImGui::SliderFloat("teeth gap", &b.teethGap, 0.f, 1.f);
+    ImGui::Separator();
+    ImGui::TextColored(kDim, "Neck and throat");
+    ch |= ImGui::SliderFloat("larynx height", &m_ui.larynx, -1.f, 1.f, m_ui.larynx < -0.05f ? "%.2f (lowered: darker)" : m_ui.larynx > 0.05f ? "%.2f (raised: brighter)" : "%.2f (rest)");
+    ch |= ImGui::SliderFloat("metal throat", &m_ui.metal, 0.f, 1.f, m_ui.metal > 0.f ? "%.2f (growl: false folds + narrowed throat)" : "off");
+    ch |= ImGui::SliderFloat("contact (tongue slap)", &m_ui.contact, 0.f, 1.f, "%.2f");
+    ch |= ImGui::SliderFloat("breath (airflow)", &m_ui.airflow, 0.f, 1.f, m_ui.airflow > 0.f ? "%.2f (narrow shapes damp)" : "none: the guitar alone");
+    ch |= ImGui::SliderFloat("pressure (compress at the gap)", &m_ui.pressureDrive, 0.f, 1.f, "%.2f");
+    ImGui::Separator();
+    ImGui::TextColored(kDim, "Mouth as an instrument");
+    ch |= ImGui::SliderFloat("cheek puff", &m_ui.cheekPuff, 0.f, 1.f, m_ui.cheekPuff > 0.f ? "%.2f (bigger hollow: lower, fuller)" : "off");
+    ch |= ImGui::SliderFloat("whistle (breath)", &m_ui.whistle, 0.f, 1.f, m_ui.whistle > 0.f ? "%.2f (pitch = mouth shape)" : "off");
+    ch |= ImGui::SliderFloat("follow the note", &m_ui.formantTune, 0.f, 1.f, m_ui.formantTune > 0.f ? "%.2f (high: open + teeth, low: round)" : "off");
+    ch |= ImGui::SliderFloat("liveliness", &m_ui.liveliness, 0.f, 1.f, m_ui.liveliness > 0.f ? "%.2f (mouth breathes)" : "frozen");
+    ch |= ImGui::SliderFloat("sibilance (S, SH, F)", &m_ui.sibilance, 0.f, 1.f, "%.2f (hiss made of your playing)");
+    if (ImGui::Button("Scream preset")) { m_ui.larynx = 0.7f; m_ui.metal = 0.85f; ch = true; }
+    ImGui::SameLine(); if (ImGui::Button("Throat rest")) { m_ui.larynx = 0.f; m_ui.metal = 0.f; ch = true; }
     if (ImGui::Button("Female")) { b = Body{}; ch = true; }
     ImGui::SameLine(); if (ImGui::Button("Male")) { b = Body{}; b.lengthCm = 17.0f; b.mouthWidth = 1.1f; ch = true; }
     ImGui::SameLine(); if (ImGui::Button("Child")) { b = Body{}; b.lengthCm = 11.5f; b.mouthWidth = 0.85f; ch = true; }

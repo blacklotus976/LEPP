@@ -136,11 +136,16 @@ add_library(lepp_core_objs OBJECT
     src/Engines/DrumEngine/DrumEngine.cpp
     src/Engines/Identity/IdentityForwardEngine.h
     src/Engines/Identity/IdentityForwardEngine.cpp
-    src/Engines/Identity/PedalCaptureDevice.h
-    src/Engines/Identity/PedalCaptureDevice.cpp
+
+    # --- Recording: looper, pedal, session takes ---
+    src/Recording/PedalCaptureDevice.h
+    src/Recording/PedalCaptureDevice.cpp
+    src/Recording/Looper.h
+    src/Recording/Looper.cpp
 
     # --- Sound-effect chain (ISoundEffect) ---
     src/SoundEffects/AmpDsp.h
+    src/SoundEffects/AntiAlias.h
     src/SoundEffects/GuitarAmp/AmpEffect.h
     src/SoundEffects/GuitarAmp/AmpEffect.cpp
     src/SoundEffects/Water/WaterEffect.h
@@ -257,6 +262,7 @@ target_include_directories(lepp_core_objs PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}/src/Engines/GuitarSimulation
     ${CMAKE_CURRENT_SOURCE_DIR}/src/Engines/DrumEngine
     ${CMAKE_CURRENT_SOURCE_DIR}/src/Engines/Identity
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/Recording
     ${CMAKE_CURRENT_SOURCE_DIR}/src/SoundEffects
     ${CMAKE_CURRENT_SOURCE_DIR}/src/SoundEffects/GuitarAmp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/SoundEffects/Water

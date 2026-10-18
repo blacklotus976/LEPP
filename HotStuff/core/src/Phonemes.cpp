@@ -49,8 +49,8 @@ std::vector<PhonemeDef> makeTable() {
     {"DH", PKind::Fricative, POSE(0.15f,0,0,0.3f,1.0f,0.25f,0,0,0,0,0,0,0), B(JAW)|TIP, true,  "teeth", 0.12f, 0.4f, 0, 0},
     {"S",  PKind::Fricative, POSE(0.08f,0,0,0.85f,0.6f,0,0,0,0.4f,0,0,0,0), B(JAW)|TIP|B(LIP_SPREAD), false, "ridge", 0.05f, 1.3f, 0, 0},
     {"Z",  PKind::Fricative, POSE(0.08f,0,0,0.85f,0.6f,0,0,0,0.4f,0,0,0,0), B(JAW)|TIP|B(LIP_SPREAD), true,  "ridge", 0.06f, 0.6f, 0, 0},
-    {"SH", PKind::Fricative, POSE(0.10f,0.2f,0.5f,0.7f,-0.3f,0,0,0.5f,0,0.5f,0,0,0), B(JAW)|TIP|BODY|LIPS, false, "postalv", 0.10f, 1.2f, 0, 0},
-    {"ZH", PKind::Fricative, POSE(0.10f,0.2f,0.5f,0.7f,-0.3f,0,0,0.5f,0,0.5f,0,0,0), B(JAW)|TIP|BODY|LIPS, true,  "postalv", 0.12f, 0.6f, 0, 0},
+    {"SH", PKind::Fricative, POSE(0.10f,0.2f,0.5f,0.7f,-0.3f,0,0,0.85f,0,0.9f,0,0,0), B(JAW)|TIP|BODY|LIPS, false, "postalv", 0.10f, 1.2f, 0, 0},
+    {"ZH", PKind::Fricative, POSE(0.10f,0.2f,0.5f,0.7f,-0.3f,0,0,0.85f,0,0.9f,0,0,0), B(JAW)|TIP|BODY|LIPS, true,  "postalv", 0.12f, 0.6f, 0, 0},
     {"HH", PKind::Aspirate, POSE(0,0,0,0,0,0,0,0,0,0,0,0,0), 0, false, "glottis", -1, 0, 0, 0},
 
     // ── Approximants ──

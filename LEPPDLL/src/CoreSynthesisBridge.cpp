@@ -471,37 +471,31 @@ size_t CoreSynthesisBridge::effectStageCount() const {
 // ── Note events ─────────────────────────────────────────────────────────────
 // Each public overload keeps calling the SAME engine overload it always did;
 // it is just replayed on the audio thread at the top of the next block (see
-// NoteCmd in the header). Recording's note log stays on the caller's thread
-// with the caller's timestamp, exactly as before.
+// NoteCmd in the header). The recording note log is stamped there too, with
+// the exact frame the note took effect at (see pushNoteLog).
 void CoreSynthesisBridge::noteOn(const std::string& note_name, std::optional<double> timeToNextNote) {
     enqueueNote(NoteCmd::Kind::OnFull, note_name, 0.85f, 0, timeToNextNote, {});
-    if (isRecording()) logNoteEvent(note_name, true);
 }
 
 void CoreSynthesisBridge::noteOff(const std::string& note_name) {
     enqueueNote(NoteCmd::Kind::OffFull, note_name, 0.0f, 0, std::nullopt, {});
-    if (isRecording()) logNoteEvent(note_name, false);
 }
 
 void CoreSynthesisBridge::noteOn(const std::string& note_name, std::optional<double> timeToNextNote, const std::any& extra) {
     enqueueNote(NoteCmd::Kind::OnExtra, note_name, 0.0f, 0, timeToNextNote, extra);
-    if (isRecording()) logNoteEvent(note_name, true);
 }
 
 void CoreSynthesisBridge::noteOff(const std::string& note_name, const std::any& extra) {
     enqueueNote(NoteCmd::Kind::OffExtra, note_name, 0.0f, 0, std::nullopt, extra);
-    if (isRecording()) logNoteEvent(note_name, false);
 }
 
 void CoreSynthesisBridge::noteOn(const std::string& note_name, float velocity, int channel,
                                   std::optional<double> timeToNextNote, const std::any& extra) {
     enqueueNote(NoteCmd::Kind::OnFull, note_name, velocity, channel, timeToNextNote, extra);
-    if (isRecording()) logNoteEvent(note_name, true);
 }
 
 void CoreSynthesisBridge::noteOff(const std::string& note_name, int channel, const std::any& extra) {
     enqueueNote(NoteCmd::Kind::OffFull, note_name, 0.0f, channel, std::nullopt, extra);
-    if (isRecording()) logNoteEvent(note_name, false);
 }
 
 void CoreSynthesisBridge::enqueueNote(NoteCmd::Kind kind, const std::string& name, float velocity,
@@ -572,6 +566,8 @@ void CoreSynthesisBridge::applyNoteCommand(const NoteCmd& c) {
             std::cerr << "[CoreSynthesisBridge] noteOn(" << c.name << ") DROPPED: activeEngine is null" << std::endl;
         return;
     }
+    if (m_recording.load(std::memory_order_relaxed) && c.kind != NoteCmd::Kind::RawOn && c.kind != NoteCmd::Kind::RawOff)
+        pushNoteLog(c.name, c.kind == NoteCmd::Kind::OnFull || c.kind == NoteCmd::Kind::OnExtra);
     switch (c.kind) {
         case NoteCmd::Kind::OnFull:   activeEngine->noteOn(c.name, c.velocity, c.channel, c.timeToNextNote, c.extra); break;
         case NoteCmd::Kind::OnExtra:  activeEngine->noteOn(c.name, c.timeToNextNote, c.extra); break;
@@ -602,6 +598,13 @@ void CoreSynthesisBridge::render(float* outputBuffer, unsigned long frameCount) 
     // Only swap/effect edits (O(1) pointer moves) and the full-ring fallback
     // contend on this now; note events arrive through the command ring.
     std::lock_guard<std::mutex> lock(engineMutex);
+    const bool recording = m_recording.load(std::memory_order_acquire);
+    if (recording && m_recordStartFrame < 0) {
+        // First block of the take: frame 0 of the WAV. Set before draining so
+        // notes applied in this block are logged at t = 0, not before it.
+        m_recordStartFrame = m_globalSampleCounter.load(std::memory_order_relaxed);
+        m_recordStartFrameShared.store(m_recordStartFrame, std::memory_order_release);
+    }
     // No engine = a swap is loading the next one: keep its notes queued so
     // they land on the new engine once installed (what the old blocking swap
     // did implicitly), instead of dropping them.
@@ -620,9 +623,13 @@ void CoreSynthesisBridge::render(float* outputBuffer, unsigned long frameCount) 
     } else {
         std::memset(outputBuffer, 0, frameCount * 2 * sizeof(float));
     }
+    // Looper: records what was just played, adds the loop on top. Runs with or
+    // without an engine (a swap in progress must not stop a loop).
+    if (lepp_rec::Looper* lp = m_looper.load(std::memory_order_acquire))
+        lp->process(outputBuffer, frameCount, m_globalSampleCounter.load(std::memory_order_relaxed), m_sampleRate);
     m_globalSampleCounter.fetch_add(frameCount, std::memory_order_relaxed);
 
-    if (m_recording.load(std::memory_order_relaxed)) {
+    if (recording) {
         // Lock-free, non-blocking push -- no mutex, no I/O, no possible
         // stall here. See kRecordRingCapacity's comment for why this can't
         // glitch live playback the way the old direct drwav_write_pcm_frames
@@ -660,11 +667,13 @@ void CoreSynthesisBridge::recordWriterLoop() {
         size_t r = m_recordRingRead.load(std::memory_order_relaxed);
         size_t avail = w - r;
 
+        drainNoteLog();
+
         if (avail == 0) {
             // Nothing to drain right now. Stop only once told to AND the
             // ring is fully caught up, so the tail of the take is never
             // truncated by a stopRecording() that races the last buffer.
-            if (!m_recordWriterRunning.load(std::memory_order_relaxed)) break;
+            if (!m_recordWriterRunning.load(std::memory_order_acquire)) { drainNoteLog(); break; }
             std::this_thread::sleep_for(std::chrono::milliseconds(3));
             continue;
         }
@@ -678,11 +687,73 @@ void CoreSynthesisBridge::recordWriterLoop() {
         // under this thread. render() never touches this mutex anymore.
         std::lock_guard<std::mutex> lock(m_recordMutex);
         // avail is an interleaved-stereo sample count -- /2 for frames.
-        drwav_write_pcm_frames(&m_wavWriter, avail / 2, scratch.data());
+        // Convert to the take's format here, on the writer thread, and roll to
+        // a new file part before the RIFF 4 GB limit.
+        constexpr uint64_t kMaxWavBytes = 0xF0000000ull;
+        const uint64_t bytes = (uint64_t)(avail / 2) * 2 * (uint64_t)lepp_rec::bitsOf(m_wavFormat) / 8;
+        if (m_wavBytes > 0 && m_wavBytes + bytes > kMaxWavBytes) {
+            closeWavPart("");
+            ++m_wavPart;
+            if (!openWavPart()) { m_recordDroppedSamples.fetch_add(avail, std::memory_order_relaxed); continue; }
+        }
+        m_recordFramesWritten.fetch_add(m_wavConv.write(&m_wavWriter, scratch.data(), avail / 2, 2),
+                                        std::memory_order_relaxed);
+        m_wavBytes += bytes;
     }
 }
 
-bool CoreSynthesisBridge::startRecording() {
+void CoreSynthesisBridge::pushNoteLog(const std::string& name, bool isDown) {
+    // Caller holds engineMutex, so producers are already serialized: SPSC.
+    const size_t w = m_noteLogWrite.load(std::memory_order_relaxed);
+    if (w - m_noteLogRead.load(std::memory_order_acquire) >= kNoteLogCapacity) return;   // full: drop, never block
+    NoteLogEvent& e = m_noteLogRing[w & (kNoteLogCapacity - 1)];
+    e.frame  = m_globalSampleCounter.load(std::memory_order_relaxed);
+    e.isDown = isDown;
+    const size_t n = std::min(name.size(), sizeof(e.name) - 1);
+    std::memcpy(e.name, name.data(), n);
+    e.name[n] = '\0';
+    m_noteLogWrite.store(w + 1, std::memory_order_release);
+}
+
+void CoreSynthesisBridge::drainNoteLog() {
+    size_t r = m_noteLogRead.load(std::memory_order_relaxed);
+    const size_t w = m_noteLogWrite.load(std::memory_order_acquire);
+    if (r == w) return;
+    const long long start = m_recordStartFrameShared.load(std::memory_order_acquire);
+    std::lock_guard<std::mutex> lock(m_noteLogMutex);
+    for (; r != w; ++r) {
+        const NoteLogEvent& e = m_noteLogRing[r & (kNoteLogCapacity - 1)];
+        if (!m_noteLogFile.is_open()) continue;
+        // Seconds from the first sample of the WAV, exact to the frame.
+        const double t = (start >= 0 && e.frame > start) ? (double)(e.frame - start) / (double)m_sampleRate : 0.0;
+        m_noteLogFile << (e.isDown ? "ON  " : "OFF ") << e.name << " " << t << "\n";
+    }
+    m_noteLogRead.store(r, std::memory_order_release);
+}
+
+std::string CoreSynthesisBridge::wavTempPath() const {
+    return RECORDING_STORING_FOLDER + m_recordStamp + "_recording"
+         + (m_wavPart > 1 ? "_part" + std::to_string(m_wavPart) : std::string()) + "_TEMP.wav";
+}
+
+bool CoreSynthesisBridge::openWavPart() {
+    m_currentWavPath = wavTempPath();
+    drwav_data_format format = lepp_rec::makeDrwavFormat(m_wavFormat, 2, m_sampleRate);
+    m_wavBytes = 0;
+    return drwav_init_file_write(&m_wavWriter, m_currentWavPath.c_str(), &format, NULL);
+}
+
+void CoreSynthesisBridge::closeWavPart(const std::string& suffix) {
+    drwav_uninit(&m_wavWriter);
+    std::string finalWavPath = m_currentWavPath;
+    if (size_t pos = finalWavPath.find("_TEMP.wav"); pos != std::string::npos) {
+        finalWavPath.replace(pos, 9, suffix + ".wav");
+        std::rename(m_currentWavPath.c_str(), finalWavPath.c_str());
+    }
+    std::cout << "[Bridge] recording saved -> " << finalWavPath << std::endl;
+}
+
+bool CoreSynthesisBridge::startRecording(lepp_rec::SampleFormat fmt) {
     std::lock_guard<std::mutex> lock(m_recordMutex);
     if (m_recording.load()) return false;
 
@@ -697,14 +768,11 @@ bool CoreSynthesisBridge::startRecording() {
     char timeBuf[32];
     std::strftime(timeBuf, sizeof(timeBuf), "%Y%m%d_%H%M%S", std::localtime(&t));
 
-    m_currentWavPath = RECORDING_STORING_FOLDER + std::string(timeBuf) + "_recording_TEMP.wav";
-    drwav_data_format format;
-    format.container = drwav_container_riff;
-    format.format = DR_WAVE_FORMAT_IEEE_FLOAT;
-    format.channels = 2;
-    format.sampleRate = m_sampleRate;
-    format.bitsPerSample = 32;
-    if (!drwav_init_file_write(&m_wavWriter, m_currentWavPath.c_str(), &format, NULL)) return false;
+    m_recordStamp = timeBuf;
+    m_wavFormat = fmt;
+    m_wavConv.setFormat(fmt);
+    m_wavPart = 1;
+    if (!openWavPart()) return false;
 
     {
         std::lock_guard<std::mutex> noteLock(m_noteLogMutex);
@@ -720,11 +788,19 @@ bool CoreSynthesisBridge::startRecording() {
     m_recordRingWrite.store(0, std::memory_order_relaxed);
     m_recordRingRead.store(0, std::memory_order_relaxed);
     m_recordDroppedSamples.store(0, std::memory_order_relaxed);
+    m_recordFramesWritten.store(0, std::memory_order_relaxed);
+    m_noteLogWrite.store(0, std::memory_order_relaxed);
+    m_noteLogRead.store(0, std::memory_order_relaxed);
+    {
+        // render() owns m_recordStartFrame; reset it where render() can't be mid-block.
+        std::lock_guard<std::mutex> engineLock(engineMutex);
+        m_recordStartFrame = -1;
+        m_recordStartFrameShared.store(-1, std::memory_order_relaxed);
+    }
     m_recordWriterRunning.store(true, std::memory_order_relaxed);
     m_recordWriterThread = std::thread(&CoreSynthesisBridge::recordWriterLoop, this);
 
-    m_recordStartTime = std::chrono::high_resolution_clock::now();
-    m_recording.store(true);
+    m_recording.store(true, std::memory_order_release);
     std::cout << "[Bridge] recording started -> " << m_currentWavPath << std::endl;
     return true;
 }
@@ -732,12 +808,17 @@ bool CoreSynthesisBridge::startRecording() {
 void CoreSynthesisBridge::stopRecording() {
     if (!m_recording.load()) return;
     m_recording.store(false); // render() stops pushing new samples immediately
+    // A render() that read the flag just before this may still be pushing its
+    // last block. render() holds engineMutex for the whole block, so taking it
+    // once waits that block out: after this, nothing writes the rings again
+    // until the next startRecording() has reset them.
+    { std::lock_guard<std::mutex> engineLock(engineMutex); }
 
     // Tell the writer thread to finish, then wait for it: recordWriterLoop()
     // only exits once the ring is fully drained (see its comment), so this
     // join is exactly "flush whatever's still in flight before closing the
     // file" -- the tail of the take is never truncated.
-    m_recordWriterRunning.store(false, std::memory_order_relaxed);
+    m_recordWriterRunning.store(false, std::memory_order_release);
     if (m_recordWriterThread.joinable()) m_recordWriterThread.join();
 
     if (uint64_t dropped = m_recordDroppedSamples.load(std::memory_order_relaxed); dropped > 0) {
@@ -749,17 +830,9 @@ void CoreSynthesisBridge::stopRecording() {
     long long durationSec;
     {
         std::lock_guard<std::mutex> lock(m_recordMutex);
-        drwav_uninit(&m_wavWriter);
-        durationSec = std::chrono::duration_cast<std::chrono::seconds>(
-            std::chrono::high_resolution_clock::now() - m_recordStartTime).count();
-
-        std::string finalWavPath = m_currentWavPath;
-        size_t pos = finalWavPath.find("_TEMP.wav");
-        if (pos != std::string::npos) {
-            finalWavPath.replace(pos, 9, "_" + std::to_string(durationSec) + "s.wav");
-            std::rename(m_currentWavPath.c_str(), finalWavPath.c_str());
-        }
-        std::cout << "[Bridge] recording saved -> " << finalWavPath << std::endl;
+        // Length of what was actually written, not wall-clock time since start.
+        durationSec = (long long)(m_recordFramesWritten.load(std::memory_order_relaxed) / (uint64_t)std::max(1, m_sampleRate));
+        closeWavPart("_" + std::to_string(durationSec) + "s");
     }
 
     {
@@ -774,13 +847,6 @@ void CoreSynthesisBridge::stopRecording() {
     }
 }
 
-void CoreSynthesisBridge::logNoteEvent(const std::string& noteName, bool isDown) {
-    double t = std::chrono::duration_cast<std::chrono::microseconds>(
-        std::chrono::high_resolution_clock::now() - m_recordStartTime).count() / 1000000.0;
-    std::lock_guard<std::mutex> lock(m_noteLogMutex);
-    if (!m_noteLogFile.is_open()) return;
-    m_noteLogFile << (isDown ? "ON  " : "OFF ") << noteName << " " << t << "\n";
-}
 
 
 

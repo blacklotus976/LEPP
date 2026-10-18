@@ -17,6 +17,8 @@
 #include "IMusicEngine.h"
 #include "ISoundEffect.h"
 #include "dr_wav.h"
+#include "Looper.h"
+#include "WavFormat.h"
 
 
 // #if USE_SYNTHESIS_ENGINE != 3
@@ -135,7 +137,19 @@ public:
     // (the old GameEngine/VisualTest demo, or the new control panel) gets it
     // for free — it hooks noteOn/noteOff/render directly instead of reaching
     // up into a GameEngine singleton.
-    bool startRecording();
+    bool startRecording() { return startRecording(lepp_rec::SampleFormat::Float32); }
+    // Session WAV in the chosen format (16/24/32-bit PCM, 32/64-bit float).
+    bool startRecording(lepp_rec::SampleFormat format);
+
+    // The looper runs after the effect chain, before the session WAV tap. It
+    // is OWNED by the runtime (a loop survives audio-API and sample-rate
+    // swaps); the bridge only borrows it. nullptr = no looper.
+    // Takes engineMutex, which render() holds for its whole block: once this
+    // returns, no block of THIS bridge is still inside the old looper.
+    void setLooper(lepp_rec::Looper* l) {
+        std::lock_guard<std::mutex> lock(engineMutex);
+        m_looper.store(l, std::memory_order_release);
+    }
     void stopRecording();
     bool isRecording() const { return m_recording.load(std::memory_order_relaxed); }
 
@@ -202,12 +216,40 @@ private:
     std::mutex m_recordMutex;          // guards m_wavWriter only -- never taken by render()
     drwav m_wavWriter{};
     std::string m_currentWavPath;
-    std::mutex m_noteLogMutex;         // guards m_noteLogFile across noteOn/noteOff vs start/stop
+    // Format conversion + 4 GB rollover, both on the writer thread. A RIFF WAV
+    // cannot exceed 4 GB (32-bit sizes), so a long take continues in
+    // _part2, _part3... files instead of corrupting (64-bit stereo at 48 kHz
+    // reaches 4 GB in ~93 minutes).
+    lepp_rec::WavConverter m_wavConv;
+    lepp_rec::SampleFormat m_wavFormat = lepp_rec::SampleFormat::Float32;
+    uint64_t    m_wavBytes = 0;
+    int         m_wavPart = 1;
+    std::string m_recordStamp;
+    std::string wavTempPath() const;
+    bool        openWavPart();
+    void        closeWavPart(const std::string& finalPath);
+    std::atomic<lepp_rec::Looper*> m_looper{nullptr};
+    std::mutex m_noteLogMutex;         // guards m_noteLogFile across start/stop vs the writer thread
     std::ofstream m_noteLogFile;
     std::string m_currentNoteLogPath;
-    std::chrono::high_resolution_clock::time_point m_recordStartTime;
 
-    void logNoteEvent(const std::string& noteName, bool isDown);
+    // ── Sample-accurate note log ───────────────────────────────────────────
+    // Notes used to be stamped with the CALLER's wall clock, but they only
+    // sound when render() drains them at the top of the next block -- so the
+    // log was off from the WAV by up to one buffer (43 ms at 2048 frames) of
+    // random jitter. Now the audio thread stamps each note with the exact
+    // frame it was applied at, pushes it into this SPSC ring (fixed-size
+    // POD, no allocation), and the writer thread formats it to disk.
+    struct NoteLogEvent { long long frame; bool isDown; char name[32]; };
+    static constexpr size_t kNoteLogCapacity = 4096;   // power of two
+    std::array<NoteLogEvent, kNoteLogCapacity> m_noteLogRing{};
+    std::atomic<size_t> m_noteLogWrite{0};             // audio thread
+    std::atomic<size_t> m_noteLogRead{0};              // writer thread
+    long long m_recordStartFrame = -1;                 // audio thread: frame of the first recorded sample
+    std::atomic<long long> m_recordStartFrameShared{-1};
+    std::atomic<uint64_t> m_recordFramesWritten{0};    // writer thread: exact take length
+    void pushNoteLog(const std::string& name, bool isDown);   // audio thread, lock-free
+    void drainNoteLog();                                      // writer thread
 
     // ── Real-time-safe recording pipeline ──────────────────────────────────
     // render() used to call drwav_write_pcm_frames() (blocking disk I/O)

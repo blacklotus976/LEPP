@@ -37,7 +37,7 @@ Runtime::~Runtime() {
     // Explicit teardown order (member order would free the graphics queues
     // before the stream that still renders into them stops).
     saveEffectSettings();
-    if (m_api) closeScreens(m_api.get());
+    if (m_api) { m_api->setLooper(nullptr); closeScreens(m_api.get()); }
     m_api.reset();
     teardownGraphics();
     flushPendingDestroy();
@@ -133,13 +133,14 @@ std::string Runtime::installAudioAPI(const std::string& name, int rate) {
         const std::string prevName = m_soundApiName;
         const int prevRate = m_universalRate;
         const bool hadApi = (m_api != nullptr);
-        if (m_api) { closeScreens(m_api.get()); m_api.reset(); }
+        if (m_api) { m_api->setLooper(nullptr); closeScreens(m_api.get()); m_api.reset(); }
         m_retiredApis.clear();
         err = attempt(name, rate, api);
         if (!err.empty()) {
             std::unique_ptr<IAudioAPI> back;
             if (hadApi && attempt(prevName, prevRate, back).empty()) {
                 m_api = std::move(back);
+                m_api->setLooper(m_looper.get());
                 rebuildEffects(); repointGame(); refreshInputRate();
                 return err + " (previous output restored)";
             }
@@ -148,8 +149,11 @@ std::string Runtime::installAudioAPI(const std::string& name, int rate) {
     }
     if (!err.empty()) return err;
 
-    if (m_api) { closeScreens(m_api.get()); m_retiredApis.push_back(std::move(m_api)); }
+    // Hand the looper over: detach from the old stream first (it may still
+    // be rendering while retired), then attach to the new one.
+    if (m_api) { m_api->setLooper(nullptr); closeScreens(m_api.get()); m_retiredApis.push_back(std::move(m_api)); }
     m_api = std::move(api);
+    m_api->setLooper(m_looper.get());
     rebuildEffects();     // the effect chain lives in the Runtime: re-create it in the new API
     repointGame();        // the active game follows the new engine / GraphicsInfo
     refreshInputRate();   // the live-input bus converts to the new output rate

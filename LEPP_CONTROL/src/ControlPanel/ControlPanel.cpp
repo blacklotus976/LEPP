@@ -605,21 +605,8 @@ void ControlPanel::drawSettingsModal() {
         ImGui::Separator();
 
         const std::string folder = lepp_recording_folder();
-        if (lepp_is_recording(m_rt)) {
-            ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.8f, 0.15f, 0.15f, 1.0f));
-            if (ImGui::Button("Stop Recording", ImVec2(180, 30))) {
-                lepp_stop_recording(m_rt);
-                showNotification("Recording saved to:\n" + folder);
-            }
-            ImGui::PopStyleColor();
-        } else {
-            if (ImGui::Button("Start Recording", ImVec2(180, 30))) {
-                if (!lepp_start_recording(m_rt)) {
-                    notifyMismatch("Failed to start recording.");
-                }
-            }
-        }
-        ImGui::TextDisabled("WAV + note events saved to: %s", folder.c_str());
+        ImGui::TextDisabled("Recording and the looper: START RECORDING, at the end of the panel.");
+        ImGui::TextDisabled("Takes are saved to: %s", folder.c_str());
         ImGui::Spacing();
 
         ImGui::TextColored(ImVec4(0.6f, 0.8f, 1.0f, 1.0f), "About");
@@ -808,7 +795,7 @@ void ControlPanel::drawSignalFlow() {
 
     drawEffectChain();
 
-    drawLoopPedalPanel();
+    drawRecordButton();
 
     if (m_mismatchTimer > 0.0f) {
         ImGui::Spacing();
@@ -860,7 +847,7 @@ void ControlPanel::draw() {
 
     drawSignalFlow();
     drawSettingsModal();
-    drawLoopTrimPopup();
+    drawRecorderWindow();
     drawComponentDllPopup();
     drawErrorPopup();
     drawNotification();
@@ -870,156 +857,6 @@ void ControlPanel::draw() {
     ImGui::PopStyleVar(3);
 }
 
-// ───────────────────────── loop pedal ──────────────────────────────────────
-
-void ControlPanel::drawLoopPedalPanel() {
-    ImGui::TextColored(ImVec4(0.9f, 0.6f, 1.0f, 1.0f), "LOOP PEDAL");
-    ImGui::TextDisabled("Analog momentary-switch footswitch (3.5mm jack) -- pick whichever port it's "
-                         "plugged into, then Detect Pedal. Loops record/play through the IDENTITY engine.");
-
-    auto refreshPorts = [&]() {
-        m_pedalDeviceList.clear();
-        const int n = lepp_pedal_device_count();
-        for (int i = 0; i < n; ++i) m_pedalDeviceList.emplace_back(lepp_pedal_device_name(i));
-    };
-    if (m_pedalDeviceList.empty()) refreshPorts();
-    if (ImGui::Button("Refresh Ports")) {
-        refreshPorts();
-        m_pedalDeviceIndex = -1;
-    }
-
-    ImGui::SameLine();
-    ImGui::SetNextItemWidth(280);
-    std::string portPreview = (m_pedalDeviceIndex >= 0 && m_pedalDeviceIndex < (int)m_pedalDeviceList.size())
-        ? m_pedalDeviceList[(size_t)m_pedalDeviceIndex] : "(choose port)";
-    if (ImGui::BeginCombo("##pedalPort", portPreview.c_str())) {
-        for (int i = 0; i < (int)m_pedalDeviceList.size(); ++i) {
-            bool selected = (i == m_pedalDeviceIndex);
-            if (ImGui::Selectable(m_pedalDeviceList[(size_t)i].c_str(), selected)) m_pedalDeviceIndex = i;
-        }
-        ImGui::EndCombo();
-    }
-
-    ImGui::SameLine();
-    bool canDetect = m_pedalDeviceIndex >= 0 && m_pedalDeviceIndex < (int)m_pedalDeviceList.size();
-    if (!canDetect) ImGui::BeginDisabled();
-    if (ImGui::Button("Detect Pedal")) {
-        lepp_pedal_open(m_rt, m_pedalDeviceIndex);   // reopen fresh -- cheap
-        lepp_pedal_begin_calibration(m_rt);
-        m_pedalLastEdgeCount = lepp_pedal_press_count(m_rt);
-    }
-    if (!canDetect) ImGui::EndDisabled();
-
-    const bool calibrated = lepp_pedal_is_calibrated(m_rt) != 0;
-    if (lepp_pedal_is_open(m_rt)) {
-        ImGui::TextUnformatted(lepp_pedal_instruction(m_rt));
-        float level = lepp_pedal_level(m_rt);
-        float thr = lepp_pedal_threshold(m_rt);
-        ImGui::ProgressBar(std::min(1.0f, level / std::max(0.001f, thr * 2.0f)), ImVec2(220, 0),
-                            calibrated ? "level (calibrated)" : "level");
-    }
-
-    ImGui::SameLine();
-    if (!calibrated) ImGui::BeginDisabled();
-    ImGui::Checkbox("Use Loop Pedal", &m_pedalLoopEnabled);
-    if (!calibrated) ImGui::EndDisabled();
-
-    // ── Poll for a press edge (once per frame) and drive record start/stop ─
-    if (m_pedalLoopEnabled && calibrated) {
-        uint64_t edges = lepp_pedal_press_count(m_rt);
-        if (edges != m_pedalLastEdgeCount) {
-            m_pedalLastEdgeCount = edges;
-            if (!lepp_loop_available(m_rt)) {
-                notifyMismatch("Loop pedal pressed, but IMUSICENGINE isn't Identity -- select it to use loops.");
-            } else if (!lepp_loop_is_recording(m_rt) && !m_loopTrimPopupOpen) {
-                lepp_loop_start_recording(m_rt);
-                showNotification("Loop pedal: recording... press again to stop.");
-            } else if (lepp_loop_is_recording(m_rt)) {
-                const size_t n = lepp_loop_stop_recording(m_rt);
-                m_loopRawRecording.assign(n, 0.0f);
-                m_loopRawRecording.resize(lepp_loop_copy_take(m_rt, m_loopRawRecording.data(), n));
-                const int sr = lepp_get_sample_rate(m_rt);
-                m_loopRecordSampleRate = sr > 0 ? sr : 48000;
-                m_loopTrimStart = 0.0f;
-                m_loopTrimEnd = (float)m_loopRawRecording.size() / (float)m_loopRecordSampleRate;
-                m_loopTrimPopupOpen = true;
-                ImGui::OpenPopup("Loop Pedal - Trim Recording");
-            }
-        }
-    }
-
-    if (lepp_loop_available(m_rt) && lepp_loop_has_buffer(m_rt)) {
-        ImGui::SameLine();
-        bool playing = lepp_loop_is_playing(m_rt) != 0;
-        if (ImGui::Checkbox("Loop Playing", &playing)) lepp_loop_set_playing(m_rt, playing ? 1 : 0);
-        ImGui::SameLine();
-        if (ImGui::SmallButton("Clear Loop")) lepp_loop_set_buffer(m_rt, nullptr, 0);
-    }
-
-    ImGui::Spacing();
-    ImGui::Spacing();
-}
-
-void ControlPanel::drawLoopTrimPopup() {
-    if (!m_loopTrimPopupOpen) return;
-
-    ImGui::SetNextWindowSize(ImVec2(560, 260), ImGuiCond_FirstUseEver);
-    bool open = true;
-    if (ImGui::BeginPopupModal("Loop Pedal - Trim Recording", &open)) {
-        float totalSec = m_loopRecordSampleRate > 0
-            ? (float)m_loopRawRecording.size() / (float)m_loopRecordSampleRate : 0.0f;
-
-        ImGui::Text("Recorded %.2fs. Drag the handles below to trim start/end.", totalSec);
-
-        // Simple downsampled waveform preview.
-        static std::vector<float> plotBuf;
-        const int plotN = 400;
-        plotBuf.resize(plotN);
-        for (int i = 0; i < plotN; ++i) {
-            size_t idx = m_loopRawRecording.empty() ? 0
-                : (size_t)((double)i / plotN * (double)m_loopRawRecording.size());
-            plotBuf[(size_t)i] = idx < m_loopRawRecording.size() ? m_loopRawRecording[idx] : 0.0f;
-        }
-        ImGui::PlotLines("##waveform", plotBuf.data(), plotN, 0, nullptr, -1.0f, 1.0f, ImVec2(520, 100));
-
-        ImGui::SliderFloat("Start (s)", &m_loopTrimStart, 0.0f, totalSec, "%.2f");
-        ImGui::SliderFloat("End (s)",   &m_loopTrimEnd,   0.0f, totalSec, "%.2f");
-        if (m_loopTrimStart > m_loopTrimEnd) std::swap(m_loopTrimStart, m_loopTrimEnd);
-
-        auto trimmedSlice = [&]() -> std::vector<float> {
-            if (m_loopRecordSampleRate <= 0 || m_loopRawRecording.empty()) return {};
-            size_t s = static_cast<size_t>(std::clamp(m_loopTrimStart, 0.0f, totalSec) * m_loopRecordSampleRate);
-            size_t e = static_cast<size_t>(std::clamp(m_loopTrimEnd,   0.0f, totalSec) * m_loopRecordSampleRate);
-            s = std::min(s, m_loopRawRecording.size());
-            e = std::min(e, m_loopRawRecording.size());
-            if (e <= s) return {};
-            return std::vector<float>(m_loopRawRecording.begin() + (std::ptrdiff_t)s,
-                                      m_loopRawRecording.begin() + (std::ptrdiff_t)e);
-        };
-
-        if (ImGui::Button("Play Selection", ImVec2(140, 28))) {
-            const auto slice = trimmedSlice();
-            lepp_loop_play_preview(m_rt, slice.data(), slice.size());
-        }
-        ImGui::SameLine();
-        if (ImGui::Button("Use This Loop", ImVec2(140, 28))) {
-            const auto slice = trimmedSlice();
-            if (lepp_loop_set_buffer(m_rt, slice.data(), slice.size())) lepp_loop_set_playing(m_rt, 1);
-            m_loopTrimPopupOpen = false;
-            m_loopRawRecording.clear();
-            ImGui::CloseCurrentPopup();
-        }
-        ImGui::SameLine();
-        if (ImGui::Button("Discard", ImVec2(100, 28))) {
-            m_loopTrimPopupOpen = false;
-            m_loopRawRecording.clear();
-            ImGui::CloseCurrentPopup();
-        }
-
-        ImGui::EndPopup();
-    }
-    if (!open) { m_loopTrimPopupOpen = false; m_loopRawRecording.clear(); }
-}
 
 // ───────────────────────── error popup ─────────────────────────────────────
 

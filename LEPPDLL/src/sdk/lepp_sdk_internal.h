@@ -12,7 +12,7 @@ class PedalCaptureDevice;
 
 // One lepp::Runtime plus the out-of-band state the C ABI needs: the error
 // string every setter fills on rejection (read via lepp_last_error()), the
-// loop pedal device, and the last loop take / graphics blob / string results
+// loop pedal device, and the graphics blob / string results
 // returned to the caller.
 struct LeppRuntime {
     lepp::Runtime rt;
@@ -20,7 +20,6 @@ struct LeppRuntime {
 
     std::unique_ptr<PedalCaptureDevice> pedal;
     std::string pedalInstruction;
-    std::vector<float> loopTake;
     GraphicsCache::Blob graphicsBlob;
 
     LeppRuntime();

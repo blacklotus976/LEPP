@@ -29,6 +29,7 @@
 #include "TapRecord.h"
 #include "SpscQueue.h"
 #include "VST3Loader.h"
+#include "Looper.h"
 
 namespace lepp {
 
@@ -58,6 +59,8 @@ public:
 
     // ── Accessors ────────────────────────────────────────────────────────
     IAudioAPI* api() const { return m_api.get(); }
+    // The looper outlives every audio API: it is handed to each new one.
+    lepp_rec::Looper& looper() { return *m_looper; }
     IMusicEngine* engine() const { return m_api ? m_api->getEngine() : nullptr; }
     IInputHandler* input() const { return m_input.get(); }
     ITranslationLayer* layer() const { return m_layer.get(); }
@@ -126,8 +129,8 @@ public:
     // slot it's actually about, same as muted() above. ControlPanel still
     // owns the Settings-modal UI (button, notification text); it just reads/
     // drives this instead of its own local bool.
-    bool startRecording() {
-        if (!m_api || !m_api->startRecording()) return false;
+    bool startRecording(lepp_rec::SampleFormat fmt = lepp_rec::SampleFormat::Float32) {
+        if (!m_api || !m_api->startRecording(fmt)) return false;
         m_recording = true;
         return true;
     }
@@ -171,6 +174,7 @@ private:
     // 0 = whatever the audio API picks; set by setAudioAPISampleRate() and kept
     // for every later API swap.
     int m_universalRate = 0;
+    std::unique_ptr<lepp_rec::Looper>  m_looper = std::make_unique<lepp_rec::Looper>();
     std::unique_ptr<IAudioAPI>         m_api;
     std::unique_ptr<ITranslationLayer> m_layer;
 

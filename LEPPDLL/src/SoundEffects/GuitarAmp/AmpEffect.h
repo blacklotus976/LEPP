@@ -27,6 +27,7 @@
 #pragma once
 #include "ISoundEffect.h"
 #include "AmpDsp.h"
+#include "AntiAlias.h"
 #include <array>
 #include <vector>
 #include <memory>
@@ -73,13 +74,18 @@ public:
 
 private:
     double sr     = 44100.0;   // host rate
-    int    osFactor = 2;       // 1 = off, 2 = 2× core oversampling
+    int    osFactor = 8;       // core oversampling factor: 1 (off), 2, 4, 8 or 16
     double coreFs = 88200.0;   // sr * osFactor — the rate the nonlinear core runs at
     float  envScale = 0.5f;    // (44.1k/sr)/osFactor — keeps env time-constants right at core rate
     // per-sample decays tuned at 44.1 kHz, rescaled to the real rate in init()
     float  m_meterDecay = 0.999f, m_limDecay = 0.9995f, m_smoothCoef = 0.004f;
     double m_wahBlockRs = 1.0;
-    Oversampler2x os;          // wraps the nonlinear core
+    aa::OversamplerN os;       // wraps the nonlinear core (half-band FIR, ~100 dB stopband)
+    // ADAA state for every nonlinearity in the core (one per stage: each needs
+    // its own previous input). See AntiAlias.h.
+    std::array<aa::AdaaTanh, 5> m_stageAdaa;
+    aa::AdaaTanh     m_boostAdaa;
+    aa::AdaaHardClip m_boostClip;
 
     Biquad dcBlock;            // sub-rumble guard
 
@@ -190,7 +196,18 @@ private:
     float delayMix     = 0.3f;    // 0..1
     std::vector<float> delayBufL, delayBufR;
     int   delayPosL = 0, delayPosR = 0;
+    float delaySmS = -1.0f;          // delay time in samples, glided toward the knob (< 0 = snap on first block)
     Biquad delayToneL, delayToneR;   // gentle LP in the feedback (natural repeats)
+
+    // Linear-interpolated read `d` samples (fractional) behind `pos`.
+    static inline float readFrac(const std::vector<float>& buf, int pos, float d) {
+        const int   n  = (int)buf.size();
+        const int   di = (int)d;
+        const float fr = d - (float)di;
+        const int   i0 = ((pos - di) % n + n) % n;
+        const int   i1 = (i0 - 1 + n) % n;
+        return buf[(size_t)i0] + fr * (buf[(size_t)i1] - buf[(size_t)i0]);
+    }
     double lastTapTime = 0.0;        // member (was a shared static)
 
     // ── Reverb (Freeverb) ────────────────────────────────────────────────────────

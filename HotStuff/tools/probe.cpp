@@ -28,8 +28,8 @@ int main(int argc, char** argv) {
     Pose p{}; Body b; MouthShape m; Geometry g;
     // pose from args: name=value
     for (int i = 1; i < argc; ++i) { char k[64]; float v; if (std::sscanf(argv[i], "%63[^=]=%f", k, &v) == 2) { int a = artFromName(k); if (a >= 0) p[a] = v; } }
-    g.compute(p, b, t.sections(), m);
-    for (int i = 1; i < argc; ++i) { float v; if (std::sscanf(argv[i], "lar=%f", &v) == 1) for (int k = 0; k < 6; ++k) m.area[k] = v; if (std::sscanf(argv[i], "len=%f", &v) == 1) { cfg.lengthCm = v; b.lengthCm = v; t.configure(cfg); g.compute(p, b, t.sections(), m);} }
+    g.compute(p, b, t.sections(), (float)t.dx(), m);
+    for (int i = 1; i < argc; ++i) { float v; if (std::sscanf(argv[i], "lar=%f", &v) == 1) for (int k = 0; k < 6; ++k) m.area[k] = v; if (std::sscanf(argv[i], "len=%f", &v) == 1) { cfg.lengthCm = v; b.lengthCm = v; t.configure(cfg); g.compute(p, b, t.sections(), (float)t.dx(), m);} }
     std::printf("areas: "); for (float a : m.area) std::printf("%.2f ", a); std::printf("\n");
     for (int mode = 0; mode < 2; ++mode) {
         auto ff = tractFormants(cfg, (Mode)mode, m.area, m.velumArea);

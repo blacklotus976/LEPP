@@ -79,6 +79,7 @@ private:
     Biquad bubLP;                    // rounds off the bubble bus (mono)
     float  swayPhase = 0.0f, flowPhase = 0.0f, wobPhase = 0.0f;
     float  wetTrim   = 1.0f;         // Q level compensation
+    float  mixSm     = 0.7f;         // mix, smoothed per sample (no zipper on the knob)
     float  inEnv     = 0.0f;         // input activity follower → gates bubbles (no bubbling in silence)
 
     std::vector<float> wobL, wobR;   // wobble delay lines

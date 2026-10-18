@@ -128,6 +128,10 @@ int lepp_is_muted(LeppRuntime* rt) {
 int lepp_start_recording(LeppRuntime* rt) {
     return (rt && rt->rt.startRecording()) ? 1 : 0;
 }
+int lepp_start_recording_format(LeppRuntime* rt, int format) {
+    if (!rt || format < 0 || format > 4) return 0;
+    return rt->rt.startRecording((lepp_rec::SampleFormat)format) ? 1 : 0;
+}
 void lepp_stop_recording(LeppRuntime* rt) {
     if (rt) rt->rt.stopRecording();
 }

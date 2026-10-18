@@ -121,7 +121,7 @@ void WaterEffect::reset() {
     lpL.reset(); lpR.reset(); bubLP.reset();
     std::fill(wobL.begin(), wobL.end(), 0.0f);
     std::fill(wobR.begin(), wobR.end(), 0.0f);
-    wobPos = 0; wobPhase = swayPhase = flowPhase = 0.0f; bubbleClock = 0.0f;
+    wobPos = 0; wobPhase = swayPhase = flowPhase = 0.0f; bubbleClock = 0.0f; mixSm = mix;
     for (auto& b : pool) b.on = false;
     for (auto& a : spL) a.reset(); for (auto& a : spR) a.reset();
 }
@@ -176,8 +176,7 @@ void WaterEffect::updateModulators(int blockLen) {
 
 void WaterEffect::process(float* buffer, size_t frameCount) {
     ampEnableFTZ();
-    if (m_uiDirty.exchange(false)) { std::lock_guard<std::mutex> lk(m_uiMutex); }
-    updateModulators((int)frameCount);
+    m_uiDirty.store(false, std::memory_order_relaxed);
 
     const int   wsz      = (int)wobL.size();
     const float wobBase  = (float)(sr * 0.028);                 // 28 ms centre
@@ -186,10 +185,20 @@ void WaterEffect::process(float* buffer, size_t frameCount) {
     const float spawnEvery = (float)sr / max(0.3f, bubbleRate);
     const float drv      = 1.0f + drive * 3.0f;                 // saturation amount
     const float drvNorm  = 1.0f / std::tanh(drv);
+    const float mixSmK   = 1.0f - std::exp(-1.0f / (0.020f * (float)sr));   // ~20 ms mix glide
+
+    // The sweep and the tremolo advance every kModStep samples, not once per
+    // host block: at a 2048-frame block (43 ms) they moved in audible stairs
+    // and the tremolo gain jumped at every block boundary.
+    constexpr size_t kModStep = 32;
+    for (size_t s0 = 0; s0 < frameCount; s0 += kModStep) {
+    const size_t s1 = std::min(frameCount, s0 + kModStep);
+    updateModulators((int)(s1 - s0));
     // slow current tremolo depth
     const float flowG    = 1.0f - flow * (0.5f - 0.5f * std::sin(flowPhase));
 
-    for (size_t i = 0; i < frameCount; ++i) {
+    for (size_t i = s0; i < s1; ++i) {
+        mixSm += mixSmK * (mix - mixSm);
         float dryL = buffer[2*i], dryR = buffer[2*i+1];
 
         // ── Input activity follower (fast attack, slow release) ──────────────
@@ -249,7 +258,8 @@ void WaterEffect::process(float* buffer, size_t frameCount) {
 
         // ── Flow (slow current tremolo) + mix ─────────────────────────────────
         mL *= flowG; mR *= flowG;
-        buffer[2*i]   = std::clamp(dryL*(1.0f-mix) + mL*mix, -1.0f, 1.0f);
-        buffer[2*i+1] = std::clamp(dryR*(1.0f-mix) + mR*mix, -1.0f, 1.0f);
+        buffer[2*i]   = std::clamp(dryL*(1.0f-mixSm) + mL*mixSm, -1.0f, 1.0f);
+        buffer[2*i+1] = std::clamp(dryR*(1.0f-mixSm) + mR*mixSm, -1.0f, 1.0f);
+    }
     }
 }

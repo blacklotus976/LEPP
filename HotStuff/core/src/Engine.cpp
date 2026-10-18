@@ -1,7 +1,8 @@
-#include "hotstuff/Engine.h"
+﻿#include "hotstuff/Engine.h"
 #include "hotstuff/Phonemes.h"
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 
 namespace hotstuff {
 
@@ -58,7 +59,7 @@ void Engine::prepare(double sampleRate) {
     }
     TractConfig cfg;
     cfg.sampleRate = sampleRate;
-    cfg.lengthCm = m_s.body.lengthCm;
+    cfg.lengthCm = tractLengthCm(m_s);
     m_tract.configure(cfg);
     m_tract.setMode(m_s.mode);
     m_areas.assign(m_tract.sections(), 3.f);
@@ -215,16 +216,16 @@ void Engine::control() {
     const float dtMs = 1000.f * kControlEvery / (float)m_fs;
     const float dt = dtMs * 0.001f;
 
-    // ── Pick up UI changes (never block the audio thread) ──────────────────
+    // â”€â”€ Pick up UI changes (never block the audio thread) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     if (m_settingsDirty.load() && m_settingsMx.try_lock()) {
         Settings ns = m_pending;
         m_settingsDirty = false;
         m_settingsMx.unlock();
-        bool reconf = std::fabs(ns.body.lengthCm - m_s.body.lengthCm) > 1e-3f;
+        bool reconf = std::fabs(tractLengthCm(ns) - tractLengthCm(m_s)) > 1e-3f;
         m_s = ns;
         if (reconf) {          // tract length changes the section count (rare, user action)
             TractConfig cfg = m_tract.config();
-            cfg.lengthCm = m_s.body.lengthCm;
+            cfg.lengthCm = tractLengthCm(m_s);
             m_tract.configure(cfg);
             m_areas.assign(m_tract.sections(), 3.f);
         }
@@ -242,13 +243,13 @@ void Engine::control() {
 
     if (m_panic.exchange(false)) { m_state = PedalState::Idle; m_event = -1; m_wetTgt = 0; m_wetMix = 0; }
 
-    // ── Timed pedal (a show that runs itself) ─────────────────────────────
+    // â”€â”€ Timed pedal (a show that runs itself) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     if (m_s.autoPedalSec > 0.f) {
         m_autoPedalMs += dtMs;
         if (m_autoPedalMs >= m_s.autoPedalSec * 1000.f) { m_autoPedalMs = 0; m_pedalCount.fetch_add(1); }
     } else m_autoPedalMs = 0;
 
-    // ── Pedal presses ─────────────────────────────────────────────────────
+    // â”€â”€ Pedal presses â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     const int presses = m_pedalCount.load();
     while (m_pedalSeen != presses) {
         ++m_pedalSeen;
@@ -272,7 +273,7 @@ void Engine::control() {
         }
     }
 
-    // ── State machine + event clock ───────────────────────────────────────
+    // â”€â”€ State machine + event clock â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     const Event* ev = (m_lib && m_event >= 0 && m_event < (int)m_lib->events.size()) ? &m_lib->events[m_event] : nullptr;
     switch (m_state) {
         case PedalState::Armed:
@@ -295,7 +296,7 @@ void Engine::control() {
         }
     }
 
-    // ── Targets ───────────────────────────────────────────────────────────
+    // â”€â”€ Targets â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     Pose tgt; uint32_t mask = 0; int seg = -1;
     const bool live = m_s.livePose;
     if (live) {
@@ -306,9 +307,42 @@ void Engine::control() {
     } else {
         tgt = restPose();     // idle: a relaxed, slightly open mouth shapes the sound
     }
+    // Formant tuning: map the note (octaves from G3) to jaw, spread and rounding.
+    if (const float ft = std::clamp(m_s.formantTune, 0.f, 1.f); ft > 0.f && m_f0Est > 0.f) {
+        const float k = std::clamp(std::log2(m_f0Est / 196.f) / 1.5f, -1.f, 1.f);
+        tgt[JAW]        += ft * 0.35f * k;
+        tgt[LIP_SPREAD] += ft * 0.6f * std::max(k, 0.f);
+        tgt[LIP_UPPER]  += ft * 0.5f * std::max(k, 0.f);
+        tgt[LIP_ROUND]  += ft * 0.6f * std::max(-k, 0.f);
+    }
+    // Liveliness: smooth random drift (~1-4 Hz) on the big articulators, a few
+    // percent of their range -- a held vowel breathes instead of freezing.
+    if (const float lv = std::clamp(m_s.liveliness, 0.f, 1.f); lv > 0.f) {
+        static constexpr int kArts[] = { JAW, TB_X, TB_Y, TIP_UP, LIP_ROUND, LIP_SPREAD };
+        static constexpr float kAmt[] = { 0.04f, 0.07f, 0.07f, 0.05f, 0.05f, 0.05f };
+        const float a = 1.f - std::exp(-dt * 6.2831853f * 2.5f);
+        for (int i = 0; i < 6; ++i) {
+            const int art = kArts[i];
+            m_wander1[art] += a * (noise() * 2.2f - m_wander1[art]);
+            m_wander2[art] += a * (m_wander1[art] - m_wander2[art]);
+            tgt[art] += lv * kAmt[i] * m_wander2[art] * 3.f;
+        }
+    }
 
     const auto& tab = phonemeTable();
     const PhonemeDef* ph = (ev && seg >= 0) ? &tab[ev->segments[seg].phoneme] : nullptr;
+    // Jet turbulence peaks near the Strouhal frequency 0.2 U/d; air through a
+    // smaller opening A moves faster (U/A) past a smaller d (~sqrt A), so the
+    // peak scales as A^-1.5: S (a narrow groove) is brightest, SH (wider) darker.
+    if (ph && ph->kind == PKind::Fricative) {
+        // At the lips or teeth (F, V, TH, DH) there is no cavity in front to
+        // colour it: the noise radiates straight out, flat -- why they are weak
+        // and bright. Behind the teeth the jet's own peak applies.
+        const bool front = ph->place && (!std::strcmp(ph->place, "lips") || !std::strcmp(ph->place, "teeth"));
+        const float fc = front ? 12000.f
+                               : std::clamp(6000.f * std::pow(0.05f / std::max(ph->constrictArea, 0.01f), 1.5f), 1800.f, 12000.f);
+        m_sibCoef = 1.f - std::exp(-TWO_PI * fc / (float)m_fs);
+    }
 
     // Segment change: releases of stops make a burst; voiceless ones aspirate.
     if (seg != m_seg) {
@@ -325,7 +359,7 @@ void Engine::control() {
         m_seg = seg;
     }
 
-    // ── Articulator dynamics ──────────────────────────────────────────────
+    // â”€â”€ Articulator dynamics â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     for (int a = 0; a < ART_COUNT; ++a) {
         float w = omegaOf(a);
         float acc = w * w * (tgt[a] - m_pos[a]) - 2.f * w * m_vel[a];
@@ -345,7 +379,7 @@ void Engine::control() {
         m_actVel += acc * dt; m_act = std::clamp(m_act + m_actVel * dt, 0.f, 1.f);
     }
 
-    // ── Sources ───────────────────────────────────────────────────────────
+    // â”€â”€ Sources â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     bool voiced = live ? true : (ev ? ev->voice : true);    // idle: the input passes through the relaxed mouth
     // Guitar-is-air: the guitar is the breath; voiceless consonants do not
     // switch it off -- the mouth shape (near-sealed lips, closures) does the work.
@@ -359,11 +393,69 @@ void Engine::control() {
     if (m_aspMsLeft > 0) aspTgt = 0.6f;
     m_aspAmp += (aspTgt - m_aspAmp) * 0.3f;
 
-    // ── Geometry -> areas -> tube ─────────────────────────────────────────
+    // â”€â”€ Geometry -> areas -> tube â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     // The body's limits apply to what is simulated and what is drawn.
-    m_pos = applyAnatomy(m_pos, m_s.body);
-    m_geo.compute(m_pos, m_s.body, m_tract.sections(), m_shape);
+    bool hit = false;
+    m_pos = applyAnatomy(m_pos, m_s.body, &hit);
+    // A new contact (tongue reaches a lip corner, lips meet it): one transient.
+    if (hit && !m_hitPrev) { m_contactEnv = 1.f; m_contactIdx = m_tract.sections() - 1; }
+    m_hitPrev = hit;
+    m_tract.setKinetic(std::clamp(m_s.airflow, 0.f, 1.f), std::clamp(m_s.pressureDrive, 0.f, 1.f));
+    m_geo.compute(m_pos, m_s.body, m_tract.sections(), (float)m_tract.dx(), m_shape);
     for (int i = 0; i < m_tract.sections(); ++i) m_areas[i] = m_shape.area[i];
+    // Around the teeth: interdental gaps (~0.08 cm^2) always, plus the cheek
+    // corridor that a spread mouth opens (up to ~0.35 cm^2).
+    // Junction j sits between sections j-1 and j: going around the teeth
+    // sections means from the junction after the last section behind them to
+    // the junction before the first section in front of them.
+    // Puffed cheeks: the oral cavity (from the back of the mouth to behind the
+    // teeth) widens; the throat and the lips are unchanged.
+    if (const float pf = m_puffSmooth; pf > 1e-4f && m_shape.teethFrom > 0) {
+        const int i0 = m_tract.indexAtCm(9.64 * tractLengthCm(m_s) / Geometry::kNominalLength);
+        for (int i = std::max(0, i0); i <= m_shape.teethFrom; ++i) m_areas[i] *= 1.f + 1.5f * pf;
+    }
+    // Bellows: the oral volume V = sum(A dx) behind the teeth. Puffing then
+    // thinning the cheeks changes it; the air it moves, U = -dV/dt, is pushed
+    // through the mouth (and heard) -- the cheeks as a pump.
+    if (m_shape.teethFrom > 0) {
+        const int i0 = std::max(0, m_tract.indexAtCm(9.64 * tractLengthCm(m_s) / Geometry::kNominalLength));
+        // Only the CHEEKS pump. The air they move is U = -dV/dt with the extra
+        // volume dV = 1.5 * V0 * d(puff): V0 is the oral volume, smoothed (summing
+        // sections directly jumped whenever the jaw moved the teeth's index).
+        float V = 0.f;
+        for (int i = i0; i <= m_shape.teethFrom; ++i) V += m_shape.area[i] * (float)m_tract.dx();
+        m_oralVolSmooth += (1.f - std::exp(-dt / 0.2f)) * (V - m_oralVolSmooth);
+        // Cheeks are tissue: the puff glides (~60 ms). Its setting arrives in
+        // steps (one per audio block from a host or slider); differentiating the
+        // steps directly gave a spike per block -- a 100 Hz buzz of fake air.
+        m_puffSmooth += (1.f - std::exp(-dt / 0.06f)) * (std::clamp(m_s.cheekPuff, 0.f, 1.f) - m_puffSmooth);
+        const float puff = m_puffSmooth;
+        const float U = m_oralVolPrev < 0.f ? 0.f : -1.5f * m_oralVolSmooth * (puff - m_oralVolPrev) / dt;   // cm^3/s
+        m_oralVolPrev = puff;
+        // Only the fast part is sound: a slow puff becomes static pressure (not
+        // modelled -- the tube is acoustic), and below ~20 Hz it is felt, not heard. High-pass at 20 Hz.
+        m_bellowsLp += (1.f - std::exp(-dt * 6.2831853f * 20.f)) * (U - m_bellowsLp);
+        m_tract.setVolumeSource((i0 + m_shape.teethFrom) / 2, std::clamp((U - m_bellowsLp) * 0.0005f, -0.2f, 0.2f));
+    }
+    m_tract.setWhistle(std::clamp(m_s.whistle, 0.f, 1.f));
+    if (m_shape.teethFrom > 0 && m_shape.teethTo > m_shape.teethFrom)
+        m_tract.setTeethBypass(m_shape.teethFrom + 1, m_shape.teethTo,
+                               0.08f + 0.35f * std::clamp(m_pos[LIP_SPREAD], 0.f, 1.f), 2.5f);
+    // Metal throat: narrowed epilarynx (first ~2 cm above the folds) and a
+    // tightened pharynx. Only the shape -- the source part is in process().
+    if (const float mt = std::clamp(m_s.metal, 0.f, 1.f); mt > 0.f) {
+        const float dx = (float)m_tract.dx();
+        for (int i = 0; i < m_tract.sections(); ++i) {
+            const float s = (i + 0.5f) * dx;
+            // The ring (a strong resonance near 3 kHz) needs CONTRAST: a narrow
+            // epilarynx opening into a wide pharynx -- its area ratio below
+            // ~1/6 makes the epilarynx resonate on its own (Sundberg's singer's
+            // formant; Titze & Story). Narrowing both, as a first try did,
+            // removed the contrast and the ring with it.
+            if (s < 2.0f)      m_areas[i] *= 1.f - 0.85f * mt;     // epilarynx: ~0.8 -> ~0.12 cm^2
+            else if (s < 6.0f) m_areas[i] *= 1.f + 0.60f * mt;     // pharynx opens
+        }
+    }
     // Trill: the ridge constriction opens and closes ~27 times a second. Each
     // cycle: a short contact (~1/3, sealed) and a longer open phase; edges are
     // smoothed so the filter glides, it never clicks.
@@ -399,7 +491,7 @@ void Engine::control() {
     }
     m_tract.setTargets(m_areasSmooth.data(), m_velSmooth, kControlEvery * m_tract.config().oversample);
 
-    // ── Publish for the UI ────────────────────────────────────────────────
+    // â”€â”€ Publish for the UI â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     if (m_viewMx.try_lock()) {
         m_view.state = m_state;
         m_view.eventIndex = m_event;
@@ -428,7 +520,10 @@ void Engine::process(const float* in, float* out, size_t n) {
     const float ch = m_s.mode == Mode::A_Mouth ? 1.f : std::clamp(m_s.character, 0.f, 1.f);
     m_tract.setRadiation(ch);
     // Removing the radiation tilt removes ~(1-c)*14 dB of gain; compensate.
-    const float makeup = std::pow(10.f, (m_s.makeupDb + m_s.outputGainDb - 14.f * (1.f - ch)) / 20.f);
+    // The narrowed throat of the metal setting chokes ~11 dB at 0.85 (measured
+    // on the reel): compensate so a scream is as loud as the clean voice.
+    const float makeup = std::pow(10.f, (m_s.makeupDb + m_s.outputGainDb - 14.f * (1.f - ch)
+                                         + 13.f * std::clamp(m_s.metal, 0.f, 1.f)) / 20.f);
     // Source tilt: a guitar falls ~6 dB/oct, a glottis ~12 dB/oct. brightness
     // < 0 blends toward a 700 Hz one-pole (glottal-like), > 0 pre-emphasises.
     const float pre = 0.95f * std::clamp(m_s.brightness, 0.f, 1.f);
@@ -438,6 +533,9 @@ void Engine::process(const float* in, float* out, size_t n) {
     // grow with frequency; the lossless KL upper modes are tamed by a gentle
     // 1-pole at 7 kHz on the radiated sound.
     const float hfA = std::exp(-TWO_PI * 7000.f / (float)m_fs);
+    const float ffA = 1.f - std::exp(-TWO_PI * 600.f / (float)m_fs);      // fundamental finder for the false folds
+    const float contactDecay = std::exp(-1.f / (0.003f * (float)m_fs));
+    const float ffSmooth = 1.f - std::exp(-1.f / (0.0006f * (float)m_fs)); // fold closing ramp (~0.6 ms)
 
     for (size_t i = 0; i < n; ++i) {
         if (m_ctl == 0) control();
@@ -445,6 +543,18 @@ void Engine::process(const float* in, float* out, size_t n) {
 
         const float x = in[i];
         const float ax = std::fabs(x);
+        // Note finder: period between rising zero crossings of the low-passed
+        // input, smoothed; only while playing.
+        if (m_s.formantTune > 0.f) {
+            m_ptLp += ffA * (x - m_ptLp);
+            ++m_ptSince;
+            if (m_ptPrev <= 0.f && m_ptLp > 0.f) {
+                const float f = (float)m_fs / (float)std::max(1, m_ptSince);
+                if (f > 50.f && f < 1400.f && m_env > 0.003f) m_f0Est = m_f0Est <= 0.f ? f : m_f0Est + 0.08f * (f - m_f0Est);
+                m_ptSince = 0;
+            }
+            m_ptPrev = m_ptLp;
+        }
         m_env += (ax > m_env ? m_envAtk : m_envRel) * (ax - m_env);
         m_envSlow += 0.002f * (m_env - m_envSlow);
 
@@ -456,7 +566,22 @@ void Engine::process(const float* in, float* out, size_t n) {
         const float xs = x;                 // the sound enters the throat as it is
         m_tiltLp = tiltA * m_tiltLp + (1.f - tiltA) * xs;
         const float shaped = xs + darken * (4.f * m_tiltLp - xs);       // 4x: keep the level comparable
-        const float src = (shaped - pre * m_preState) * m_voice;
+        float src = (shaped - pre * m_preState) * m_voice;
+        // Metal: the false folds close on every other cycle of the source
+        // (period doubling -> the sub-octave growl), with random depth per
+        // cycle (jitter -> roughness). The cycle is found from the source
+        // itself, so no pitch tracker and no latency.
+        if (const float mt = std::clamp(m_s.metal, 0.f, 1.f); mt > 0.f) {
+            m_ffLp += ffA * (xs - m_ffLp);
+            if (m_ffPrev <= 0.f && m_ffLp > 0.f) {
+                m_ffToggle ^= 1;
+                const float depth = mt * (0.55f + 0.25f * noise());
+                m_ffTarget = m_ffToggle ? 1.f - std::clamp(depth, 0.f, 0.95f) : 1.f;
+            }
+            m_ffPrev = m_ffLp;
+            m_ffGain += ffSmooth * (m_ffTarget - m_ffGain);
+            src *= m_ffGain;
+        }
         m_preState = shaped;
 
         // Noise sources -- their air comes from your playing (envelope).
@@ -472,8 +597,27 @@ void Engine::process(const float* in, float* out, size_t n) {
             m_burstEnv *= burstDecay;
         }
         fricS += hp * m_fric * air * 0.9f;
+        // Sibilance: the guitar as the air through the constriction. Envelope
+        // (how hard you play) plus the waveform itself (|x|: it pulses at the
+        // note, like a voiced fricative), only while a fricative is active.
+        // Jet turbulence is not white: it peaks near the Strouhal frequency
+        // (~0.2 U/d, a few kHz) and falls above -- two poles at ~5 kHz on the
+        // high-passed noise. The cavity in front of the constriction then
+        // colours it (that is what makes S bright and rounded SH darker).
+        m_sibLp1 += m_sibCoef * (hp - m_sibLp1);
+        m_sibLp2 += m_sibCoef * (m_sibLp1 - m_sibLp2);
+        if (m_fric > 0.01f && m_s.sibilance > 0.f)
+            fricS += m_sibLp2 * m_fric * std::clamp(m_s.sibilance, 0.f, 1.f) * (0.6f * m_env + 0.4f * ax) * 3.0f;
+        // Contact: ~3 ms of high-passed noise at the lips, as loud as you play.
+        if (m_contactEnv > 0.01f) {
+            fricS += hp * m_contactEnv * std::clamp(m_s.contact, 0.f, 1.f) * 1.5f * std::max(m_env, m_envSlow);
+            idx = m_contactIdx;
+            m_contactEnv *= contactDecay;
+        }
         m_aspLp = aspA * m_aspLp + (1.f - aspA) * wn;
-        const float asp = m_aspLp * m_aspAmp * air * 1.2f;
+        float asp = m_aspLp * m_aspAmp * air * 1.2f;
+        // Metal: turbulence at the narrowed throat, its air from your playing.
+        if (m_s.metal > 0.f) asp += m_aspLp * m_env * 0.35f * std::clamp(m_s.metal, 0.f, 1.f);
 
         float y = m_tract.processSample(src, fricS, asp, idx) * makeup;
         m_hfLp = hfA * m_hfLp + (1.f - hfA) * y;
