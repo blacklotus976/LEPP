@@ -282,7 +282,7 @@ float Tract::step(const Drive& d) {
     // Whistle jet (see setWhistle): acoustic flow at the lips, delayed by the
     // jet's travel across the gap, deflects the jet; the jet saturates (it can
     // only swing so far: tanh) and drives a pressure dipole at the lip edge.
-    // A whisper of turbulence lets the oscillation start on its own.
+    // The guitar's own signal starts the oscillation (no noise seed).
     if (m_whistle > 0.f) {
         const int L = n - 1;
         const float A = std::max(m_A[L], kMinArea);
@@ -306,9 +306,8 @@ float Tract::step(const Drive& d) {
         const float vd = m_jetBuf[(size_t)((m_jetPos - D + (int)m_jetBuf.size()) % (int)m_jetBuf.size())];
         m_jetPos = (m_jetPos + 1) % (int)m_jetBuf.size();
         m_jetLp += 0.35f * (vd - m_jetLp);                                         // a jet's finite bandwidth
-        m_jetRng ^= m_jetRng << 13; m_jetRng ^= m_jetRng >> 17; m_jetRng ^= m_jetRng << 5;
-        const float turb = (float)(int32_t)m_jetRng * (1.0f / 2147483648.0f);
-        const float src = m_whistle * (-0.6f * std::tanh(8.f * m_jetLp) + 0.003f * turb);
+        // The guitar (the drive at the source end) is what starts it: no noise.
+        const float src = m_whistle * (-0.6f * std::tanh(8.f * m_jetLp) + 0.02f * d.source);
         m_jR[L] += 0.5f * src;
         m_jL[L] -= 0.5f * src;
     }

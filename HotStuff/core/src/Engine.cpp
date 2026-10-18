@@ -1,8 +1,25 @@
-﻿#include "hotstuff/Engine.h"
+#include "hotstuff/Engine.h"
 #include "hotstuff/Phonemes.h"
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#if defined(__SSE__) || defined(_M_X64) || defined(_M_IX86)
+#include <xmmintrin.h>
+#define HOTSTUFF_FTZ 1
+#endif
+
+namespace {
+// Denormals (tiny decaying values in the tube and filters) cost ~100x per
+// operation on x86. Flush them to zero for this block, then give the host
+// its own float mode back.
+struct DenormalGuard {
+#ifdef HOTSTUFF_FTZ
+    unsigned int saved = _mm_getcsr();
+    DenormalGuard() { _mm_setcsr(saved | 0x8040u); }   // FTZ | DAZ
+    ~DenormalGuard() { _mm_setcsr(saved); }
+#endif
+};
+}
 
 namespace hotstuff {
 
@@ -139,6 +156,47 @@ float Engine::lfoValue(const Lfo& l, float tSec) const {
     return l.offset + l.depth * v;
 }
 
+// Natural timing (Settings::naturalTiming): consonants get their intrinsic
+// durations (never longer than written; a run like "ssss" stretches with
+// sqrt of its length), vowels share what is left in proportion to their
+// written lengths. Trills keep their time (that is how long the R rolls).
+void Engine::buildTimeWarp() {
+    m_warpT1.clear();
+    if (!m_lib || m_event < 0 || m_event >= (int)m_lib->events.size()) return;
+    const Event& e = m_lib->events[m_event];
+    const size_t n = e.segments.size();
+    if (!m_s.naturalTiming || n < 2) { for (auto& s : e.segments) m_warpT1.push_back(s.t1); return; }
+    const auto& tab = phonemeTable();
+    const float total = e.segments.back().t1 - e.segments.front().t0;
+    // A written "unit": the shortest segment's length (one letter).
+    float unit = 1e9f; for (auto& s : e.segments) unit = std::min(unit, s.t1 - s.t0);
+    unit = std::max(unit, 1.f);
+    std::vector<float> d(n); float fixed = 0.f, vowelWritten = 0.f;
+    for (size_t i = 0; i < n; ++i) {
+        const float w = e.segments[i].t1 - e.segments[i].t0;
+        float intrinsic = -1.f;
+        switch (tab[e.segments[i].phoneme].kind) {
+            case PKind::Stop:        intrinsic = 70.f;  break;
+            case PKind::Fricative:   intrinsic = 110.f; break;
+            case PKind::Nasal:       intrinsic = 75.f;  break;
+            case PKind::Approximant: intrinsic = 60.f;  break;
+            case PKind::Aspirate:    intrinsic = 60.f;  break;
+            default: break;                                   // vowels, silence, trills: written time
+        }
+        if (intrinsic > 0.f) { d[i] = std::min(w, intrinsic * std::sqrt(std::max(1.f, w / unit))); fixed += d[i]; }
+        else if (tab[e.segments[i].phoneme].kind == PKind::Vowel) { d[i] = -w; vowelWritten += w; }
+        else { d[i] = w; fixed += w; }
+    }
+    const float vowelTime = std::max(0.f, total - fixed);
+    float t = e.segments.front().t0;
+    for (size_t i = 0; i < n; ++i) {
+        const float len = d[i] < 0.f ? (vowelWritten > 0.f ? -d[i] / vowelWritten * vowelTime : 0.f) : d[i];
+        t += len;
+        m_warpT1.push_back(t);
+    }
+    if (vowelWritten <= 0.f) { m_warpT1.clear(); for (auto& s : e.segments) m_warpT1.push_back(s.t1); }
+}
+
 void Engine::targetsAt(float tMs, Pose& tgt, uint32_t& mask, int& segIdx) {
     tgt = restPose();
     mask = 0;
@@ -149,7 +207,8 @@ void Engine::targetsAt(float tMs, Pose& tgt, uint32_t& mask, int& segIdx) {
     if (!e.segments.empty()) {
         int n = (int)e.segments.size();
         segIdx = n - 1;
-        for (int i = 0; i < n; ++i) if (tMs < e.segments[i].t1) { segIdx = i; break; }
+        const bool warp = (int)m_warpT1.size() == n;
+        for (int i = 0; i < n; ++i) if (tMs < (warp ? m_warpT1[(size_t)i] : e.segments[i].t1)) { segIdx = i; break; }
         const PhonemeDef& ph = tab[e.segments[segIdx].phoneme];
         // Coarticulation: what this gesture does not control moves toward
         // the nearest vowel (next one first -- anticipation).
@@ -190,6 +249,7 @@ void Engine::startEvent(int idx, bool /*fromSilence*/) {
     m_event = std::clamp(idx, 0, (int)m_lib->events.size() - 1);
     m_t = 0; m_silentMs = 0;
     m_state = PedalState::Running;
+    buildTimeWarp();
     m_wetTgt = 1.f;
     // Form the first sound AT the note: snap to the first target instead of
     // sliding in from rest (the 'F' must exist when the pick hits).
@@ -514,6 +574,7 @@ void Engine::control() {
 }
 
 void Engine::process(const float* in, float* out, size_t n) {
+    DenormalGuard ftz;
     const float smooth4ms = 1.f - std::exp(-1.f / (0.004f * (float)m_fs));
     const float wetStep = 1.f / (0.015f * (float)m_fs);
     const float burstDecay = std::exp(-1.f / (0.008f * (float)m_fs));
@@ -590,7 +651,17 @@ void Engine::process(const float* in, float* out, size_t n) {
         m_preState = shaped;
 
         // Noise sources -- their air comes from your playing (envelope).
-        const float wn = noise();
+        // "Air" made of the guitar itself, never noise: its waveform
+        // differentiated (+6 dB/oct) and folded (x|x| creates its upper
+        // harmonics), normalised by how hard you play. Consonant hiss, bursts
+        // and rasp are then the guitar's own top harmonics -- pitched and
+        // rhythmic with your note, as in a real talk box -- and silence in is
+        // silence out.
+        // Second difference (+12 dB/oct, like pressure -> particle acceleration)
+        // of the folded signal: its energy sits where hiss lives, not at the note.
+        const float fold = x * std::fabs(x) * 4.f + x;
+        const float d2 = fold - 2.f * m_airPrev + m_airPrev2; m_airPrev2 = m_airPrev; m_airPrev = fold;
+        const float wn = std::clamp(d2 * 12.f / (m_env + 0.002f), -3.f, 3.f) * 0.33f;
         const float hp = hpA * (m_hpState + wn - m_hpPrev);
         m_hpState = hp; m_hpPrev = wn;
         float fricS = 0.f; int idx = m_fricIdx;

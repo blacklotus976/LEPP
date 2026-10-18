@@ -39,6 +39,9 @@ Runtime::~Runtime() {
     saveEffectSettings();
     if (m_api) { m_api->setLooper(nullptr); closeScreens(m_api.get()); }
     m_api.reset();
+    // The effect instances died with the API; flushPendingDestroy() below
+    // would otherwise save settings through those pointers (fuzz seeds 8/9/14).
+    for (auto& e : m_effects) e.raw = nullptr;
     teardownGraphics();
     flushPendingDestroy();
 }
@@ -135,6 +138,10 @@ std::string Runtime::installAudioAPI(const std::string& name, int rate) {
         const bool hadApi = (m_api != nullptr);
         if (m_api) { m_api->setLooper(nullptr); closeScreens(m_api.get()); m_api.reset(); }
         m_retiredApis.clear();
+        // Everything borrowed from the old API is gone now: its effect
+        // instances and its engine (the game would otherwise keep reading it).
+        for (auto& e : m_effects) e.raw = nullptr;
+        repointGame();
         err = attempt(name, rate, api);
         if (!err.empty()) {
             std::unique_ptr<IAudioAPI> back;
@@ -203,6 +210,10 @@ std::string Runtime::setMusicEngine(const std::string& name) {
     musicParams["sample_rate"]    = std::to_string(m_api->getSampleRate() > 0 ? m_api->getSampleRate() : SAMPLE_RATE);
 
     if (!m_api->swapEngine(std::move(engine), musicParams)) {
+        // swapEngine has already destroyed the old engine and installed the
+        // failed one: the game must not keep pointing at the freed one (its
+        // window thread reads it every frame -- fuzz seed 3).
+        repointGame();
         return "Engine '" + name + "' failed to init — keeping previous.";
     }
     m_musicEngineName = name;
@@ -233,6 +244,7 @@ std::string Runtime::setMusicEngineVst3(const std::string& path, const LEPP_VST3
     if (!mismatchMsg.empty()) std::cerr << "[Runtime] " << mismatchMsg << std::endl;
 
     if (!m_api->swapEngine(std::move(engine), {})) {
+        repointGame();   // the old engine is gone (see setMusicEngine)
         return "VST3 engine '" + name + "' failed to init — keeping previous.";
     }
     m_musicEngineName = name;

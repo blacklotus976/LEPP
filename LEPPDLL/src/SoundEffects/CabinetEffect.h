@@ -32,6 +32,7 @@
 #include <atomic>
 #include <memory>
 #include <string>
+#include <thread>
 #include <vector>
 
 class CabinetEffect : public ISoundEffect {
@@ -49,7 +50,9 @@ public:
     std::map<std::string, std::string> currentSettings() const override;
 
 protected:
-    // The UI button: a file picker for the IR (modal; there is no other screen).
+    // The UI button: a file picker for the IR (there is no other screen). It
+    // runs on its own thread so the caller (the host's UI) never blocks; the
+    // destructor closes a picker that is still open.
     bool createScreen() override;
 
 private:
@@ -87,6 +90,9 @@ private:
     std::atomic<Kernel*> m_live{ nullptr };     // audio thread only reads/uses this
     std::atomic<Kernel*> m_next{ nullptr };     // published by loadIR(), taken by process()
     std::atomic<Kernel*> m_trash{ nullptr };    // retired by process(), freed by loadIR()/dtor
+    std::thread m_picker;                        // the open IR file picker, if any
+    std::atomic<unsigned long> m_pickerTid{ 0 }; // its thread id (to close its dialog)
+    std::atomic<bool> m_picking{ false };
     float  m_mix = 1.0f, m_gain = 1.0f;
     double m_sr = 48000.0, m_maxMs = 100.0;
     std::string m_irPath;   // the IR currently loaded (persisted)

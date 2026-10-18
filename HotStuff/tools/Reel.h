@@ -159,9 +159,9 @@ inline std::vector<Scenario> scenarios() {
     //     the mouth's own resonance. Then the tongue moving retunes it, then
     //     whistle and guitar together.
     auto whistlePose = [](float tbx) { Pose p = rest(); p[JAW] = 0.1f; p[TB_X] = tbx; p[TB_Y] = 1.5f; p[LIP_ROUND] = 1.f; p[LIP_PROTRUDE] = 1.f; return p; };
-    { Scenario w; w.name = "whistle_blow"; w.title = "Whistle: breath only, no guitar"; w.seconds = 1.5f; w.whistle = 0.6f; w.silentInput = true;
+    { Scenario w; w.name = "whistle_blow"; w.title = "Whistle, started by the guitar"; w.seconds = 1.5f; w.whistle = 0.6f;
       w.pose = [=](float) { return whistlePose(-0.8f); }; sc.push_back(w); }
-    { Scenario w; w.name = "whistle_tongue_sweep"; w.title = "Whistle, tongue moving front to back"; w.seconds = 2.5f; w.whistle = 0.6f; w.silentInput = true;
+    { Scenario w; w.name = "whistle_tongue_sweep"; w.title = "Whistle, tongue moving front to back"; w.seconds = 2.5f; w.whistle = 0.6f;
       w.pose = [=](float t) { return whistlePose(1.5f - 2.3f * std::clamp(t / 2.3f, 0.f, 1.f)); }; sc.push_back(w); }
     { Scenario w; w.name = "whistle_with_guitar"; w.title = "Whistle and guitar together"; w.seconds = 2.f; w.whistle = 0.4f;
       w.pose = [=](float) { return whistlePose(-0.8f); }; sc.push_back(w); }

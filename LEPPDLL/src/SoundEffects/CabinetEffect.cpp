@@ -93,6 +93,15 @@ std::string pickWavFile() {
 CabinetEffect::CabinetEffect() : m_fft(std::make_unique<Fft>()) {}
 
 CabinetEffect::~CabinetEffect() {
+    if (m_picker.joinable()) {
+        // Close a picker that is still open (its windows belong to its thread).
+        while (m_picking.load()) {
+            if (const DWORD tid = m_pickerTid.load())
+                EnumThreadWindows(tid,[](HWND w, LPARAM) -> BOOL { PostMessageW(w, WM_CLOSE, 0, 0); return TRUE; }, 0);
+            Sleep(20);
+        }
+        m_picker.join();
+    }
     delete m_live.exchange(nullptr);
     delete m_next.exchange(nullptr);
     delete m_trash.exchange(nullptr);
@@ -121,12 +130,18 @@ bool CabinetEffect::init(const std::map<std::string, std::string>& params, int s
 }
 
 bool CabinetEffect::createScreen() {
-    const std::string path = pickWavFile();
-    if (!path.empty() && loadIR(path)) {
-        std::ofstream f(rememberFile(), std::ios::trunc);
-        f << path << "\n";
-    }
-    return false;   // the picker was the whole "screen"
+    if (m_picking.exchange(true)) return false;          // one picker at a time
+    if (m_picker.joinable()) m_picker.join();            // the previous one has finished
+    m_picker = std::thread([this] {
+        m_pickerTid.store(GetCurrentThreadId());
+        const std::string path = pickWavFile();
+        if (!path.empty() && loadIR(path)) {
+            std::ofstream f(rememberFile(), std::ios::trunc);
+            f << path << "\n";
+        }
+        m_picking.store(false);
+    });
+    return false;   // the picker is the whole "screen"
 }
 
 bool CabinetEffect::loadIR(const std::string& path) {

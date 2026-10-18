@@ -87,6 +87,11 @@ struct Settings {
     // guitar's own waveform and is silent when you stop. Independent of
     // noiseGain (that one adds breath everywhere).
     float sibilance = 0.7f;        // 0..1
+    // Natural timing: consonants take their real durations (a stop ~70 ms,
+    // a fricative ~110 ms...), vowels share the rest -- instead of every
+    // letter lasting the same, which is what sounds robotic. Scripts keep
+    // their own time units; this only warps how they are played.
+    bool  naturalTiming = true;
 };
 
 // What the UI shows (published by the audio thread, read lock-free).
@@ -205,6 +210,9 @@ private:
     float m_oralVolSmooth = 20.f;  // bellows: oral volume (cm^3), smoothed
     float m_puffSmooth = 0.f;      // cheek puff, gliding like tissue
     float m_sibLp1 = 0.f, m_sibLp2 = 0.f;   // jet turbulence spectrum
+    float m_airPrev = 0.f, m_airPrev2 = 0.f; // "air" from the guitar: previous folded samples
+    std::vector<float> m_warpT1;            // natural timing: segment ends for the current event
+    void  buildTimeWarp();
     float m_sibCoef = 0.48f;                // its corner (set per fricative from the constriction)
     // note finder for formant tuning: positive zero crossings of a low-passed input
     float m_ptLp = 0.f, m_ptPrev = 0.f, m_f0Est = 0.f; int m_ptSince = 0;

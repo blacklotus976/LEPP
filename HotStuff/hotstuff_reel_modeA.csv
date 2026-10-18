@@ -66,7 +66,7 @@ start_s,note_hz,name,title
 94.300,110.00,tongue_out_lips_around,"Tongue out, lips closed around it"
 96.050,130.81,whistle_shape,"Whistle position (no breath: the guitar is the air)"
 97.800,146.83,trill_rrr,"say 'arrrrrrrrrrra'"
-100.050,164.81,whistle_blow,"Whistle: breath only, no guitar"
+100.050,164.81,whistle_blow,"Whistle, started by the guitar"
 101.800,196.00,whistle_tongue_sweep,"Whistle, tongue moving front to back"
 104.550,220.00,whistle_with_guitar,"Whistle and guitar together"
 106.800,196.00,wah_fast,"Wah: oo-aa at 2 Hz (a wah pedal rocked by the mouth)"

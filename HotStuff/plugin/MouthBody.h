@@ -48,6 +48,10 @@ public:
     const std::string& error() const { return m_error; }
     // Advance the physics by dt seconds toward the given (anatomy-limited) pose.
     void step(const hotstuff::Pose& p, float dt);
+    // Real-time budget: at most this many XPBD substeps per step (the viewer
+    // lowers it when the CPU cannot keep up, so tissue time = wall time).
+    int  maxSubsteps = 1 << 20;
+    int  lastSubsteps() const { return m_lastSub; }
     // Settle: run until still (for tests / first frame).
     void settle(const hotstuff::Pose& p, float seconds = 0.6f) { for (int i = 0; i < (int)(seconds * 120); ++i) step(p, 1.f / 120.f); }
     const std::vector<BodyPart>& parts() const { return m_parts; }
@@ -76,6 +80,7 @@ public:
     void dumpNodes(int body, const char* path) const;
 
 private:
+    int m_lastSub = 0;
     struct Soft {
         int n = 0, nt = 0;
         std::vector<float> X, x, xp, v, invM, wj, restPhiS, restPhiJ, restPhiLs, restPhiLj;

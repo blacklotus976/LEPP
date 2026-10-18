@@ -754,8 +754,14 @@ void MouthBody::step(const Pose& p, float dt) {
     applyMuscles(p, dt);
     // Jaw: same full range as the asset always had (22 deg hinge, sim 0..0.62).
     const float target = std::clamp(p[JAW], 0.f, 1.f) * 0.62f * 22.f * kPi / 180.f;
-    const int n = std::max(1, (int)std::ceil(dt * 60.f * kSub));
-    const float h = dt / n;
+    // The substep size stays fixed (that is what keeps XPBD stable); when the
+    // real-time budget is short, fewer of them run. Muscles and jaw still
+    // follow the full dt, so the shape keeps time with the sound and only the
+    // tissue's settling wobble is shortened.
+    const int nFull = std::max(1, (int)std::ceil(dt * 60.f * kSub));
+    const float h = dt / nFull;
+    const int n = std::clamp(nFull, 1, std::max(1, maxSubsteps));
+    m_lastSub = n;
     const float a0 = m_jawAngle;
     for (int i = 0; i < n; ++i) {
         m_jawAngle = a0 + (target - a0) * (float)(i + 1) / n;

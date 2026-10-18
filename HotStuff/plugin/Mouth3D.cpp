@@ -479,15 +479,26 @@ void Mouth3D::simLoop() {
     };
     publish();
     auto last = clk::now();
+    float perSubMs = 0.f;                   // measured cost of one substep (EMA)
+    const bool fullSub = std::getenv("HOTSTUFF_FULL_SUBSTEPS") != nullptr;   // dev: accuracy over real time
     while (m_simRun.load()) {
         const auto t0 = clk::now();
         float dt = std::chrono::duration<float>(t0 - last).count();
         last = t0;
-        dt = std::clamp(dt, 1.f / 240.f, 1.f / 30.f);
+        // Tissue time follows wall time: dt is the real time since the last
+        // step (up to 1/20 s), and the substep count is capped so one step
+        // costs at most ~75% of the time it simulates. A slow CPU gives
+        // softer tissue, never slow motion.
+        dt = std::clamp(dt, 1.f / 240.f, 1.f / 20.f);
+        if (perSubMs > 0.f && !fullSub) m_asset.maxSubsteps = std::max(2, (int)(0.75f * dt * 1000.f / perSubMs));
         { std::lock_guard<std::mutex> lk(m_poseMx); pose = m_simPose; }
         m_asset.step(pose, dt);
         publish();
-        m_simMs.store(std::chrono::duration<float, std::milli>(clk::now() - t0).count());
+        const float ms = std::chrono::duration<float, std::milli>(clk::now() - t0).count();
+        const float per = ms / std::max(1, m_asset.lastSubsteps());
+        perSubMs = perSubMs > 0.f ? perSubMs + 0.2f * (per - perSubMs) : per;
+        m_simMs.store(ms);
+        m_simRate.store(dt);
         // Cap at ~120 steps/s: no need to burn a core when the step is cheap.
         const auto next = t0 + std::chrono::microseconds(8333);
         if (clk::now() < next) std::this_thread::sleep_until(next);

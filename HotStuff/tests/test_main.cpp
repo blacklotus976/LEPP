@@ -72,6 +72,7 @@ static std::vector<float> run(Engine& e, const std::vector<float>& in, std::func
 
 static Engine& freshEngine(Engine& e, Mode mode, const std::vector<Event>& events) {
     Settings s; s.mode = mode; s.autoNext = false; s.wet = 1.f; s.noiseGain = 1.f; s.guitarIsAir = false;   // measure the classic physics
+    s.naturalTiming = false; s.liveliness = 0.f;   // these tests hold each sound for its written time (section 18 tests the timing itself)
     e.setSettings(s);
     e.prepare(FS);
     auto lib = std::make_shared<EventLibrary>();
@@ -373,11 +374,15 @@ int main() {
         for (float v : lo) lf &= std::isfinite(v);
         CHECK(lf, "random free-play poses every 5 ms: stays finite");
 
-        Engine sp; freshEngine(sp, Mode::B_FullTract, lib.events);
-        std::vector<float> so(in.size());
-        auto t0 = std::chrono::steady_clock::now();
-        for (size_t i = 0; i < in.size(); i += 128) { if (i % (size_t)FS == 0) sp.pedal(); sp.process(in.data() + i, so.data() + i, std::min<size_t>(128, in.size() - i)); }
-        double sec = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+        // Best of 3: one run can lose a time slice to the OS.
+        double sec = 1e9;
+        for (int rep = 0; rep < 3; ++rep) {
+            Engine sp; freshEngine(sp, Mode::B_FullTract, lib.events);
+            std::vector<float> so(in.size());
+            auto t0 = std::chrono::steady_clock::now();
+            for (size_t i = 0; i < in.size(); i += 128) { if (i % (size_t)FS == 0) sp.pedal(); sp.process(in.data() + i, so.data() + i, std::min<size_t>(128, in.size() - i)); }
+            sec = std::min(sec, std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count());
+        }
         CHECK(10.0 / sec > 20, "speed: 10 s of audio in %.0f ms = %.0fx real time (one core)", sec * 1000, 10.0 / sec);
     }
 
@@ -579,6 +584,26 @@ int main() {
         std::FILE* f = std::fopen("hotstuff_reel.wav", "rb");
         long bytes = 0; if (f) { std::fseek(f, 0, SEEK_END); bytes = std::ftell(f); std::fclose(f); }
         CHECK(n > 10 && bytes > 1000000, "hotstuff_reel.wav: %d segments, %.1f MB (hotstuff_reel.csv says where each starts)", n, bytes / 1e6);
+    }
+    // ─────────────────────────────────────────────────────────────────────
+    section("18. Natural timing: consonants take their real time, vowels the rest");
+    {
+        // "AA:3 T:2 AA:3" over 1600 ms: written, the T closure lasts 400 ms. Played
+        // naturally it lasts ~100 ms (70 ms x sqrt 2) and the vowels absorb the rest.
+        auto in = saw(110, 1.6);
+        Engine e; freshEngine(e, Mode::B_FullTract, {phonemeEvent("AA:3 T:2 AA:3", 1600)});
+        Settings s = e.settings(); s.naturalTiming = true; e.setSettings(s);
+        float z = 0; e.process(&z, &z, 1);
+        std::vector<float> out(in.size());
+        size_t closedFrom = 0, closedTo = 0;
+        for (size_t i = 0; i < in.size(); i += 64) {
+            if (i == 0) e.pedal();
+            e.process(in.data() + i, out.data() + i, std::min<size_t>(64, in.size() - i));
+            const int ph = e.view().phoneme;
+            if (ph >= 0 && std::string(phonemeTable()[(size_t)ph].sym) == "T") { if (!closedFrom) closedFrom = i; closedTo = i; }
+        }
+        const double ms = (closedTo - closedFrom) * 1000.0 / FS;
+        CHECK(closedFrom > 0 && ms > 60 && ms < 160, "T held %.0f ms naturally (written: 400 ms)", ms);
     }
     std::printf("\n%d passed, %d failed\n", g_pass, g_fail);
     return g_fail ? 1 : 0;

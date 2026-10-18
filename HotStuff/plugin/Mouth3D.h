@@ -27,6 +27,7 @@ public:
     bool usingAsset() const { return m_asset.loaded() && m_simReady.load(); }
     // Time the tissue simulation took for its last step (its own thread).
     float simStepMs() const { return m_simMs.load(); }
+    float simDtMs() const { return m_simRate.load() * 1000.f; }   // simulated time per step (= wall time between steps)
     const std::string& assetError() const { return m_asset.error(); }
 private:
     bool init();
@@ -46,6 +47,7 @@ private:
     std::thread m_sim;
     std::atomic<bool> m_simRun{false}, m_simReady{false};
     std::atomic<float> m_simMs{0.f};
+    std::atomic<float> m_simRate{0.f};
     std::mutex m_poseMx;
     hotstuff::Pose m_simPose{};
     std::mutex m_snapMx;
