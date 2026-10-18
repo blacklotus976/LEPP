@@ -20,6 +20,7 @@
 #pragma once
 #include <string>
 #include <cstdint>
+#include <array>
 #include <vector>
 #include "hotstuff/Geometry.h"
 
@@ -68,6 +69,7 @@ public:
         float maxSpeed = 0;           // cm/s (settled ~0)
         float lipGap = 0;             // cm, opening at the centre (tissue)
         float worstJ = 1; int worstBody = -1; float worstAt[3] = {};   // most compressed tet (rest position)
+        std::vector<std::array<float, 4>> invAt; std::vector<std::string> invPins;   // every inverted tet: rest centroid + body (diagnostics)
     };
     Stats stats() const;
     float jawAngle() const { return m_jawAngle; }

@@ -76,6 +76,7 @@ int main(int argc, char** argv) {
         std::printf("  vol face %.4f tongue %.4f  J [%.3f %.3f] inverted %d  pen teeth %.3f lining %.3f soft %.3f  speed %.2f  %.1f ms/frame\n",
                     S.volFace, S.volTongue, S.minJ, S.maxJ, S.inverted, S.maxPenTeeth, S.maxPenLining, S.maxPenLips, S.maxSpeed, body.lastStepMs() * 0.5f);
         if (S.inverted) std::printf("  most compressed tet: J %.2f in %s at rest (%.2f %.2f %.2f)\n", S.worstJ, S.worstBody == 1 ? "tongue" : "face", S.worstAt[0], S.worstAt[1], S.worstAt[2]);
+        if (std::getenv("HS_INVLIST")) for (size_t k = 0; k < S.invAt.size(); ++k) { const auto& c = S.invAt[k]; std::printf("    inv %s %.2f %.2f %.2f %s\n", c[3] > 0.5f ? "tongue" : "face", c[0], c[1], c[2], S.invPins[k].c_str()); }
         bool ok = S.inverted == 0 && S.maxPenTeeth < 0.05f && std::fabs(S.volFace - 1) < 0.02f && std::fabs(S.volTongue - 1) < 0.03f;
         if (!ok) { ++fails; std::printf("  ** FAIL (inverted / penetration / volume)\n"); }
         if (std::getenv("HS_DUMP")) { std::string fn = std::string(std::getenv("HS_DUMP")) + "_" + std::string(c.name).substr(0, 2) + ".txt"; body.dumpNodes(0, fn.c_str()); body.dumpNodes(1, (fn + ".tongue").c_str()); }

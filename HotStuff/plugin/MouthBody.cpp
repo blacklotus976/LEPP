@@ -344,7 +344,7 @@ float MouthBody::maxForce(const std::string& nm) {
     if (is("LLS")) return 1.8e4f;
     if (is("DLI")) return 1.5e4f;
     if (is("MENT")) return 1.2e5f;
-    if (is("GGP")) return 4.0e4f;
+    if (is("GGP")) return 1.0e4f;   // was 4e4: it crushed the tongue's underside against the root (52 inverted); protrusion comes from TRANS/VERT anyway
     if (is("GGA")) return 8.0e4f;
     if (is("SG")) return 4.0e4f;
     if (is("HG")) return 3.0e4f;
@@ -832,7 +832,14 @@ MouthBody::Stats MouthBody::stats() const {
             const float v = det3(Ds) / 6.f;
             const float J = v / s.vol[t];
             st.minJ = std::min(st.minJ, J); st.maxJ = std::max(st.maxJ, J);
-            if (J <= 0.f) ++st.inverted;
+            if (J <= 0.f) {
+                ++st.inverted;
+                std::array<float, 4> c{0, 0, 0, (float)b};
+                for (int a = 0; a < 3; ++a) c[a] = 0.25f * (s.X[3 * q[0] + a] + s.X[3 * q[1] + a] + s.X[3 * q[2] + a] + s.X[3 * q[3] + a]);
+                st.invAt.push_back(c);
+                char pb[96]; std::snprintf(pb, sizeof pb, "pins %d%d%d%d wj %.2f %.2f %.2f %.2f", s.pin[q[0]], s.pin[q[1]], s.pin[q[2]], s.pin[q[3]], s.wj[q[0]], s.wj[q[1]], s.wj[q[2]], s.wj[q[3]]);
+                st.invPins.push_back(pb);
+            }
             if (J < st.worstJ) { st.worstJ = J; st.worstBody = (int)b; for (int a = 0; a < 3; ++a) st.worstAt[a] = 0.25f * (s.X[3 * q[0] + a] + s.X[3 * q[1] + a] + s.X[3 * q[2] + a] + s.X[3 * q[3] + a]); }
             V += v; V0 += s.vol[t];
         }
