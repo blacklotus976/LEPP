@@ -44,12 +44,13 @@ struct TractConfig {
     // Side branches (see Tract::Branch). Piriform fossae: two closed pockets
     // beside the larynx, ~2 cm deep, ~2 cm^3 together (Dang & Honda 1997):
     // a spectral zero near c/4L ~ 4.5 kHz and slightly repelled formants.
-    bool   piriform        = false;    // off until the geometry rebuild (see fractionalLength)
+    double oralStartFraction = 0.55;  // where the oral cavity starts, as a share of the length (wall radiation)
+    bool   piriform        = true;
     bool   teethBypass     = true;     // sound around the teeth (interdental gaps + cheek corridor)
     double piriformPosCm   = 2.0;      // where they open into the pharynx
     double piriformDepthCm = 1.9;
     double piriformAreaCm2 = 1.0;      // both sides together
-    bool   fractionalLength  = false;  // exact length (off until the geometry rebuild: /i/ needs a ~6 cm back cavity; the tongue root and larynx must move forward/up to make it)
+    bool   fractionalLength  = true;   // exact length via a fractional end section
     double noseReflection  = -0.85;
     double glottalReflection = 0.75;   // Mode B back end
     double cableReflection   = 0.90;   // Mode A back end: a driver is a stiff piston (talk-box physics)

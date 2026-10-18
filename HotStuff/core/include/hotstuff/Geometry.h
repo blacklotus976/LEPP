@@ -56,6 +56,12 @@ struct Body {
     float jawRange     = 1.0f;
     float palateHeight = 1.0f;    // high-vaulted vs flat palate
     float teethGap     = 0.0f;    // gap between the front teeth (sibilance)
+    // Share of the tract (glottis -> lips) taken by the pharynx + velar bend,
+    // up to where the oral cavity starts. The nominal drawing has 9.64 of
+    // 14.5 cm (0.665); adult females have a relatively short pharynx and long
+    // mouth (the pharynx is what grows in males: Fitch & Giedd 1999), which
+    // sets the back cavity behind the palate -- and with it /i/'s F2.
+    float pharynxFraction = 0.55f;   // adult female; the nominal drawing alone would be 0.665
 };
 
 struct Vec2 { float x, y; };
@@ -106,6 +112,12 @@ public:
     static constexpr float kNominalLength = 14.5f;
     // Anatomical landmarks along the midline (nominal cm from the glottis).
     static float landmarkCm(const char* name);
+    // Physical position along this body's tract (cm from the glottis) <->
+    // position on the nominal anatomy drawing: pharynx and mouth are scaled
+    // separately (Body::pharynxFraction). Every mapping goes through these.
+    static float physToNominal(float sPhysCm, const Body& b);
+    static float nominalToPhys(float sNomCm, const Body& b);
+    static float oralStartNominal();
 };
 
 } // namespace hotstuff

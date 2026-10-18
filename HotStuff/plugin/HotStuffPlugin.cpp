@@ -441,6 +441,8 @@ void HotStuffEffect::uiVoice() {
     ch |= ImGui::SliderFloat("jaw range", &b.jawRange, 0.5f, 1.5f);
     ch |= ImGui::SliderFloat("palate height", &b.palateHeight, 0.7f, 1.4f);
     ch |= ImGui::SliderFloat("teeth gap", &b.teethGap, 0.f, 1.f);
+    ch |= ImGui::SliderFloat("throat share", &b.pharynxFraction, 0.45f, 0.70f, "%.2f (pharynx / whole tract)");
+    ImGui::TextColored(kDim, "   female ~0.55, male ~0.60: the throat is what grows in men");
     ImGui::Separator();
     ImGui::TextColored(kDim, "Neck and throat");
     ch |= ImGui::SliderFloat("larynx height", &m_ui.larynx, -1.f, 1.f, m_ui.larynx < -0.05f ? "%.2f (lowered: darker)" : m_ui.larynx > 0.05f ? "%.2f (raised: brighter)" : "%.2f (rest)");
@@ -458,8 +460,8 @@ void HotStuffEffect::uiVoice() {
     if (ImGui::Button("Scream preset")) { m_ui.larynx = 0.7f; m_ui.metal = 0.85f; ch = true; }
     ImGui::SameLine(); if (ImGui::Button("Throat rest")) { m_ui.larynx = 0.f; m_ui.metal = 0.f; ch = true; }
     if (ImGui::Button("Female")) { b = Body{}; ch = true; }
-    ImGui::SameLine(); if (ImGui::Button("Male")) { b = Body{}; b.lengthCm = 17.0f; b.mouthWidth = 1.1f; ch = true; }
-    ImGui::SameLine(); if (ImGui::Button("Child")) { b = Body{}; b.lengthCm = 11.5f; b.mouthWidth = 0.85f; ch = true; }
+    ImGui::SameLine(); if (ImGui::Button("Male")) { b = Body{}; b.lengthCm = 17.0f; b.mouthWidth = 1.1f; b.pharynxFraction = 0.60f; ch = true; }
+    ImGui::SameLine(); if (ImGui::Button("Child")) { b = Body{}; b.lengthCm = 11.5f; b.mouthWidth = 0.85f; b.pharynxFraction = 0.52f; ch = true; }
     ImGui::SameLine(); if (ImGui::Button("Giant")) { b = Body{}; b.lengthCm = 19.0f; b.mouthWidth = 1.4f; b.jawRange = 1.3f; ch = true; }
     if (ch) pushSettings();
 }

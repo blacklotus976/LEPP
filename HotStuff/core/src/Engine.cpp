@@ -60,6 +60,7 @@ void Engine::prepare(double sampleRate) {
     TractConfig cfg;
     cfg.sampleRate = sampleRate;
     cfg.lengthCm = tractLengthCm(m_s);
+    cfg.oralStartFraction = m_s.body.pharynxFraction;
     m_tract.configure(cfg);
     m_tract.setMode(m_s.mode);
     m_areas.assign(m_tract.sections(), 3.f);
@@ -221,11 +222,13 @@ void Engine::control() {
         Settings ns = m_pending;
         m_settingsDirty = false;
         m_settingsMx.unlock();
-        bool reconf = std::fabs(tractLengthCm(ns) - tractLengthCm(m_s)) > 1e-3f;
+        bool reconf = std::fabs(tractLengthCm(ns) - tractLengthCm(m_s)) > 1e-3f
+                   || std::fabs(ns.body.pharynxFraction - m_s.body.pharynxFraction) > 1e-4f;
         m_s = ns;
         if (reconf) {          // tract length changes the section count (rare, user action)
             TractConfig cfg = m_tract.config();
             cfg.lengthCm = tractLengthCm(m_s);
+            cfg.oralStartFraction = m_s.body.pharynxFraction;
             m_tract.configure(cfg);
             m_areas.assign(m_tract.sections(), 3.f);
         }
@@ -238,6 +241,8 @@ void Engine::control() {
         if (m_lib && m_event >= (int)m_lib->events.size()) { m_event = -1; m_state = PedalState::Idle; }
     }
 
+    // The body as simulated: its tract length includes the larynx height.
+    Body bodyNow = m_s.body; bodyNow.lengthCm = tractLengthCm(m_s);
     const float envDb = dbOf(m_env);
     const bool playing = envDb > m_s.releaseDb;
 
@@ -352,7 +357,7 @@ void Engine::control() {
             if (prev.kind == PKind::Stop) {
                 m_burstEnv = prev.burst;
                 m_burstIdx = std::min(m_tract.sections() - 1,
-                                      m_tract.indexAtCm(Geometry::landmarkCm(prev.place) * m_s.body.lengthCm / Geometry::kNominalLength) + 1);
+                                      m_tract.indexAtCm(Geometry::nominalToPhys(Geometry::landmarkCm(prev.place), bodyNow)) + 1);
                 if (prev.aspirationMs > 0) m_aspMsLeft = prev.aspirationMs;
             }
         }
@@ -370,7 +375,7 @@ void Engine::control() {
     float actTgt = 0.f;
     if (ph && ph->place && ph->constrictArea >= 0) {
         actTgt = 1.f;
-        m_actPlaceIdx = m_tract.indexAtCm(Geometry::landmarkCm(ph->place) * m_s.body.lengthCm / Geometry::kNominalLength);
+        m_actPlaceIdx = m_tract.indexAtCm(Geometry::nominalToPhys(Geometry::landmarkCm(ph->place), bodyNow));
         m_actArea = std::max(0.0015f, ph->constrictArea);
     }
     {
@@ -401,7 +406,7 @@ void Engine::control() {
     if (hit && !m_hitPrev) { m_contactEnv = 1.f; m_contactIdx = m_tract.sections() - 1; }
     m_hitPrev = hit;
     m_tract.setKinetic(std::clamp(m_s.airflow, 0.f, 1.f), std::clamp(m_s.pressureDrive, 0.f, 1.f));
-    m_geo.compute(m_pos, m_s.body, m_tract.sections(), (float)m_tract.dx(), m_shape);
+    m_geo.compute(m_pos, bodyNow, m_tract.sections(), (float)m_tract.dx(), m_shape);
     for (int i = 0; i < m_tract.sections(); ++i) m_areas[i] = m_shape.area[i];
     // Around the teeth: interdental gaps (~0.08 cm^2) always, plus the cheek
     // corridor that a spread mouth opens (up to ~0.35 cm^2).
@@ -411,14 +416,14 @@ void Engine::control() {
     // Puffed cheeks: the oral cavity (from the back of the mouth to behind the
     // teeth) widens; the throat and the lips are unchanged.
     if (const float pf = m_puffSmooth; pf > 1e-4f && m_shape.teethFrom > 0) {
-        const int i0 = m_tract.indexAtCm(9.64 * tractLengthCm(m_s) / Geometry::kNominalLength);
+        const int i0 = m_tract.indexAtCm(Geometry::nominalToPhys(Geometry::oralStartNominal(), bodyNow));
         for (int i = std::max(0, i0); i <= m_shape.teethFrom; ++i) m_areas[i] *= 1.f + 1.5f * pf;
     }
     // Bellows: the oral volume V = sum(A dx) behind the teeth. Puffing then
     // thinning the cheeks changes it; the air it moves, U = -dV/dt, is pushed
     // through the mouth (and heard) -- the cheeks as a pump.
     if (m_shape.teethFrom > 0) {
-        const int i0 = std::max(0, m_tract.indexAtCm(9.64 * tractLengthCm(m_s) / Geometry::kNominalLength));
+        const int i0 = std::max(0, m_tract.indexAtCm(Geometry::nominalToPhys(Geometry::oralStartNominal(), bodyNow)));
         // Only the CHEEKS pump. The air they move is U = -dV/dt with the extra
         // volume dV = 1.5 * V0 * d(puff): V0 is the oral volume, smoothed (summing
         // sections directly jumped whenever the jaw moved the teeth's index).

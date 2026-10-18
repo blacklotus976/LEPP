@@ -19,6 +19,7 @@
 // Units: cm, mouth centre = origin, x right, y up, z toward the viewer.
 #pragma once
 #include <string>
+#include <cstdint>
 #include <vector>
 #include "hotstuff/Geometry.h"
 
@@ -69,6 +70,8 @@ public:
     // Point probes on the rendered lips (rest-space selection, posed position).
     bool probe(const char* what, float out[3]) const;
     float lastStepMs() const { return m_lastMs; }
+    // Mesh and parallel-work summary per soft body (nodes, tets, colours, sizes).
+    std::string meshSummary() const;
     // Debug: dump soft-body nodes (rest x y z, posed x y z, pinned, jaw weight).
     void dumpNodes(int body, const char* path) const;
 
@@ -102,6 +105,7 @@ private:
     void cpPush(const CP& c, const float* n, float C, float extraDen, float* lamOut);
     std::vector<CP> m_cp;
     std::vector<float> m_cpPos;
+    std::vector<uint8_t> m_cpHit;     // contacts: which fields each point may touch this pass
     std::vector<int> m_hHead, m_hNext;
     int actIndex(const char* nm) const;
     int lineIndex(const char* nm) const;

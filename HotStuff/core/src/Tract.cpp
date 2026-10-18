@@ -71,7 +71,7 @@ void Tract::configure(const TractConfig& cfg) {
         initBranch(m_piri, std::clamp(indexAtCm(cfg.piriformPosCm), 1, m_vel - 1), -1,
                    (float)cfg.piriformAreaCm2, (float)cfg.piriformDepthCm, 0.98f);
     m_teeth = Branch{};
-    m_oralFrom = std::clamp(indexAtCm(9.64 * cfg.lengthCm / 14.5), 0, m_n - 1);
+    m_oralFrom = std::clamp(indexAtCm(cfg.oralStartFraction * cfg.lengthCm), 0, m_n - 1);
     m_wallA = (float)(1.0 - std::exp(-6.283185307 * 350.0 / (cfg.sampleRate * cfg.oversample)));
     computeK();
     reset();

@@ -36,6 +36,7 @@ int main(int argc, char** argv) {
     body.settle(Pose{}, 0.5f);
     for (int i = 0; i < 9; ++i) body.probe(L[i], rest[i]);
     auto S0 = body.stats();
+    std::printf("%s", body.meshSummary().c_str());
     std::printf("rest: vol face %.4f tongue %.4f, J [%.3f %.3f], inverted %d, speed %.2f cm/s, teeth pen %.3f\n",
                 S0.volFace, S0.volTongue, S0.minJ, S0.maxJ, S0.inverted, S0.maxSpeed, S0.maxPenTeeth);
 

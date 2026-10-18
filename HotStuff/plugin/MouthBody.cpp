@@ -1,4 +1,4 @@
-#include "MouthBody.h"
+﻿#include "MouthBody.h"
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -19,7 +19,8 @@ constexpr float kPi = 3.14159265f;
 // ~10 kPa (1e5 g cm^-1 s^-2), nearly incompressible (Poisson ~0.49).
 constexpr float kMu = 8.0e4f, kLambda = 40.f * kMu, kRho = 1.05f;
 constexpr float kDamp = 14.f;            // 1/s: tissue is heavily damped
-constexpr int kSub = 10;                 // XPBD "small steps" per 1/60 s
+constexpr int kSub = 15;                 // XPBD "small steps" per 1/60 s: 10 left up to 67 inverted tets
+                                         // in body_check; 15 cuts most (it runs on its own thread, so the UI does not pay)
 constexpr float kLineK = 3.0e4f;         // line-muscle stiffness scale (g/s^2 per unit insertion weight)
 constexpr float kMargin = 0.04f;         // contact skin (cm)
 constexpr float kContactR = 0.17f;       // node-node contact radius (cm)
@@ -544,7 +545,8 @@ void MouthBody::cpPush(const CP& c, const float* n, float C, float extraDen, flo
 void MouthBody::contacts(float /*h*/) {
     static const bool noSdf = std::getenv("HS_NOSDF") != nullptr, noSoft = std::getenv("HS_NOSOFT") != nullptr;
     // 1) Bone: teeth / gums (everything), mouth lining (tongue). Never deeper than at rest.
-    if (!noSdf) for (const CP& c : m_cp) {
+    if (!noSdf) for (size_t ci = 0; ci < m_cp.size(); ++ci) {
+        const CP& c = m_cp[ci];
         const int nf = c.body == 1 ? 4 : 2;
         for (int fld = 0; fld < nf; ++fld) {
             const bool jaw = fld == 1 || fld == 3;
@@ -642,15 +644,28 @@ void MouthBody::substep(float h) {
     for (Soft& s : m_soft) {
         if (noT) break;
         float* X = s.x.data(); const float* iM = s.invM.data();
+        // Big colours: one parallel loop each (a barrier between colours is
+        // what keeps Gauss-Seidel correct). Small colours (a handful of tets)
+        // are not worth a barrier each: they run back to back on one thread,
+        // all inside one `single` -- one barrier for all of them. Any colour
+        // order is valid; only two colours may never run at the same time.
+        constexpr int kSmallColour = 256;
         #pragma omp parallel
         {
             for (const auto& cl : s.colors) {
                 const int nc = (int)cl.size();
+                if (nc < kSmallColour) continue;
                 #pragma omp for schedule(static)
                 for (int q = 0; q < nc; ++q) {
                     const int t = cl[q];
                     projectTet(X, iM, &s.tets[4 * t], &s.DminvAct[9 * t], s.vol[t], h2, &s.quat[4 * t]);
                 }
+            }
+            #pragma omp single
+            for (const auto& cl : s.colors) {
+                if ((int)cl.size() >= kSmallColour) continue;
+                for (const int t : cl)
+                    projectTet(X, iM, &s.tets[4 * t], &s.DminvAct[9 * t], s.vol[t], h2, &s.quat[4 * t]);
             }
             for (const auto& cl : s.cellColors) {
                 const int nc = (int)cl.size();
@@ -715,6 +730,21 @@ void MouthBody::substep(float h) {
         if (++g_profN % 3000 == 0) std::fprintf(stderr, "per substep (ms): predict %.3f  tissue %.3f  line %.3f  contact %.3f  vel %.3f%c",
             g_prof[0] / g_profN, g_prof[1] / g_profN, g_prof[2] / g_profN, g_prof[3] / g_profN, g_prof[4] / g_profN, 10);
     }
+}
+
+std::string MouthBody::meshSummary() const {
+    std::string r;
+    for (const Soft& s : m_soft) {
+        size_t mn = (size_t)-1, mx = 0, tot = 0;
+        for (const auto& c : s.colors) { mn = std::min(mn, c.size()); mx = std::max(mx, c.size()); tot += c.size(); }
+        size_t cmn = (size_t)-1, cmx = 0;
+        for (const auto& c : s.cellColors) { cmn = std::min(cmn, c.size()); cmx = std::max(cmx, c.size()); }
+        char b[256];
+        std::snprintf(b, sizeof b, "nodes %d tets %d (free %zu) colours %zu [%zu..%zu]  cells colours %zu [%zu..%zu]\n",
+                      s.n, s.nt, tot, s.colors.size(), mn, mx, s.cellColors.size(), cmn, cmx);
+        r += b;
+    }
+    return r;
 }
 
 void MouthBody::step(const Pose& p, float dt) {

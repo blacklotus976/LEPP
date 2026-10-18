@@ -5,6 +5,7 @@
 #include <GL/gl.h>
 #include <GLFW/glfw3.h>
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -459,6 +460,38 @@ namespace hotstuff_ui {
 
 Mouth3D::~Mouth3D() {
     // GL objects die with the panel's context; nothing safe to do from another thread.
+    m_simRun.store(false);
+    if (m_sim.joinable()) m_sim.join();
+}
+
+void Mouth3D::simLoop() {
+    using clk = std::chrono::steady_clock;
+    hotstuff::Pose pose;
+    { std::lock_guard<std::mutex> lk(m_poseMx); pose = m_simPose; }
+    m_asset.settle(pose, 0.3f);
+    std::vector<std::vector<float>> pos, nrm;
+    auto publish = [&]() {
+        const auto& parts = m_asset.parts();
+        pos.resize(parts.size()); nrm.resize(parts.size());
+        for (size_t i = 0; i < parts.size(); ++i) { pos[i] = parts[i].pos; nrm[i] = parts[i].nrm; }
+        { std::lock_guard<std::mutex> lk(m_snapMx); m_snapPos.swap(pos); m_snapNrm.swap(nrm); }
+        m_simReady.store(true);
+    };
+    publish();
+    auto last = clk::now();
+    while (m_simRun.load()) {
+        const auto t0 = clk::now();
+        float dt = std::chrono::duration<float>(t0 - last).count();
+        last = t0;
+        dt = std::clamp(dt, 1.f / 240.f, 1.f / 30.f);
+        { std::lock_guard<std::mutex> lk(m_poseMx); pose = m_simPose; }
+        m_asset.step(pose, dt);
+        publish();
+        m_simMs.store(std::chrono::duration<float, std::milli>(clk::now() - t0).count());
+        // Cap at ~120 steps/s: no need to burn a core when the step is cheap.
+        const auto next = t0 + std::chrono::microseconds(8333);
+        if (clk::now() < next) std::this_thread::sleep_until(next);
+    }
 }
 
 bool Mouth3D::init() {
@@ -508,36 +541,47 @@ unsigned Mouth3D::render(int w, int h, const MouthShape& m, const Pose& pose, fl
     static thread_local Mesh M, Occ;
     M.clear(); Occ.clear();
     float frontZ = 0.f;
-    if (!m_assetTried) { m_assetTried = true; if (!m_assetPath.empty()) m_asset.load(m_assetPath); }
-    const bool useAsset = m_asset.loaded();
+    { std::lock_guard<std::mutex> lk(m_poseMx); m_simPose = pose; }
+    if (!m_assetTried) {
+        m_assetTried = true;
+        if (!m_assetPath.empty() && m_asset.load(m_assetPath)) { m_simRun.store(true); m_sim = std::thread(&Mouth3D::simLoop, this); }
+    }
+    // Until the first settle is published, the procedural mouth is drawn.
+    const bool useAsset = m_asset.loaded() && m_simReady.load();
+    std::unique_lock<std::mutex> snapLock(m_snapMx, std::defer_lock);
+    if (useAsset) snapLock.lock();          // held only while this frame's mesh is built
     float lipBox[4] = {-10.f, 10.f, -10.f, 10.f};
     if (useAsset) {
         // The physical mouth: advance the soft-tissue simulation toward the pose
         // (muscles, bone, contact), then hand the embedded surfaces over.
-        float dt = m_lastT < 0.f ? 1.f / 60.f : timeSec - m_lastT;
-        if (!(dt > 0.f)) dt = 1.f / 60.f;
+        // The tissue is stepped on its own thread (simLoop); here we only read
+        // its latest published surfaces.
         m_lastT = timeSec;
-        if (m_firstStep) { m_asset.settle(pose, 0.3f); m_firstStep = false; }
-        m_asset.step(pose, std::min(dt, 1.f / 30.f));
         frontZ = -0.6f;
         // Outline of the lipstick (lipness > 0.5) this frame: the window into the mouth.
         lipBox[0] = lipBox[2] = 1e9f; lipBox[1] = lipBox[3] = -1e9f;
-        for (const BodyPart& part : m_asset.parts()) {
+        const auto& parts = m_asset.parts();
+        for (size_t pi = 0; pi < parts.size() && pi < m_snapPos.size(); ++pi) {
+            const BodyPart& part = parts[pi];
+            const std::vector<float>& P = m_snapPos[pi];
             if (part.material != 0) continue;
-            for (size_t i = 0; i < part.lipness.size(); ++i) if (part.lipness[i] > 0.5f) {
-                lipBox[0] = std::min(lipBox[0], part.pos[3 * i]);     lipBox[1] = std::max(lipBox[1], part.pos[3 * i]);
-                lipBox[2] = std::min(lipBox[2], part.pos[3 * i + 1]); lipBox[3] = std::max(lipBox[3], part.pos[3 * i + 1]);
+            for (size_t i = 0; i < part.lipness.size() && 3 * i + 1 < P.size(); ++i) if (part.lipness[i] > 0.5f) {
+                lipBox[0] = std::min(lipBox[0], P[3 * i]);     lipBox[1] = std::max(lipBox[1], P[3 * i]);
+                lipBox[2] = std::min(lipBox[2], P[3 * i + 1]); lipBox[3] = std::max(lipBox[3], P[3 * i + 1]);
             }
         }
         static const char* hide = std::getenv("HOTSTUFF_HIDE");      // dev: hide parts by name
-        for (const BodyPart& part : m_asset.parts()) {
+        for (size_t pi = 0; pi < parts.size() && pi < m_snapPos.size(); ++pi) {
+            const BodyPart& part = parts[pi];
+            const std::vector<float>& P = m_snapPos[pi];
+            const std::vector<float>& Nn = m_snapNrm[pi];
             if (hide && std::strstr(hide, part.name.c_str())) continue;
             Mesh& dst = part.material == 3 ? Occ : M;
             const uint32_t base = (uint32_t)dst.v.size();
-            const size_t nv = part.pos.size() / 3;
+            const size_t nv = std::min(P.size(), Nn.size()) / 3;
             for (size_t i = 0; i < nv; ++i)
-                dst.v.push_back({part.pos[3 * i], part.pos[3 * i + 1], part.pos[3 * i + 2],
-                                 part.nrm[3 * i], part.nrm[3 * i + 1], part.nrm[3 * i + 2],
+                dst.v.push_back({P[3 * i], P[3 * i + 1], P[3 * i + 2],
+                                 Nn[3 * i], Nn[3 * i + 1], Nn[3 * i + 2],
                                  (float)part.material, part.lipness.empty() ? 0.f : part.lipness[i],
                                  part.edgeDist.empty() ? 0.f : part.edgeDist[i],
                                  part.restF[3 * i], part.restF[3 * i + 1], part.restF[3 * i + 2]});
@@ -547,6 +591,7 @@ unsigned Mouth3D::render(int w, int h, const MouthShape& m, const Pose& pose, fl
                 for (int k = 0; k < 3; ++k) dst.idx.push_back(base + (uint32_t)part.tris[t + k]);
             }
         }
+        snapLock.unlock();
     } else {
         buildMouth(M, Occ, m, pose, frontZ);
     }

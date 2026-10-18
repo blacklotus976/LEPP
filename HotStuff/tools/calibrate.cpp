@@ -38,13 +38,15 @@ int main(int argc, char** argv) {
         if (a.rfind("tbxmin=", 0) == 0) tbxMin = std::stod(a.substr(7));   // front vowels: the tongue body stays forward     // tongue tip stays where the start pose has it
     }
     // "len=14.0": body length; "accurate": exact length + piriform pockets on.
-    double bodyLen = 0; bool accurate = false;
+    double bodyLen = 0, pharynxFrac = 0; bool accurate = false;
     for (int i = 2; i < argc; ++i) { std::string a = argv[i];
         if (a.rfind("len=", 0) == 0) bodyLen = std::stod(a.substr(4));
-        if (a == "accurate") accurate = true; }
+        if (a == "accurate") accurate = true;
+        if (a.rfind("pf=", 0) == 0) pharynxFrac = std::stod(a.substr(3)); }
     Body body; Geometry geo;
     if (bodyLen > 0) body.lengthCm = (float)bodyLen;
-    TractConfig cfg; cfg.lengthCm = body.lengthCm;
+    if (pharynxFrac > 0) body.pharynxFraction = (float)pharynxFrac;
+    TractConfig cfg; cfg.lengthCm = body.lengthCm; cfg.oralStartFraction = body.pharynxFraction;
     if (accurate) { cfg.fractionalLength = true; cfg.piriform = true; }
     Tract t; t.configure(cfg);
     for (auto& m : kMap) {

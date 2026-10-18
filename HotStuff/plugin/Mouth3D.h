@@ -5,7 +5,11 @@
 #pragma once
 #include "hotstuff/Geometry.h"
 #include "MouthBody.h"
+#include <atomic>
+#include <mutex>
 #include <string>
+#include <thread>
+#include <vector>
 
 namespace hotstuff_ui {
 
@@ -20,7 +24,9 @@ public:
     void resetView() { m_yaw = -0.32f; m_pitch = 0.12f; m_dist = 13.5f; }
     // The physical mouth (assets/mouth.hsb); without it the procedural mouth is drawn.
     void setAssetPath(const std::string& p) { m_assetPath = p; m_assetTried = false; }
-    bool usingAsset() const { return m_asset.loaded(); }
+    bool usingAsset() const { return m_asset.loaded() && m_simReady.load(); }
+    // Time the tissue simulation took for its last step (its own thread).
+    float simStepMs() const { return m_simMs.load(); }
     const std::string& assetError() const { return m_asset.error(); }
 private:
     bool init();
@@ -31,6 +37,19 @@ private:
     int m_w = 0, m_h = 0;
     float m_yaw = -0.32f, m_pitch = 0.12f, m_dist = 13.5f;
     MouthBody m_asset; std::string m_assetPath; bool m_assetTried = false; float m_lastT = -1.f; bool m_firstStep = true;
+
+    // The soft-tissue simulation runs on its own thread: drawing never waits
+    // for physics (a step costs 20-35 ms; the UI stays at its frame rate).
+    // Only positions and normals change after load, so the thread publishes
+    // just those, double-buffered; everything else in parts() is read-only.
+    void simLoop();
+    std::thread m_sim;
+    std::atomic<bool> m_simRun{false}, m_simReady{false};
+    std::atomic<float> m_simMs{0.f};
+    std::mutex m_poseMx;
+    hotstuff::Pose m_simPose{};
+    std::mutex m_snapMx;
+    std::vector<std::vector<float>> m_snapPos, m_snapNrm;
 };
 
 } // namespace hotstuff_ui

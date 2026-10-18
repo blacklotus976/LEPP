@@ -132,6 +132,22 @@ Pose applyAnatomy(const Pose& in, const Body& b, bool* hit) {
     return p;
 }
 
+float Geometry::oralStartNominal() { return kOralStart; }
+
+float Geometry::physToNominal(float s, const Body& b) {
+    const float L = std::max(1.f, b.lengthCm), pf = std::clamp(b.pharynxFraction, 0.3f, 0.85f);
+    const float u = s / L;
+    return u < pf ? u / pf * kOralStart
+                  : kOralStart + (u - pf) / (1.f - pf) * (kNominalLength - kOralStart);
+}
+
+float Geometry::nominalToPhys(float sn, const Body& b) {
+    const float L = std::max(1.f, b.lengthCm), pf = std::clamp(b.pharynxFraction, 0.3f, 0.85f);
+    const float u = sn < kOralStart ? sn / kOralStart * pf
+                                    : pf + (sn - kOralStart) / (kNominalLength - kOralStart) * (1.f - pf);
+    return u * L;
+}
+
 float Geometry::landmarkCm(const char* name) {
     // nominal arclength of an oral x position
     auto oralS = [](float x) { return kOralStart + (x - 2.f); };
@@ -250,14 +266,13 @@ void Geometry::compute(const Pose& p, const Body& b, int sections, float section
     out.area.assign(sections, 0.f);
     out.dist.assign(sections, 0.f);
     out.teethFrom = out.teethTo = -1;
-    const float scale = kNominalLength / b.lengthCm;          // physical cm -> nominal
     const float sectionLen = sectionLenCm;
     for (int i = 0; i < sections; ++i) {
-        float s = (i + 0.5f) * sectionLen * scale;             // nominal arclength
+        float s = physToNominal((i + 0.5f) * sectionLen, b);   // nominal arclength
         // The last section plus the tract's fractional end section are, together,
         // the lip end: sample the middle of what is left up to the lips.
         if (i == sections - 1 && sectionLen * sections < b.lengthCm)
-            s = 0.5f * ((sections - 1) * sectionLen + b.lengthCm) * scale;
+            s = physToNominal(0.5f * ((sections - 1) * sectionLen + b.lengthCm), b);
         Line L = midline(s);
         float x = L.c.x;
         float A, d;

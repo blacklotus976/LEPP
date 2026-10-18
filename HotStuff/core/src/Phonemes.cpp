@@ -16,18 +16,18 @@ constexpr uint32_t BODY = B(TB_X) | B(TB_Y);
 std::vector<PhonemeDef> makeTable() {
     std::vector<PhonemeDef> t = {
     // ── Vowels (all articulators; velum closed). Calibrated: tools/calibrate ──
-    {"IY", PKind::Vowel, POSE(0.150f, 0.600f, 1.500f, 0.000f, 0.000f, 0.000f, 0.000f, 0.000f, 1.000f, 0.000f, 0.000f, 0.000f, 0.000f), ALL, true, nullptr, -1, 0, 0, 0},   // hand-placed: F2 ceiling, see README
-    {"IH", PKind::Vowel, POSE(0.488f, 0.621f, 1.378f, 0.000f, 0.000f, 0.000f, 0.000f, 0.000f, 0.422f, 0.001f, 0.000f, 0.000f, 0.000f), ALL, true, nullptr, -1, 0, 0, 0},
+    {"IY", PKind::Vowel, POSE(0.250f, 1.214f, 1.339f, 0.000f, 0.000f, 0.000f, 0.000f, 0.000f, 1.000f, 0.875f, 0.000f, 0.000f, 0.000f), ALL, true, nullptr, -1, 0, 0, 0},   // calibrate B wide only=IY maxjaw=0.25 tbxmin=0.4 notip accurate pf=0.55
+    {"IH", PKind::Vowel, POSE(0.400f, 1.141f, 1.052f, 0.061f, 0.049f, 0.000f, 0.000f, 0.001f, 1.000f, 0.635f, 0.000f, 0.000f, 0.000f), ALL, true, nullptr, -1, 0, 0, 0},
     {"EY", PKind::Vowel, POSE(0.752f, 0.374f, 1.500f, 0.000f, 0.000f, 0.000f, 0.000f, 0.098f, 1.000f, 0.337f, 0.000f, 0.000f, 0.000f), ALL, true, nullptr, -1, 0, 0, 0},
-    {"EH", PKind::Vowel, POSE(0.936f, 0.459f, 0.834f, 0.000f, 0.000f, 0.000f, 0.000f, 0.000f, 0.310f, 0.000f, 0.000f, 0.000f, 0.000f), ALL, true, nullptr, -1, 0, 0, 0},
-    {"AE", PKind::Vowel, POSE(1.000f, 0.354f, 1.292f, 0.000f, 0.000f, 0.000f, 0.000f, 0.000f, 0.942f, 0.065f, 0.000f, 0.000f, 0.000f), ALL, true, nullptr, -1, 0, 0, 0},
-    {"AA", PKind::Vowel, POSE(1.000f, -0.022f, -0.546f, 0.000f, 0.000f, 0.000f, 0.000f, 0.006f, 1.000f, 0.338f, 0.000f, 0.000f, 0.000f), ALL, true, nullptr, -1, 0, 0, 0},
-    {"AO", PKind::Vowel, POSE(0.960f, -0.403f, -1.234f, 0.000f, 0.000f, 0.000f, 0.000f, 0.357f, 0.124f, 0.284f, 0.000f, 0.000f, 0.000f), ALL, true, nullptr, -1, 0, 0, 0},
-    {"OW", PKind::Vowel, POSE(0.632f, -0.734f, -1.176f, 0.000f, 0.000f, 0.000f, 0.000f, 0.974f, 0.000f, 0.542f, 0.000f, 0.000f, 0.000f), ALL, true, nullptr, -1, 0, 0, 0},
-    {"UH", PKind::Vowel, POSE(0.295f, -0.638f, 1.008f, 0.000f, 0.000f, 0.000f, 0.000f, 0.976f, 0.000f, 0.000f, 0.000f, 0.000f, 0.000f), ALL, true, nullptr, -1, 0, 0, 0},
-    {"UW", PKind::Vowel, POSE(0.313f, -0.880f, 1.168f, 0.000f, 0.000f, 0.000f, 0.000f, 0.950f, 0.028f, 0.972f, 0.000f, 0.000f, 0.000f), ALL, true, nullptr, -1, 0, 0, 0},
-    {"AH", PKind::Vowel, POSE(0.706f, -0.242f, -0.533f, 0.000f, 0.000f, 0.000f, 0.000f, 0.561f, 0.000f, 0.290f, 0.000f, 0.000f, 0.000f), ALL, true, nullptr, -1, 0, 0, 0},
-    {"ER", PKind::Vowel, POSE(0.155f, -0.707f, 0.586f, 1.200f, -1.000f, 0.000f, 0.000f, 0.670f, 0.271f, 0.408f, 0.000f, 0.000f, 0.000f), ALL, true, nullptr, -1, 0, 0, 0},
+    {"EH", PKind::Vowel, POSE(1.000f, 0.714f, 0.812f, 0.329f, -0.395f, 0.000f, 0.000f, 0.000f, 1.000f, 0.315f, 0.000f, 0.000f, 0.000f), ALL, true, nullptr, -1, 0, 0, 0},
+    {"AE", PKind::Vowel, POSE(1.000f, 1.050f, 1.136f, 0.129f, 0.011f, 0.000f, 0.000f, 0.000f, 1.000f, 0.315f, 0.000f, 0.000f, 0.000f), ALL, true, nullptr, -1, 0, 0, 0},
+    {"AA", PKind::Vowel, POSE(1.000f, 0.122f, 0.130f, 0.009f, -0.679f, 0.000f, 0.000f, 0.000f, 1.000f, 0.968f, 0.000f, 0.000f, 0.000f), ALL, true, nullptr, -1, 0, 0, 0},
+    {"AO", PKind::Vowel, POSE(1.000f, -0.433f, -1.025f, 0.500f, -0.156f, 0.000f, 0.000f, 0.000f, 0.992f, 0.321f, 0.000f, 0.000f, 0.000f), ALL, true, nullptr, -1, 0, 0, 0},
+    {"OW", PKind::Vowel, POSE(0.625f, -0.767f, -0.722f, -0.235f, 0.052f, 0.000f, 0.000f, 0.840f, 0.083f, 0.542f, 0.000f, 0.000f, 0.000f), ALL, true, nullptr, -1, 0, 0, 0},
+    {"UH", PKind::Vowel, POSE(0.416f, -0.737f, 0.727f, 0.691f, -0.110f, 0.000f, 0.000f, 1.000f, 0.000f, 0.000f, 0.000f, 0.000f, 0.000f), ALL, true, nullptr, -1, 0, 0, 0},
+    {"UW", PKind::Vowel, POSE(0.302f, -0.691f, 1.129f, 0.003f, 0.015f, 0.000f, 0.000f, 0.916f, 0.083f, 0.973f, 0.000f, 0.000f, 0.000f), ALL, true, nullptr, -1, 0, 0, 0},
+    {"AH", PKind::Vowel, POSE(0.973f, -0.110f, -0.490f, 0.141f, -0.007f, 0.000f, 0.000f, 0.226f, 0.207f, 0.291f, 0.000f, 0.000f, 0.000f), ALL, true, nullptr, -1, 0, 0, 0},
+    {"ER", PKind::Vowel, POSE(0.262f, -0.552f, 0.551f, 1.200f, -1.000f, 0.000f, 0.000f, 0.546f, 0.268f, 0.393f, 0.000f, 0.000f, 0.000f), ALL, true, nullptr, -1, 0, 0, 0},
 
     // ── Stops: full closure at the place, release burst; voiceless -> aspiration ──
     {"P", PKind::Stop, POSE(0.12f,0,0,0,0,0,0,0,0,0,0,1.0f,0), B(JAW)|LIPS, false, "lips", 0.0f, 0, 1.0f, 45},
