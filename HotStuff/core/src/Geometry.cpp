@@ -106,8 +106,10 @@ Pose applyAnatomy(const Pose& in, const Body& b, bool* hit) {
     // Lips: pucker and smile are antagonists.
     if (p[LIP_ROUND] + p[LIP_SPREAD] > 1.f) { float k = 1.f / (p[LIP_ROUND] + p[LIP_SPREAD]); p[LIP_ROUND] *= k; p[LIP_SPREAD] *= k; }
     if (out > 0.f) {
-        // The tongue (~1.1 cm thick at the incisors) sits between the teeth.
-        p[JAW] = std::max(p[JAW], 0.3f * out + 0.35f * std::fabs(p[TIP_UP]) * out);
+        // The tongue (~1.1 cm thick at the incisors) sits between the teeth:
+        // the incisors open ~2.1 cm per unit JAW (measured on the 3D body), so
+        // a fully protruded tongue needs JAW >= ~0.6 or the teeth crush it.
+        p[JAW] = std::max(p[JAW], 0.6f * out + 0.35f * std::fabs(p[TIP_UP]) * out);
         // The lips cannot close or pucker tight around it; the lower lip rolls down.
         p[LIP_LOWER] = std::min(p[LIP_LOWER], 0.1f - 0.5f * out);
         p[LIP_ROUND] = std::min(p[LIP_ROUND], 1.f - 0.55f * out);

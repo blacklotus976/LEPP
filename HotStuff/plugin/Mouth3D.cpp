@@ -12,6 +12,23 @@
 #include <cstdlib>
 #include <cstring>
 #include <vector>
+#ifdef _OPENMP
+#include <omp.h>
+#endif
+
+namespace {
+// Physical cores (not hyperthreads): the tissue solver's parallel loops scale
+// to the physical cores and no further, and idle OpenMP workers spin.
+int physicalCores() {
+    DWORD len = 0;
+    GetLogicalProcessorInformationEx(RelationProcessorCore, nullptr, &len);
+    std::vector<char> buf(len);
+    if (!len || !GetLogicalProcessorInformationEx(RelationProcessorCore, (PSYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX)buf.data(), &len)) return 1;
+    int n = 0;
+    for (DWORD off = 0; off < len; ++n) off += ((PSYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX)(buf.data() + off))->Size;
+    return std::max(1, n);
+}
+}
 
 using namespace hotstuff;
 
@@ -467,6 +484,11 @@ Mouth3D::~Mouth3D() {
 void Mouth3D::simLoop() {
     using clk = std::chrono::steady_clock;
     hotstuff::Pose pose;
+#ifdef _OPENMP
+    // Leave one core for the audio and UI threads (measured: 8 spinning
+    // workers on 4 cores made the serial stages up to 2.5x slower).
+    if (!std::getenv("OMP_NUM_THREADS")) omp_set_num_threads(std::max(1, physicalCores() - 1));
+#endif
     { std::lock_guard<std::mutex> lk(m_poseMx); pose = m_simPose; }
     m_asset.settle(pose, 0.3f);
     std::vector<std::vector<float>> pos, nrm;

@@ -19,6 +19,7 @@ constexpr float kPi = 3.14159265f;
 // ~10 kPa (1e5 g cm^-1 s^-2), nearly incompressible (Poisson ~0.49).
 constexpr float kMu = 8.0e4f, kLambda = 40.f * kMu, kRho = 1.05f;
 constexpr float kDamp = 14.f;            // 1/s: tissue is heavily damped
+constexpr int kVolPasses = 4;            // incompressibility passes per substep (see the solver loop)
 constexpr int kSub = 15;                 // XPBD "small steps" per 1/60 s: 10 left up to 67 inverted tets
                                          // in body_check; 15 cuts most (it runs on its own thread, so the UI does not pay)
 constexpr float kLineK = 3.0e4f;         // line-muscle stiffness scale (g/s^2 per unit insertion weight)
@@ -667,6 +668,10 @@ void MouthBody::substep(float h) {
                 for (const int t : cl)
                     projectTet(X, iM, &s.tets[4 * t], &s.DminvAct[9 * t], s.vol[t], h2, &s.quat[4 * t]);
             }
+            // One volume pass per substep left the face 2-6% too big with the
+            // jaw open (the cells could not catch up with the tets); four
+            // passes hold it within 2%. Stiffer lambda alone did nothing.
+            for (int it = 0; it < kVolPasses; ++it)
             for (const auto& cl : s.cellColors) {
                 const int nc = (int)cl.size();
                 #pragma omp for schedule(static)
