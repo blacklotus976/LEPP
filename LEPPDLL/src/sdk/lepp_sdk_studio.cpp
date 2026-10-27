@@ -25,7 +25,7 @@ int applyUi(IVisualizable* v, int action) {
     return v->isUIVisible() ? 1 : 0;
 }
 
-thread_local std::string t_engine, t_input, t_stamp, t_takeStamp, t_info, t_trackName;
+thread_local std::string t_engine, t_input, t_stamp, t_takeStamp, t_info, t_trackName, t_clipName, t_source;
 } // namespace
 
 // ── Engine groups ────────────────────────────────────────────────────────
@@ -232,10 +232,65 @@ int lepp_take_mixdown(LeppRuntime* rt, const int* ids, const int* tracks, int n,
     if (!rt) return 0;
     if (!path || format < 0 || format > 4) return fail(rt, "lepp_take_mixdown: bad path or format.");
     std::string err;
-    return rt->rt.mixdown(selection(ids, tracks, n), path, (lepp_rec::SampleFormat)format, err) ? ok(rt) : fail(rt, err);
+    std::vector<lepp::Runtime::MixSel> sel;
+    for (const auto& [id, t] : selection(ids, tracks, n)) sel.push_back({id, t, 0});
+    return rt->rt.mixdown(sel, path, (lepp_rec::SampleFormat)format, err) ? ok(rt) : fail(rt, err);
 }
 int lepp_take_select_playback(LeppRuntime* rt, const int* ids, const int* tracks, int n) {
     if (!rt) return 0;
     return rt->rt.playTracks(selection(ids, tracks, n)) ? ok(rt) : fail(rt, "No finished track selected.");
 }
 void lepp_take_play_selected(LeppRuntime* rt) { if (rt && !rt->rt.isRecording()) rt->rt.takePlayer().play(); }
+
+int lepp_take_mixdown_at(LeppRuntime* rt, const int* ids, const int* tracks, const long long* offsets, int n, const char* path, int format) {
+    if (!rt) return 0;
+    if (!path || format < 0 || format > 4 || !ids || !tracks || !offsets) return fail(rt, "lepp_take_mixdown_at: bad arguments.");
+    std::vector<lepp::Runtime::MixSel> sel;
+    for (int i = 0; i < n; ++i) sel.push_back({ids[i], tracks[i], offsets[i]});
+    std::string err;
+    return rt->rt.mixdown(sel, path, (lepp_rec::SampleFormat)format, err) ? ok(rt) : fail(rt, err);
+}
+const char* lepp_take_track_source(LeppRuntime* rt, int id, int track) {
+    auto tr = trackOf(rt, id, track);
+    t_source = tr ? tr->sourcePath : "";
+    return t_source.c_str();
+}
+
+// ── Arrangement ──────────────────────────────────────────────────────────
+namespace { lepp_rec::Clip* clipOf(LeppRuntime* rt, int id) { return rt ? rt->rt.clip(id) : nullptr; } }
+int lepp_arr_add_track(LeppRuntime* rt, int takeId, int track) {
+    if (!rt) return 0;
+    std::string err;
+    const int id = rt->rt.arrAddTrack(takeId, track, err);
+    if (!id) return fail(rt, err);
+    ok(rt);
+    return id;
+}
+int lepp_arr_import_wav(LeppRuntime* rt, const char* path) {
+    if (!rt) return 0;
+    if (!path || !*path) return fail(rt, "lepp_arr_import_wav: no path.");
+    std::string err;
+    const int id = rt->rt.arrImportWav(path, err);
+    if (!id) return fail(rt, err);
+    ok(rt);
+    return id;
+}
+int lepp_arr_remove(LeppRuntime* rt, int clipId) { return (rt && rt->rt.arrRemove(clipId)) ? ok(rt) : fail(rt, "No such clip."); }
+int lepp_arr_count(LeppRuntime* rt) { return rt ? (int)rt->rt.arrangement().size() : 0; }
+int lepp_arr_clip_id(LeppRuntime* rt, int index) {
+    if (!rt || index < 0 || index >= (int)rt->rt.arrangement().size()) return 0;
+    return rt->rt.arrangement()[(size_t)index]->id;
+}
+int lepp_arr_clip_take(LeppRuntime* rt, int id)  { auto* c = clipOf(rt, id); return c ? c->takeId : 0; }
+int lepp_arr_clip_track(LeppRuntime* rt, int id) { auto* c = clipOf(rt, id); return c ? c->trackIndex : -1; }
+const char* lepp_arr_clip_name(LeppRuntime* rt, int id) { auto* c = clipOf(rt, id); t_clipName = c ? c->track->name : ""; return t_clipName.c_str(); }
+long long lepp_arr_clip_frames(LeppRuntime* rt, int id) { auto* c = clipOf(rt, id); return c ? (long long)c->track->frames : 0; }
+void      lepp_arr_set_offset(LeppRuntime* rt, int id, long long f) { if (auto* c = clipOf(rt, id)) c->offset.store(f); }
+long long lepp_arr_offset(LeppRuntime* rt, int id)                  { auto* c = clipOf(rt, id); return c ? c->offset.load() : 0; }
+void      lepp_arr_set_loop(LeppRuntime* rt, int id, int on)        { if (auto* c = clipOf(rt, id)) c->loop.store(on != 0); }
+int       lepp_arr_loop(LeppRuntime* rt, int id)                    { auto* c = clipOf(rt, id); return (c && c->loop.load()) ? 1 : 0; }
+void      lepp_arr_set_muted(LeppRuntime* rt, int id, int on)       { if (auto* c = clipOf(rt, id)) c->muted.store(on != 0); }
+int       lepp_arr_muted(LeppRuntime* rt, int id)                   { auto* c = clipOf(rt, id); return (c && c->muted.load()) ? 1 : 0; }
+void      lepp_arr_set_gain(LeppRuntime* rt, int id, float g)       { if (auto* c = clipOf(rt, id)) c->gain.store(std::clamp(g, 0.0f, 2.0f)); }
+float     lepp_arr_gain(LeppRuntime* rt, int id)                    { auto* c = clipOf(rt, id); return c ? c->gain.load() : 0.0f; }
+void      lepp_arr_play(LeppRuntime* rt)                            { if (rt) rt->rt.arrPlay(); }

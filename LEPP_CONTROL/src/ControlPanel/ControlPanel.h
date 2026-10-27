@@ -10,6 +10,7 @@
 #include <set>
 #include <cstdint>
 #include "lepp_sdk.h"
+#include "imgui.h"
 
 static const std::string kBrowseVst3Entry = "Browse VST3...";
 static const std::string kBrowseDllEntry  = "Browse DLL...";
@@ -182,13 +183,27 @@ private:
     // Takes (the studio page)
     void drawStudioTransport();
     void drawStudioTakes();
-    void drawTrackWave(int takeId, int track, long long span, float width, float height);
-    // Takes live in the DLL's RAM; the panel only keeps which tracks are
-    // ticked (take id, track index) -- used for playback, overdub base,
-    // "save together" (one mixdown) and "save each".
+    void drawArrangement();
+    void drawTrackWave(int takeId, int track, long long startFrame, long long frames, ImVec2 p0, ImVec2 size, unsigned int col);
+    void openStoreDialog();
+    void drawStoreDialog();
+    // Takes and clips live in the DLL's RAM; the panel keeps only which
+    // tracks are ticked (take id, track index) and view state.
     std::set<std::pair<int, int>> m_selected;
+    std::pair<int, int> m_listening{0, -1};
     int  m_countInBars = 1;
     bool m_recordStems = true;          // capture every engine group as its own track
-    int  m_overdubMode = 0;             // 0 alone, 1 alone + hear the ticked tracks, 2 with the ticked tracks
-    bool m_previewing = false;          // "Play ticked" running (not a recording)
+    int  m_overdubMode = 0;             // 0 alone, 1 over the loops (not recorded), 2 WITH the loops
+    // arrangement view
+    float m_pxPerSec = 60.0f;
+    bool  m_snapToBeat = false;
+    int   m_dragClip = 0;
+    long long m_dragStartOffset = 0;
+    float m_dragAccum = 0.0f;
+    // store dialog
+    struct StoreRow { int take = 0, track = 0; long long offset = 0; char name[160] = {}; std::string folder; };
+    std::vector<StoreRow> m_storeRows;
+    bool m_storeOpen = false, m_storeTogether = false;
+    std::string m_storeFolder;
+    char m_storeMixName[160] = {};
 };

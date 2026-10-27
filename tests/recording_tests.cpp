@@ -575,6 +575,83 @@ static void testStudio() {
     fs::remove_all(dir);
 }
 
+// ── Arrangement clips: offset, loop, mute, gain -- sample-exact ───────────
+// A clip whose sample k holds the value k+1 shows exactly which clip frame
+// lands on which output frame.
+static std::shared_ptr<lepp_rec::Track> rampTrack(size_t n) {
+    auto t = std::make_shared<lepp_rec::Track>();
+    std::vector<float> d(n * 2);
+    for (size_t i = 0; i < n; ++i) d[2 * i] = d[2 * i + 1] = (float)(i + 1);
+    t->append(d.data(), n);
+    t->finished.store(true);
+    return t;
+}
+static void testClips() {
+    std::printf("\n[arrangement: clip offset / loop / mute / gain, sample-exact]\n");
+    lepp_rec::TakePlayer pl;
+    auto a = std::make_shared<lepp_rec::Clip>(); a->track = rampTrack(100);
+    pl.setClips({a});
+    std::vector<float> out(2 * 64);
+    auto run = [&](long long blockStart) { std::fill(out.begin(), out.end(), 0.0f); pl.process(out.data(), 64, blockStart); };
+
+    // offset 10: frames 0..9 silent, frame 10 = clip frame 0 (value 1)
+    a->offset.store(10); pl.play(); run(0);
+    CHECK(out[2 * 9] == 0.0f && out[2 * 10] == 1.0f && out[2 * 63] == 54.0f, "offset 10: starts on output frame 10 (got %.0f at 10)", out[20]);
+    // negative offset: the head is cut, frame 0 = clip frame 5
+    a->offset.store(-5); pl.play(); run(0);
+    CHECK(out[0] == 6.0f, "offset -5: first output frame is clip frame 5 (%.0f)", out[0]);
+    // loop: 100-frame clip, second block wraps at frame 100
+    a->offset.store(0); a->loop.store(true); pl.play(); run(0); run(64);
+    CHECK(out[2 * 35] == 100.0f && out[2 * 36] == 1.0f, "loop wraps exactly: ...100, 1 (%.0f, %.0f)", out[70], out[72]);
+    run(128); run(192);
+    CHECK(pl.playing(), "a looping clip keeps playing past its end");
+    // mute and gain
+    a->loop.store(false); a->muted.store(true); pl.play(); run(0);
+    CHECK(out[0] == 0.0f, "muted clip is silent");
+    a->muted.store(false); a->gain.store(0.5f); pl.play(); run(0);
+    CHECK(out[2 * 3] == 2.0f, "gain 0.5 halves it (%.1f)", out[6]);
+    a->gain.store(1.0f);
+    // two clips, one starting mid-block on the 2nd block; startAt delays timeline 0
+    auto b = std::make_shared<lepp_rec::Clip>(); b->track = rampTrack(50); b->offset.store(70);
+    pl.setClips({a, b});
+    a->offset.store(0);
+    pl.startAt(1000);
+    run(960);   // timeline 0 = output frame 1000 = buf index 40
+    CHECK(out[2 * 39] == 0.0f && out[2 * 40] == 1.0f, "startAt: timeline 0 lands on the armed frame (index 40 = %.0f)", out[80]);
+    run(1024);  // timeline 24..87; b starts at 70 = index 46
+    CHECK(out[2 * 46] == 71.0f + 1.0f && out[2 * 45] == 70.0f, "second clip joins at its offset: %.0f = a 71 + b 1", out[92]);
+    // non-looping arrangement ends by itself
+    pl.play(); for (int k = 0; k < 4; ++k) run(k * 64);
+    CHECK(!pl.playing(), "playback stops after the last clip ends");
+}
+
+// Mixdown at arrangement offsets (Runtime) is exercised through the C ABI in
+// tests/groups_smoke.py; here: the "WITH loops" take lines up at timeline 0.
+static void testLoopsIntoTake() {
+    std::printf("\n[arrangement under a take: recorded WITH the loops, aligned]\n");
+    const std::map<std::string, std::string> params = {{"sample_rate", std::to_string(SR)}};
+    CoreSynthesisBridge br;
+    br.init(std::make_unique<ConstEngine>(0.0f), params);
+    lepp_rec::GroupMix mm; br.setGroups(&mm, {});
+    lepp_rec::TakePlayer pl;
+    auto c = std::make_shared<lepp_rec::Clip>(); c->track = rampTrack(300); c->offset.store(20);
+    pl.setClips({c});
+    pl.intoRecording.store(true);
+    lepp_rec::TakeRecorder rec;
+    br.setTakePlayer(&pl); br.setTakeRecorder(&rec);
+    std::vector<float> buf(2 * BLOCK);
+    for (int i = 0; i < 3; ++i) br.render(buf.data(), BLOCK);
+    const long long arm = br.currentFrame() + 101;     // mid-block
+    rec.mix.start("Mix", SR); rec.armFrame.store(arm); rec.active.store(true);
+    pl.startAt(arm);
+    for (int i = 0; i < 4; ++i) br.render(buf.data(), BLOCK);
+    rec.active.store(false); br.syncWithAudio();
+    auto t = rec.mix.stop();
+    CHECK(t && t->frames > 330 && t->sample(19, 0) == 0.0f && t->sample(20, 0) == 1.0f && t->sample(319, 0) == 300.0f,
+          "the take's frame 20 = the clip's first frame (clip at offset 20): %.0f", t ? t->sample(20, 0) : -1.0f);
+    br.setTakePlayer(nullptr); br.setTakeRecorder(nullptr); br.setGroups(nullptr, {});
+}
+
 // Several effect screens open at once: one lepp_fxui.exe per screen.
 // Opens real windows, so it only runs with LEPP_UI_TEST=1.
 static int countFxUi() {
@@ -703,6 +780,8 @@ int main() {
     testEqMath();
     testAmpStability();
     testStudio();
+    testClips();
+    testLoopsIntoTake();
     testManyScreens();
     std::printf(g_fail ? "\n%d check(s) FAILED\n" : "\nall checks passed\n", g_fail);
     return g_fail;

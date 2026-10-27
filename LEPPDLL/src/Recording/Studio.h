@@ -122,6 +122,7 @@ struct Track {
     static constexpr size_t kChunkFrames = 1u << 16;   // storage grows in 64k-frame chunks (no big reallocations)
     static constexpr size_t kPeakFrames  = 256;        // one min/max pair per 256 frames, for the waveform
     std::string name;                                  // "Mix", "Group 2: SoundFontEngine <- MIDI", ...
+    std::string sourcePath;                            // set for a WAV loaded from disk (never overwritten by "save as new")
     int sampleRate = 48000;
     mutable std::mutex m;
     std::vector<std::vector<float>> chunks;
@@ -356,49 +357,78 @@ struct TakeRecorder {
 };
 
 // ─────────────────────────────────────────────────────────────────────────────
-// TakePlayer: plays finished tracks (any number, summed, from frame 0 of each)
-// through the output. Two places in the chain:
+// TakePlayer: plays the ARRANGEMENT -- clips (finished tracks) placed on one
+// timeline. Each clip has its own start (offset, frames, may be negative =
+// starts cut), loop, mute and gain; all are atomics, so dragging a clip or
+// flipping its loop never rebuilds anything and never touches the audio
+// thread's lock. Only adding/removing clips swaps the list (try_lock).
+// Two places in the chain:
 //   intoRecording = false : after every recording tap -- you hear it, a new
 //                           take does not contain it ("record alone");
 //   intoRecording = true  : before the mix is captured -- the new take's mix
 //                           contains it ("record with base"). Group tracks
 //                           never contain it either way.
-// startAt(frame) begins exactly at an output frame (a take's armed downbeat).
+// startAt(frame) puts timeline 0 exactly on an output frame (a take's
+// armed downbeat), so a new take recorded meanwhile lines up at offset 0.
+struct Clip {
+    int id = 0;
+    int takeId = 0, trackIndex = 0;          // where it came from
+    std::shared_ptr<Track> track;
+    std::atomic<long long> offset{0};        // timeline frame where the clip starts
+    std::atomic<bool> loop{false};           // repeats from its start for ever
+    std::atomic<bool> muted{false};
+    std::atomic<float> gain{1.0f};
+};
+
+// UI thread: a WAV from disk as a finished track (resampled to outRate if needed).
+inline std::shared_ptr<Track> loadWavTrack(const std::string& path, int outRate, std::string& err) {
+    unsigned int ch = 0, sr = 0; drwav_uint64 n = 0;
+    float* data = drwav_open_file_and_read_pcm_frames_f32(path.c_str(), &ch, &sr, &n, nullptr);
+    if (!data || n == 0 || ch == 0) { if (data) drwav_free(data, nullptr); err = "Could not read " + path; return nullptr; }
+    auto t = std::make_shared<Track>();
+    t->name = path;
+    t->sampleRate = outRate > 0 ? outRate : (int)sr;
+    const double ratio = (outRate > 0 && sr > 0) ? (double)sr / outRate : 1.0;
+    const size_t outN = std::max<size_t>(1, (size_t)((double)n / ratio));
+    std::vector<float> buf(outN * 2);
+    for (size_t i = 0; i < outN; ++i) {
+        const double x = i * ratio;
+        const size_t a = std::min<size_t>((size_t)x, (size_t)n - 1), b = std::min<size_t>(a + 1, (size_t)n - 1);
+        const float fr = (float)(x - (double)a);
+        for (int c = 0; c < 2; ++c) {
+            const unsigned cc = ch > 1 ? (unsigned)c : 0u;
+            buf[2 * i + c] = data[a * ch + cc] * (1 - fr) + data[b * ch + cc] * fr;
+        }
+    }
+    drwav_free(data, nullptr);
+    t->append(buf.data(), outN);
+    t->finished.store(true);
+    return t;
+}
+
 class TakePlayer {
 public:
+    using Clips = std::vector<std::shared_ptr<Clip>>;
     using Tracks = std::vector<std::shared_ptr<Track>>;
 
-    // UI thread. Only finished tracks are accepted.
-    void setTracks(Tracks t) {
-        t.erase(std::remove_if(t.begin(), t.end(), [](const std::shared_ptr<Track>& x) { return !x || !x->finished.load(); }), t.end());
-        auto p = std::make_shared<Tracks>(std::move(t));
+    // UI thread. Clips whose track is not finished are skipped.
+    void setClips(Clips c) {
+        c.erase(std::remove_if(c.begin(), c.end(), [](const std::shared_ptr<Clip>& x) {
+            return !x || !x->track || !x->track->finished.load() || x->track->frames == 0; }), c.end());
+        auto p = std::make_shared<Clips>(std::move(c));
         std::lock_guard<std::mutex> lk(m_swap);
-        m_retired.reset();
+        m_retired.reset();            // freed HERE, never on the audio thread
         m_pending = std::move(p);
     }
-    // UI thread: a WAV from disk as one track (resampled to outRate if needed).
+    // Plain list of tracks, all at offset 0, no loop (auditioning).
+    void setTracks(const Tracks& t) {
+        Clips c;
+        for (auto& tr : t) { auto k = std::make_shared<Clip>(); k->track = tr; c.push_back(k); }
+        setClips(std::move(c));
+    }
     bool loadFile(const std::string& path, int outRate, std::string& err) {
-        unsigned int ch = 0, sr = 0; drwav_uint64 n = 0;
-        float* data = drwav_open_file_and_read_pcm_frames_f32(path.c_str(), &ch, &sr, &n, nullptr);
-        if (!data || n == 0) { if (data) drwav_free(data, nullptr); err = "Could not read " + path; return false; }
-        auto t = std::make_shared<Track>();
-        t->name = path;
-        t->sampleRate = outRate > 0 ? outRate : (int)sr;
-        const double ratio = (outRate > 0 && sr > 0) ? (double)sr / outRate : 1.0;
-        const size_t outN = (size_t)((double)n / ratio);
-        std::vector<float> buf(outN * 2);
-        for (size_t i = 0; i < outN; ++i) {
-            const double x = i * ratio; const size_t a = std::min<size_t>((size_t)x, (size_t)n - 1);
-            const size_t b = std::min<size_t>(a + 1, (size_t)n - 1);
-            const float fr = (float)(x - (double)a);
-            for (int c = 0; c < 2; ++c) {
-                const unsigned cc = ch > 1 ? (unsigned)c : 0u;
-                buf[2 * i + c] = data[a * ch + cc] * (1 - fr) + data[b * ch + cc] * fr;
-            }
-        }
-        drwav_free(data, nullptr);
-        t->append(buf.data(), outN);
-        t->finished.store(true);
+        auto t = loadWavTrack(path, outRate, err);
+        if (!t) return false;
         setTracks({t});
         return true;
     }
@@ -406,20 +436,27 @@ public:
     void startAt(long long frame) { m_pos.store(0); m_startAt.store(frame); m_playing.store(true); }
     void stop()                   { m_playing.store(false); }
     bool playing() const          { return m_playing.load(); }
-    bool hasTracks() const        { std::lock_guard<std::mutex> lk(m_swap); auto p = m_pending ? m_pending : m_active; return p && !p->empty(); }
+    bool hasTracks() const {
+        std::lock_guard<std::mutex> lk(m_swap);
+        auto p = m_pending ? m_pending : m_active;
+        if (!p) return false;
+        for (auto& c : *p) if (!c->muted.load()) return true;
+        return false;
+    }
     long long position() const    { return m_pos.load(); }
+    // End of the last non-looping clip (looping clips count once).
     long long length() const {
         std::lock_guard<std::mutex> lk(m_swap);
         auto p = m_pending ? m_pending : m_active;
         long long len = 0;
-        if (p) for (auto& t : *p) len = std::max<long long>(len, (long long)t->frames);
+        if (p) for (auto& c : *p) len = std::max<long long>(len, c->offset.load() + (long long)c->track->frames);
         return len;
     }
     void seek(long long f) { m_pos.store(std::max<long long>(0, f)); }
     std::atomic<float> gain{1.0f};
     std::atomic<bool> intoRecording{false};
 
-    // Audio thread. try_lock only: a selection change in progress skips one block.
+    // Audio thread.
     void process(float* buf, size_t frames, long long blockStart) {
         if (m_swap.try_lock()) {
             if (m_pending) { m_retired = std::move(m_active); m_active = std::move(m_pending); }
@@ -433,25 +470,40 @@ public:
             first = (size_t)std::max<long long>(0, at - blockStart);
             m_startAt.store(-1, std::memory_order_relaxed);
         }
-        long long p = m_pos.load(std::memory_order_relaxed);
-        const float g = gain.load(std::memory_order_relaxed);
-        long long len = 0;
-        for (const auto& t : *m_active) {
-            len = std::max<long long>(len, (long long)t->frames);
-            long long q = p;
-            for (size_t i = first; i < frames && q < (long long)t->frames; ++i, ++q) {
-                buf[2 * i]     += t->sample((size_t)q, 0) * g;
-                buf[2 * i + 1] += t->sample((size_t)q, 1) * g;
+        const long long p = m_pos.load(std::memory_order_relaxed);   // timeline frame at buf[first]
+        const long long n = (long long)(frames - first);
+        const float master = gain.load(std::memory_order_relaxed);
+        long long end = 0;
+        bool anyLoop = false;
+        for (const auto& c : *m_active) {
+            const long long len = (long long)c->track->frames, off = c->offset.load(std::memory_order_relaxed);
+            const bool loop = c->loop.load(std::memory_order_relaxed);
+            anyLoop = anyLoop || (loop && !c->muted.load(std::memory_order_relaxed));
+            end = std::max(end, off + len);
+            if (c->muted.load(std::memory_order_relaxed) || len <= 0) continue;
+            const float g = c->gain.load(std::memory_order_relaxed) * master;
+            const Track& t = *c->track;
+            long long local = p - off;                               // clip frame at buf[first]
+            size_t i = first;
+            if (local < 0) {                                          // clip starts later in (or after) this block
+                if (-local >= n) continue;
+                i += (size_t)(-local); local = 0;
+            }
+            if (loop) local %= len;
+            else if (local >= len) continue;
+            for (; i < frames; ++i) {
+                buf[2 * i]     += t.sample((size_t)local, 0) * g;
+                buf[2 * i + 1] += t.sample((size_t)local, 1) * g;
+                if (++local >= len) { if (!loop) break; local = 0; }
             }
         }
-        p += (long long)(frames - first);
-        m_pos.store(p, std::memory_order_relaxed);
-        if (p >= len) m_playing.store(false, std::memory_order_relaxed);
+        m_pos.store(p + n, std::memory_order_relaxed);
+        if (!anyLoop && p + n >= end) m_playing.store(false, std::memory_order_relaxed);
     }
 
 private:
     mutable std::mutex m_swap;
-    std::shared_ptr<Tracks> m_pending, m_active, m_retired;   // retired: freed by the next setTracks (UI thread)
+    std::shared_ptr<Clips> m_pending, m_active, m_retired;
     std::atomic<long long> m_pos{0}, m_startAt{-1};
     std::atomic<bool> m_playing{false};
 };

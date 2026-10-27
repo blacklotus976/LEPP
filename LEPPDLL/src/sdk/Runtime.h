@@ -167,8 +167,21 @@ public:
     std::shared_ptr<Take> take(int id) const;
     bool deleteTake(int id);
     bool saveTrack(int takeId, int track, const std::string& path, lepp_rec::SampleFormat fmt, std::string& err) const;
-    // Sums the chosen tracks (all aligned at their first frame) into one WAV.
-    bool mixdown(const std::vector<std::pair<int, int>>& sel, const std::string& path, lepp_rec::SampleFormat fmt, std::string& err) const;
+    // Sums the chosen tracks into one WAV, each starting at its `offset`
+    // (frames; the arrangement position, or 0). Negative offsets cut the head.
+    struct MixSel { int take = 0, track = 0; long long offset = 0; };
+    bool mixdown(const std::vector<MixSel>& sel, const std::string& path, lepp_rec::SampleFormat fmt, std::string& err) const;
+
+    // ── Arrangement: clips on one timeline, played while you record ─────
+    // A clip is a finished track (any take, or a loaded WAV) at an offset,
+    // with loop / mute / gain. Overdub modes 1 and 2 play the arrangement
+    // from timeline 0 at the take's downbeat.
+    int  arrAddTrack(int takeId, int track, std::string& err);    // clip id, 0 = failed
+    int  arrImportWav(const std::string& path, std::string& err); // loads into RAM as a take + clip
+    bool arrRemove(int clipId);
+    void arrPlay();                                               // from timeline 0
+    const std::vector<std::shared_ptr<lepp_rec::Clip>>& arrangement() const { return m_arr; }
+    lepp_rec::Clip* clip(int id) const;
     bool playTracks(const std::vector<std::pair<int, int>>& sel);
     size_t takesMemoryBytes() const;
     lepp_rec::Metronome& metronome() { return *m_metronome; }
@@ -272,6 +285,9 @@ private:
     std::unique_ptr<lepp_rec::TakePlayer> m_takePlayer = std::make_unique<lepp_rec::TakePlayer>();
     std::unique_ptr<lepp_rec::TakeRecorder> m_takeRec = std::make_unique<lepp_rec::TakeRecorder>();
     std::vector<std::shared_ptr<Take>> m_takes;
+    std::vector<std::shared_ptr<lepp_rec::Clip>> m_arr;
+    int m_nextClipId = 1;
+    void arrChanged() { m_takePlayer->setClips(m_arr); }
     int m_nextTakeId = 1;
     bool m_takeRecording = false;
     std::string groupDescription(int id) const;

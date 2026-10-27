@@ -777,6 +777,7 @@ bool Runtime::startTake(lepp_rec::SampleFormat fmt, int countInBars, bool stems,
                 std::to_string(m_metronome->beatsPerBar.load()) + "/bar";
     if (countInBars > 0) info += ", count-in " + std::to_string(countInBars) + " bar(s)";
     if (m_looper->state() != lepp_rec::Looper::State::Empty) info += ", looper running (in the mix)";
+    if (overdub > 0) arrChanged();   // the arrangement is the base
     const bool base = overdub > 0 && m_takePlayer->hasTracks();
     if (base) info += overdub == 2 ? ", overdub WITH the base in the mix" : ", overdub (base heard, not recorded)";
     t->info = info;
@@ -841,7 +842,9 @@ bool Runtime::deleteTake(int id) {
         if ((*it)->id != id) continue;
         if (m_takeRecording && it == m_takes.begin()) return false;   // the take being recorded
         m_takePlayer->stop();
-        m_takePlayer->setTracks({});   // drop any reference into it (freed on this thread)
+        m_arr.erase(std::remove_if(m_arr.begin(), m_arr.end(),
+                    [&](const std::shared_ptr<lepp_rec::Clip>& c) { return c->takeId == id; }), m_arr.end());
+        arrChanged();                  // the player drops its references here (freed on this thread)
         m_takes.erase(it);
         return true;
     }
@@ -890,19 +893,26 @@ bool Runtime::saveTrack(int takeId, int track, const std::string& path, lepp_rec
     return true;
 }
 
-bool Runtime::mixdown(const std::vector<std::pair<int, int>>& sel, const std::string& path, lepp_rec::SampleFormat fmt, std::string& err) const {
+bool Runtime::mixdown(const std::vector<MixSel>& sel, const std::string& path, lepp_rec::SampleFormat fmt, std::string& err) const {
     std::vector<float> sum;
     int sr = 0;
     std::string names;
-    for (const auto& [id, idx] : sel) {
-        auto t = take(id);
-        if (!t || idx < 0 || idx >= (int)t->tracks.size() || !t->tracks[(size_t)idx]) continue;
-        const auto& tr = *t->tracks[(size_t)idx];
+    for (const auto& m : sel) {
+        auto t = take(m.take);
+        if (!t || m.track < 0 || m.track >= (int)t->tracks.size() || !t->tracks[(size_t)m.track]) continue;
+        const auto& tr = *t->tracks[(size_t)m.track];
         std::lock_guard<std::mutex> lk(tr.m);
         if (sr == 0) sr = tr.sampleRate;
-        if (sum.size() < tr.frames * 2) sum.resize(tr.frames * 2, 0.0f);
-        for (size_t i = 0; i < tr.frames; ++i) { sum[2 * i] += tr.sample(i, 0); sum[2 * i + 1] += tr.sample(i, 1); }
-        names += "  " + t->stamp + "  " + tr.name + "\n";
+        const long long skip = m.offset < 0 ? -m.offset : 0;        // head cut off by a negative offset
+        const long long at = std::max<long long>(0, m.offset);
+        if ((long long)tr.frames <= skip) continue;
+        const size_t need = (size_t)(at + (long long)tr.frames - skip) * 2;
+        if (sum.size() < need) sum.resize(need, 0.0f);
+        for (long long i = skip; i < (long long)tr.frames; ++i) {
+            const size_t o = (size_t)(at + i - skip) * 2;
+            sum[o] += tr.sample((size_t)i, 0); sum[o + 1] += tr.sample((size_t)i, 1);
+        }
+        names += "  " + t->stamp + "  " + tr.name + "  at " + std::to_string((double)m.offset / tr.sampleRate) + " s\n";
     }
     if (sr == 0) { err = "Nothing selected."; return false; }
     float peak = 0.0f;
@@ -927,6 +937,57 @@ bool Runtime::playTracks(const std::vector<std::pair<int, int>>& sel) {
     const bool any = !list.empty();
     m_takePlayer->setTracks(std::move(list));
     return any;
+}
+
+// ── Arrangement ──────────────────────────────────────────────────────────
+lepp_rec::Clip* Runtime::clip(int id) const {
+    for (auto& c : m_arr) if (c->id == id) return c.get();
+    return nullptr;
+}
+
+int Runtime::arrAddTrack(int takeId, int track, std::string& err) {
+    auto t = take(takeId);
+    if (!t || track < 0 || track >= (int)t->tracks.size() || !t->tracks[(size_t)track]) { err = "No such take/track."; return 0; }
+    if (!t->tracks[(size_t)track]->finished.load()) { err = "That take is still recording."; return 0; }
+    auto c = std::make_shared<lepp_rec::Clip>();
+    c->id = m_nextClipId++;
+    c->takeId = takeId;
+    c->trackIndex = track;
+    c->track = t->tracks[(size_t)track];
+    m_arr.push_back(c);
+    arrChanged();
+    return c->id;
+}
+
+int Runtime::arrImportWav(const std::string& path, std::string& err) {
+    const int sr = m_api ? m_api->getSampleRate() : SAMPLE_RATE;
+    auto tr = lepp_rec::loadWavTrack(path, sr, err);
+    if (!tr) return 0;
+    tr->sourcePath = path;
+    tr->name = std::filesystem::path(path).stem().string();
+    auto t = std::make_shared<Take>();
+    t->id = m_nextTakeId++;
+    t->stamp = "loaded";
+    t->info = "loaded from " + path;
+    t->tracks.push_back(tr);
+    m_takes.insert(m_takes.begin(), t);
+    return arrAddTrack(t->id, 0, err);
+}
+
+bool Runtime::arrRemove(int clipId) {
+    const size_t before = m_arr.size();
+    m_arr.erase(std::remove_if(m_arr.begin(), m_arr.end(),
+                [&](const std::shared_ptr<lepp_rec::Clip>& c) { return c->id == clipId; }), m_arr.end());
+    if (m_arr.size() == before) return false;
+    arrChanged();
+    return true;
+}
+
+void Runtime::arrPlay() {
+    if (isRecording()) return;
+    arrChanged();
+    m_takePlayer->intoRecording.store(false);
+    m_takePlayer->play();
 }
 
 size_t Runtime::takesMemoryBytes() const {

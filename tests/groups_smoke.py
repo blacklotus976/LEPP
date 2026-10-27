@@ -120,10 +120,25 @@ check(all(t_frames(rt, tid, i) > 0 for i in range(3)), "all tracks hold audio (%
 check(t_notes(rt, tid, 1) >= 2, "group 1's notes logged on its track (%d)" % t_notes(rt, tid, 1))
 check(t_mem(rt) > 0, "RAM in use: %.1f MB" % (t_mem(rt) / 1048576))
 
-# Overdub on top of take 1's piano track, WITH the base in the new mix.
-ids = (C.c_int * 1)(tid); trs = (C.c_int * 1)(2)
-check(t_sel(rt, ids, trs, 1) == 1, "take 1's piano track picked as the base")
-check(t_over(rt, 0, 1, 2) == 1, "overdub started (record WITH base)")
+# Arrangement: take 1's piano track as a looping clip, moved 0.25 s right.
+a_add = sig("lepp_arr_add_track", C.c_int, [C.c_void_p, C.c_int, C.c_int])
+a_imp = sig("lepp_arr_import_wav", C.c_int, [C.c_void_p, C.c_char_p])
+a_rm = sig("lepp_arr_remove", C.c_int, [C.c_void_p, C.c_int])
+a_count = sig("lepp_arr_count", C.c_int, [C.c_void_p])
+a_off = sig("lepp_arr_set_offset", None, [C.c_void_p, C.c_int, C.c_longlong])
+a_get_off = sig("lepp_arr_offset", C.c_longlong, [C.c_void_p, C.c_int])
+a_loop = sig("lepp_arr_set_loop", None, [C.c_void_p, C.c_int, C.c_int])
+a_play = sig("lepp_arr_play", None, [C.c_void_p])
+t_mix_at = sig("lepp_take_mixdown_at", C.c_int, [C.c_void_p, C.POINTER(C.c_int), C.POINTER(C.c_int), C.POINTER(C.c_longlong), C.c_int, C.c_char_p, C.c_int])
+cid = a_add(rt, tid, 2)
+check(cid > 0 and a_count(rt) == 1, "piano track added to the arrangement as a clip")
+a_off(rt, cid, sr(rt) // 4); a_loop(rt, cid, 1)
+check(a_get_off(rt, cid) == sr(rt) // 4, "clip moved to 0.25 s and set to loop")
+a_play(rt); time.sleep(0.6)
+check(take_playing(rt) == 1, "arrangement plays (a looping clip keeps going)")
+take_play_stop(rt)
+
+check(t_over(rt, 0, 1, 2) == 1, "take 2 recording WITH the loops")
 time.sleep(0.8); take_stop(rt)
 check(t_count(rt) == 2, "second take in RAM")
 
@@ -132,10 +147,16 @@ os.makedirs(folder, exist_ok=True)
 alone = os.path.join(folder, "smoke_alone.wav"); mixed = os.path.join(folder, "smoke_together.wav")
 check(t_save(rt, tid, 1, alone.encode(), 3) == 1 and os.path.exists(alone) and os.path.exists(alone[:-4] + ".txt"),
       "one track saved alone (+ its log)")
-ids2 = (C.c_int * 2)(tid, t_id(rt, 0)); trs2 = (C.c_int * 2)(1, 0)
-check(t_mix(rt, ids2, trs2, 2, mixed.encode(), 1) == 1 and os.path.getsize(mixed) > 44, "two tracks of two takes saved together (24-bit)")
+cw = a_imp(rt, alone.encode())
+check(cw > 0 and a_count(rt) == 2, "that WAV loaded back as a clip")
+src = sig("lepp_take_track_source", C.c_char_p, [C.c_void_p, C.c_int, C.c_int])
+check(src(rt, t_id(rt, 0), 0).decode().lower() == alone.lower(), "the loaded clip remembers its file (save-as-new will not overwrite it)")
+ids2 = (C.c_int * 2)(tid, t_id(rt, 1)); trs2 = (C.c_int * 2)(1, 0); offs = (C.c_longlong * 2)(0, sr(rt) // 2)
+check(t_mix_at(rt, ids2, trs2, offs, 2, mixed.encode(), 1) == 1 and os.path.getsize(mixed) > 44,
+      "two tracks of two takes stored as ONE file, the second 0.5 s later (24-bit)")
 files = [alone, alone[:-4] + ".txt", mixed, mixed[:-4] + ".txt"]
-check(t_del(rt, tid) == 1 and t_count(rt) == 1, "take deleted from RAM")
+check(a_rm(rt, cw) == 1 and a_count(rt) == 1, "clip removed")
+check(t_del(rt, tid) == 1 and a_count(rt) == 0, "deleting take 1 also removes its clip")
 
 check(g_set_engine(rt, gid, b"DrumEngine") == 1, "piano group switched to DrumEngine")
 check(fx_remove(rt, eq) == 1 or True, "EQ removed")

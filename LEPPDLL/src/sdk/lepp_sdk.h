@@ -380,6 +380,33 @@ LEPP_SDK_API int         lepp_take_save_track(LeppRuntime* rt, int takeId, int t
 // Several tracks (any takes) summed, aligned at their starts -> one WAV (+ .txt).
 LEPP_SDK_API int         lepp_take_mixdown(LeppRuntime* rt, const int* takeIds, const int* tracks, int count,
                                            const char* path, int format);
+// Same, each track starting at its own offset (frames; negative cuts the head).
+LEPP_SDK_API int         lepp_take_mixdown_at(LeppRuntime* rt, const int* takeIds, const int* tracks, const long long* offsets,
+                                              int count, const char* path, int format);
+// The file a loaded track came from ("" for a recorded one).
+LEPP_SDK_API const char* lepp_take_track_source(LeppRuntime* rt, int takeId, int track);
+// ── Arrangement: clips on one timeline (what plays under an overdub) ─────
+// A clip = a finished track (of any take, or a loaded WAV) at an offset
+// (frames on the timeline), with loop / mute / gain. Changing a clip is
+// lock-free: drag it as often as you like while it plays.
+LEPP_SDK_API int         lepp_arr_add_track(LeppRuntime* rt, int takeId, int track);   // clip id, 0 = failed
+LEPP_SDK_API int         lepp_arr_import_wav(LeppRuntime* rt, const char* wavPath);    // loads into RAM: a take + a clip
+LEPP_SDK_API int         lepp_arr_remove(LeppRuntime* rt, int clipId);
+LEPP_SDK_API int         lepp_arr_count(LeppRuntime* rt);
+LEPP_SDK_API int         lepp_arr_clip_id(LeppRuntime* rt, int index);
+LEPP_SDK_API int         lepp_arr_clip_take(LeppRuntime* rt, int clipId);
+LEPP_SDK_API int         lepp_arr_clip_track(LeppRuntime* rt, int clipId);
+LEPP_SDK_API const char* lepp_arr_clip_name(LeppRuntime* rt, int clipId);
+LEPP_SDK_API long long   lepp_arr_clip_frames(LeppRuntime* rt, int clipId);
+LEPP_SDK_API void        lepp_arr_set_offset(LeppRuntime* rt, int clipId, long long frame);
+LEPP_SDK_API long long   lepp_arr_offset(LeppRuntime* rt, int clipId);
+LEPP_SDK_API void        lepp_arr_set_loop(LeppRuntime* rt, int clipId, int on);
+LEPP_SDK_API int         lepp_arr_loop(LeppRuntime* rt, int clipId);
+LEPP_SDK_API void        lepp_arr_set_muted(LeppRuntime* rt, int clipId, int on);
+LEPP_SDK_API int         lepp_arr_muted(LeppRuntime* rt, int clipId);
+LEPP_SDK_API void        lepp_arr_set_gain(LeppRuntime* rt, int clipId, float gain);   // 0..2
+LEPP_SDK_API float       lepp_arr_gain(LeppRuntime* rt, int clipId);
+LEPP_SDK_API void        lepp_arr_play(LeppRuntime* rt);                                // from timeline 0
 // Playback of chosen tracks (summed); lepp_take_play_* below control it.
 LEPP_SDK_API int         lepp_take_select_playback(LeppRuntime* rt, const int* takeIds, const int* tracks, int count);
 LEPP_SDK_API void        lepp_take_play_selected(LeppRuntime* rt);
