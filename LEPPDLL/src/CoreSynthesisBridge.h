@@ -184,6 +184,12 @@ public:
     }
     void setMetronome(lepp_rec::Metronome* m) { std::lock_guard<std::mutex> lock(engineMutex); m_metronome = m; }
     void setTakePlayer(lepp_rec::TakePlayer* p) { std::lock_guard<std::mutex> lock(engineMutex); m_takePlayer = p; }
+    // The in-RAM take (mix + every group, see Studio.h TakeRecorder).
+    void setTakeRecorder(lepp_rec::TakeRecorder* r) { std::lock_guard<std::mutex> lock(engineMutex); m_takeRec = r; }
+    // A GROUP bridge logs its notes into its own strip's RAM track.
+    void setOwnMix(lepp_rec::GroupMix* m) { std::lock_guard<std::mutex> lock(engineMutex); m_ownMix = m; }
+    // Waits out the block in flight (after this, no block is inside a capture).
+    void syncWithAudio() { std::lock_guard<std::mutex> lock(engineMutex); }
 
     // IAudioAPI::getEngine() forwards here so callers (the control panel, for
     // channel count / mute / pause) can reach the live engine without the
@@ -330,11 +336,13 @@ private:
     std::vector<Group> m_groups;
     lepp_rec::Metronome* m_metronome = nullptr;
     lepp_rec::TakePlayer* m_takePlayer = nullptr;
+    lepp_rec::TakeRecorder* m_takeRec = nullptr;
+    lepp_rec::GroupMix* m_ownMix = nullptr;
     static constexpr size_t kGroupChunk = 4096;
     std::vector<float> m_groupScratch = std::vector<float>(kGroupChunk * 2);
     std::atomic<long long> m_recordArmFrame{-1};
     bool m_takeStems = false;
-    void mixGroups(float* out, unsigned long frameCount, long long recOffset);
+    void mixGroups(float* out, unsigned long frameCount, long long recOffset, long long takeOffset);
     std::atomic<size_t> m_nextEffectStageId{1};
     int m_sampleRate = SAMPLE_RATE;
     void buildEffectChain(const std::map<std::string, std::string>& synth_params);

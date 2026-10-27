@@ -54,6 +54,7 @@ private:
     std::array<Biquad, kBands> m_bandL, m_bandR;
     Biquad m_hpL[2], m_hpR[2], m_lpL, m_lpR;
     uint32_t m_active = 0;                  // bit i = band i not at 0 dB
+    bool m_hpWasOn = false, m_lpWasOn = false;
     float m_outGain = 1.f;
     Smooth m_outSmooth;
 

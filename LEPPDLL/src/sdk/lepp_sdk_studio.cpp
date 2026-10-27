@@ -25,7 +25,7 @@ int applyUi(IVisualizable* v, int action) {
     return v->isUIVisible() ? 1 : 0;
 }
 
-thread_local std::string t_engine, t_input, t_stamp;
+thread_local std::string t_engine, t_input, t_stamp, t_takeStamp, t_info, t_trackName;
 } // namespace
 
 // ── Engine groups ────────────────────────────────────────────────────────
@@ -157,7 +157,7 @@ int lepp_take_play(LeppRuntime* rt, const char* path) {
     if (!path) return fail(rt, "lepp_take_play: no path.");
     std::string err;
     const int sr = rt->rt.api() ? rt->rt.api()->getSampleRate() : 0;
-    if (!rt->rt.takePlayer().load(path, sr, err)) return fail(rt, err);
+    if (!rt->rt.takePlayer().loadFile(path, sr, err)) return fail(rt, err);
     rt->rt.takePlayer().play();
     return ok(rt);
 }
@@ -166,3 +166,76 @@ int       lepp_take_playing(LeppRuntime* rt)                   { return (rt && r
 long long lepp_take_play_position(LeppRuntime* rt)             { return rt ? rt->rt.takePlayer().position() : 0; }
 long long lepp_take_play_length(LeppRuntime* rt)               { return rt ? rt->rt.takePlayer().length() : 0; }
 void      lepp_take_play_seek(LeppRuntime* rt, long long f)    { if (rt) rt->rt.takePlayer().seek(f); }
+
+// ── Takes in RAM ─────────────────────────────────────────────────────────
+namespace {
+std::shared_ptr<lepp::Runtime::Take> takeOf(LeppRuntime* rt, int id) { return rt ? rt->rt.take(id) : nullptr; }
+std::shared_ptr<lepp_rec::Track> trackOf(LeppRuntime* rt, int id, int track) {
+    auto t = takeOf(rt, id);
+    return (t && track >= 0 && track < (int)t->tracks.size()) ? t->tracks[(size_t)track] : nullptr;
+}
+std::vector<std::pair<int, int>> selection(const int* ids, const int* tracks, int n) {
+    std::vector<std::pair<int, int>> sel;
+    for (int i = 0; ids && tracks && i < n; ++i) sel.emplace_back(ids[i], tracks[i]);
+    return sel;
+}
+} // namespace
+
+int lepp_take_start_overdub(LeppRuntime* rt, int countInBars, int stems, int overdub) {
+    if (!rt) return 0;
+    if (!rt->rt.api()) return fail(rt, "No audio API running.");
+    if (rt->rt.isRecording()) return fail(rt, "A take is already recording.");
+    return rt->rt.startTake(lepp_rec::SampleFormat::Float32, std::clamp(countInBars, 0, 8), stems != 0, std::clamp(overdub, 0, 2))
+        ? ok(rt) : fail(rt, "Could not start the take.");
+}
+int lepp_take_count(LeppRuntime* rt) { return rt ? (int)rt->rt.takes().size() : 0; }
+int lepp_take_id(LeppRuntime* rt, int index) {
+    if (!rt || index < 0 || index >= (int)rt->rt.takes().size()) return 0;
+    return rt->rt.takes()[(size_t)index]->id;
+}
+const char* lepp_take_stamp(LeppRuntime* rt, int id) { auto t = takeOf(rt, id); t_takeStamp = t ? t->stamp : ""; return t_takeStamp.c_str(); }
+const char* lepp_take_info(LeppRuntime* rt, int id)  { auto t = takeOf(rt, id); t_info = t ? t->info : ""; return t_info.c_str(); }
+int lepp_take_delete(LeppRuntime* rt, int id) {
+    if (!rt) return 0;
+    return rt->rt.deleteTake(id) ? ok(rt) : fail(rt, "No such take (or it is still recording).");
+}
+long long lepp_take_memory_bytes(LeppRuntime* rt) { return rt ? (long long)rt->rt.takesMemoryBytes() : 0; }
+int lepp_take_track_count(LeppRuntime* rt, int id) { auto t = takeOf(rt, id); return t ? (int)t->tracks.size() : 0; }
+const char* lepp_take_track_name(LeppRuntime* rt, int id, int track) {
+    auto tr = trackOf(rt, id, track);
+    t_trackName = tr ? tr->name : "";
+    return t_trackName.c_str();
+}
+long long lepp_take_track_frames(LeppRuntime* rt, int id, int track) {
+    auto tr = trackOf(rt, id, track);
+    if (!tr) return 0;
+    std::lock_guard<std::mutex> lk(tr->m);
+    return (long long)tr->frames;
+}
+int lepp_take_track_notes(LeppRuntime* rt, int id, int track) {
+    auto tr = trackOf(rt, id, track);
+    if (!tr) return 0;
+    std::lock_guard<std::mutex> lk(tr->m);
+    return (int)tr->notes.size();
+}
+int lepp_take_track_peaks(LeppRuntime* rt, int id, int track, long long start, long long end, int buckets, float* mn, float* mx) {
+    auto tr = trackOf(rt, id, track);
+    return (tr && mn && mx) ? tr->peaks(start, end, buckets, mn, mx) : 0;
+}
+int lepp_take_save_track(LeppRuntime* rt, int id, int track, const char* path, int format) {
+    if (!rt) return 0;
+    if (!path || format < 0 || format > 4) return fail(rt, "lepp_take_save_track: bad path or format.");
+    std::string err;
+    return rt->rt.saveTrack(id, track, path, (lepp_rec::SampleFormat)format, err) ? ok(rt) : fail(rt, err);
+}
+int lepp_take_mixdown(LeppRuntime* rt, const int* ids, const int* tracks, int n, const char* path, int format) {
+    if (!rt) return 0;
+    if (!path || format < 0 || format > 4) return fail(rt, "lepp_take_mixdown: bad path or format.");
+    std::string err;
+    return rt->rt.mixdown(selection(ids, tracks, n), path, (lepp_rec::SampleFormat)format, err) ? ok(rt) : fail(rt, err);
+}
+int lepp_take_select_playback(LeppRuntime* rt, const int* ids, const int* tracks, int n) {
+    if (!rt) return 0;
+    return rt->rt.playTracks(selection(ids, tracks, n)) ? ok(rt) : fail(rt, "No finished track selected.");
+}
+void lepp_take_play_selected(LeppRuntime* rt) { if (rt && !rt->rt.isRecording()) rt->rt.takePlayer().play(); }

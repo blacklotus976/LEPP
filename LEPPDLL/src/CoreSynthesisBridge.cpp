@@ -575,6 +575,9 @@ void CoreSynthesisBridge::applyNoteCommand(const NoteCmd& c) {
             std::cerr << "[CoreSynthesisBridge] noteOn(" << c.name << ") DROPPED: activeEngine is null" << std::endl;
         return;
     }
+    if (c.kind != NoteCmd::Kind::RawOn && c.kind != NoteCmd::Kind::RawOff)
+        if (lepp_rec::GroupMix* own = m_ownMix ? m_ownMix : m_mainMix)
+            own->ram.pushNote(c.name, c.kind == NoteCmd::Kind::OnFull || c.kind == NoteCmd::Kind::OnExtra);
     if (m_recording.load(std::memory_order_relaxed) && m_recordStartFrame >= 0 && c.kind != NoteCmd::Kind::RawOn && c.kind != NoteCmd::Kind::RawOff)
         pushNoteLog(c.name, c.kind == NoteCmd::Kind::OnFull || c.kind == NoteCmd::Kind::OnExtra);
     switch (c.kind) {
@@ -625,6 +628,13 @@ void CoreSynthesisBridge::render(float* outputBuffer, unsigned long frameCount) 
             }
         }
     }
+    // The in-RAM take: same arming rule, its own arm frame.
+    long long takeOffset = -1;
+    if (m_takeRec && m_takeRec->active.load(std::memory_order_acquire)) {
+        long long arm = m_takeRec->armFrame.load(std::memory_order_relaxed);
+        if (arm < 0) { arm = blockStart; m_takeRec->armFrame.store(arm, std::memory_order_relaxed); }
+        if (blockStart + (long long)frameCount > arm) takeOffset = std::max<long long>(0, arm - blockStart);
+    }
     // No engine = a swap is loading the next one: keep its notes queued so
     // they land on the new engine once installed (what the old blocking swap
     // did implicitly), instead of dropping them.
@@ -639,13 +649,19 @@ void CoreSynthesisBridge::render(float* outputBuffer, unsigned long frameCount) 
         std::memset(outputBuffer, 0, frameCount * 2 * sizeof(float));
     }
     // Group 0's fader + stem, then every other engine group mixed in.
-    mixGroups(outputBuffer, frameCount, recOffset);
+    mixGroups(outputBuffer, frameCount, recOffset, takeOffset);
 
     // Looper: records what was just played, adds the loop on top. Runs with or
     // without an engine (a swap in progress must not stop a loop).
     if (lepp_rec::Looper* lp = m_looper.load(std::memory_order_acquire))
         lp->process(outputBuffer, frameCount, blockStart, m_sampleRate);
     m_globalSampleCounter.fetch_add(frameCount, std::memory_order_relaxed);
+
+    // "Record with base": the played-back takes go into what is captured.
+    const bool baseIn = m_takePlayer && m_takePlayer->intoRecording.load(std::memory_order_relaxed);
+    if (baseIn) m_takePlayer->process(outputBuffer, frameCount, blockStart);
+    if (takeOffset >= 0)
+        m_takeRec->mix.push(outputBuffer + 2 * takeOffset, (size_t)((long long)frameCount - takeOffset));
 
     if (recOffset >= 0) {
         // Lock-free, non-blocking push -- no mutex, no I/O, no possible
@@ -657,10 +673,10 @@ void CoreSynthesisBridge::render(float* outputBuffer, unsigned long frameCount) 
     // Monitoring only -- AFTER the recording tap, so neither the click nor an
     // auditioned take ever ends up inside a recording.
     if (m_metronome)  m_metronome->process(outputBuffer, frameCount, blockStart, m_sampleRate);
-    if (m_takePlayer) m_takePlayer->process(outputBuffer, frameCount);
+    if (m_takePlayer && !baseIn) m_takePlayer->process(outputBuffer, frameCount, blockStart);
 }
 
-void CoreSynthesisBridge::mixGroups(float* out, unsigned long frameCount, long long recOffset) {
+void CoreSynthesisBridge::mixGroups(float* out, unsigned long frameCount, long long recOffset, long long takeOffset) {
     if (!m_mainMix && m_groups.empty()) return;
     bool anySolo = m_mainMix && m_mainMix->solo.load(std::memory_order_relaxed);
     for (const auto& g : m_groups) anySolo = anySolo || g.mix->solo.load(std::memory_order_relaxed);
@@ -669,6 +685,7 @@ void CoreSynthesisBridge::mixGroups(float* out, unsigned long frameCount, long l
     };
     if (m_mainMix) {
         if (recOffset >= 0) m_mainMix->stem.push(out + 2 * recOffset, (size_t)(frameCount - recOffset));
+        if (takeOffset >= 0) m_mainMix->ram.push(out + 2 * takeOffset, (size_t)(frameCount - takeOffset));
         m_mainMix->applyFader(out, frameCount, audible(m_mainMix));
     }
     for (const auto& g : m_groups) {
@@ -681,6 +698,11 @@ void CoreSynthesisBridge::mixGroups(float* out, unsigned long frameCount, long l
                 const long long from = std::max<long long>((long long)c, recOffset);
                 if (from < (long long)(c + n))
                     g.mix->stem.push(buf + 2 * (from - (long long)c), (size_t)((long long)(c + n) - from));
+            }
+            if (takeOffset >= 0) {
+                const long long from = std::max<long long>((long long)c, takeOffset);
+                if (from < (long long)(c + n))
+                    g.mix->ram.push(buf + 2 * (from - (long long)c), (size_t)((long long)(c + n) - from));
             }
             g.mix->applyFader(buf, n, on);
             for (unsigned long i = 0; i < n * 2; ++i) out[2 * c + i] += buf[i];

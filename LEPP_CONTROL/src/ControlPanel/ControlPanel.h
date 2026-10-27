@@ -7,6 +7,7 @@
 #include <string>
 #include <vector>
 #include <map>
+#include <set>
 #include <cstdint>
 #include "lepp_sdk.h"
 
@@ -181,19 +182,13 @@ private:
     // Takes (the studio page)
     void drawStudioTransport();
     void drawStudioTakes();
-    void refreshTakes();
-    struct TakeFile { std::string path, label; };
-    struct Take {
-        std::string stamp;               // YYYYmmdd_HHMMSS
-        std::string mixPath;             // the full mix
-        double seconds = 0.0;
-        std::vector<TakeFile> stems;     // one per engine group
-        bool keep = false;               // ticked = keep when "Discard unticked" runs
-    };
-    std::vector<Take> m_takes;
-    float m_takesRefreshTimer = 0.0f;
+    void drawTrackWave(int takeId, int track, long long span, float width, float height);
+    // Takes live in the DLL's RAM; the panel only keeps which tracks are
+    // ticked (take id, track index) -- used for playback, overdub base,
+    // "save together" (one mixdown) and "save each".
+    std::set<std::pair<int, int>> m_selected;
     int  m_countInBars = 1;
-    bool m_recordStems = true;
-    std::string m_playingTake;          // path being auditioned
-    bool m_wasRecording = false;
+    bool m_recordStems = true;          // capture every engine group as its own track
+    int  m_overdubMode = 0;             // 0 alone, 1 alone + hear the ticked tracks, 2 with the ticked tracks
+    bool m_previewing = false;          // "Play ticked" running (not a recording)
 };

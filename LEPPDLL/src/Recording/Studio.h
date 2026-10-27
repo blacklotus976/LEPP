@@ -17,6 +17,7 @@
 // thread reads is atomic; nothing here allocates or locks on the audio thread.
 #pragma once
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <chrono>
 #include <cmath>
@@ -111,6 +112,164 @@ private:
 };
 
 // ─────────────────────────────────────────────────────────────────────────────
+// Track: one captured stream of a take, held in RAM (stereo float).
+// Written by a RamCapture's collector thread while the take records, then
+// frozen: once `finished` is set nothing changes, so playback reads it from the
+// audio thread with no lock. The UI reads it (waveform, save) under `m`.
+struct NoteEvent { long long frame; bool down; char name[24]; };
+
+struct Track {
+    static constexpr size_t kChunkFrames = 1u << 16;   // storage grows in 64k-frame chunks (no big reallocations)
+    static constexpr size_t kPeakFrames  = 256;        // one min/max pair per 256 frames, for the waveform
+    std::string name;                                  // "Mix", "Group 2: SoundFontEngine <- MIDI", ...
+    int sampleRate = 48000;
+    mutable std::mutex m;
+    std::vector<std::vector<float>> chunks;
+    size_t frames = 0;
+    std::vector<float> pkMin, pkMax;
+    std::vector<NoteEvent> notes;
+    std::atomic<bool> finished{false};
+
+    float sample(size_t frame, int ch) const {      // caller: finished, or holds m
+        return chunks[frame / kChunkFrames][(frame % kChunkFrames) * 2 + (size_t)ch];
+    }
+    size_t bytes() const { return chunks.size() * kChunkFrames * 2 * sizeof(float); }
+
+    void append(const float* in, size_t n) {         // collector thread
+        std::lock_guard<std::mutex> lk(m);
+        for (size_t i = 0; i < n; ++i) {
+            const size_t c = frames / kChunkFrames, o = frames % kChunkFrames;
+            if (c >= chunks.size()) chunks.emplace_back(kChunkFrames * 2, 0.0f);
+            const float L = in[2 * i], R = in[2 * i + 1];
+            chunks[c][o * 2] = L; chunks[c][o * 2 + 1] = R;
+            const size_t pk = frames / kPeakFrames;
+            const float lo = std::min(L, R), hi = std::max(L, R);
+            if (pk >= pkMin.size()) { pkMin.push_back(lo); pkMax.push_back(hi); }
+            else { pkMin[pk] = std::min(pkMin[pk], lo); pkMax[pk] = std::max(pkMax[pk], hi); }
+            ++frames;
+        }
+    }
+
+    // UI: `buckets` min/max pairs over [start, end) frames. Returns buckets written.
+    int peaks(long long start, long long end, int buckets, float* outMin, float* outMax) const {
+        std::lock_guard<std::mutex> lk(m);
+        if (buckets <= 0 || end <= start) return 0;
+        const double span = (double)(end - start) / buckets;
+        for (int b = 0; b < buckets; ++b) {
+            const long long f0 = start + (long long)(b * span), f1 = std::max(f0 + 1, start + (long long)((b + 1) * span));
+            float lo = 0.0f, hi = 0.0f;
+            if (f0 < (long long)frames) {
+                const size_t p0 = (size_t)f0 / kPeakFrames, p1 = std::min(pkMin.size(), (size_t)(f1 + kPeakFrames - 1) / kPeakFrames);
+                lo = 1e9f; hi = -1e9f;
+                for (size_t p = p0; p < std::max(p1, p0 + 1) && p < pkMin.size(); ++p) { lo = std::min(lo, pkMin[p]); hi = std::max(hi, pkMax[p]); }
+                if (lo > hi) lo = hi = 0.0f;
+            }
+            outMin[b] = lo; outMax[b] = hi;
+        }
+        return buckets;
+    }
+};
+
+// ─────────────────────────────────────────────────────────────────────────────
+// RamCapture: the audio thread pushes a stream (and its note events) into
+// lock-free rings; a collector thread moves them into a Track. Nothing on the
+// audio thread allocates or locks.
+class RamCapture {
+public:
+    RamCapture() = default;
+    ~RamCapture() { stop(); }
+    RamCapture(const RamCapture&) = delete;
+    RamCapture& operator=(const RamCapture&) = delete;
+
+    void start(const std::string& name, int sampleRate) {
+        stop();
+        if (m_ring.empty()) m_ring.assign(kCapacity, 0.0f);
+        m_track = std::make_shared<Track>();
+        m_track->name = name;
+        m_track->sampleRate = sampleRate;
+        m_write.store(0); m_read.store(0); m_noteW.store(0); m_noteR.store(0);
+        m_pushed.store(0); m_dropped.store(0);
+        m_running.store(true, std::memory_order_release);
+        m_thread = std::thread(&RamCapture::loop, this);
+        m_active.store(true, std::memory_order_release);
+    }
+    // The caller makes sure no audio block is still inside push()/pushNote().
+    std::shared_ptr<Track> stop() {
+        if (!m_thread.joinable()) return nullptr;
+        m_active.store(false, std::memory_order_release);
+        m_running.store(false, std::memory_order_release);
+        m_thread.join();
+        auto t = std::move(m_track);
+        if (t) t->finished.store(true, std::memory_order_release);
+        return t;
+    }
+    bool active() const { return m_active.load(std::memory_order_acquire); }
+    std::shared_ptr<Track> track() const { return m_track; }   // live (UI: waveform while recording)
+    uint64_t dropped() const { return m_dropped.load(); }
+
+    void push(const float* interleaved, size_t frames) {      // audio thread
+        if (!active() || frames == 0) return;
+        const size_t n = frames * 2, cap = m_ring.size();
+        const size_t w = m_write.load(std::memory_order_relaxed);
+        if (n > cap - (w - m_read.load(std::memory_order_acquire))) { m_dropped.fetch_add(n); return; }
+        for (size_t i = 0; i < n; ++i) m_ring[(w + i) & (cap - 1)] = interleaved[i];
+        m_write.store(w + n, std::memory_order_release);
+        m_pushed.fetch_add(frames, std::memory_order_relaxed);
+    }
+    // Audio thread: a note applied now, stamped at the next frame of this stream.
+    // Notes before the stream's first frame (a count-in) are not logged.
+    void pushNote(const std::string& name, bool down) {
+        if (!active() || m_pushed.load(std::memory_order_relaxed) == 0) return;
+        const size_t w = m_noteW.load(std::memory_order_relaxed);
+        if (w - m_noteR.load(std::memory_order_acquire) >= kNotes) return;
+        NoteEvent& e = m_notes[w & (kNotes - 1)];
+        e.frame = (long long)m_pushed.load(std::memory_order_relaxed);
+        e.down = down;
+        const size_t k = std::min(name.size(), sizeof(e.name) - 1);
+        std::memcpy(e.name, name.data(), k); e.name[k] = '\0';
+        m_noteW.store(w + 1, std::memory_order_release);
+    }
+
+private:
+    static constexpr size_t kCapacity = 1u << 20;
+    static constexpr size_t kNotes = 4096;
+    void drainNotes() {
+        size_t r = m_noteR.load(std::memory_order_relaxed);
+        const size_t w = m_noteW.load(std::memory_order_acquire);
+        if (r == w) return;
+        std::lock_guard<std::mutex> lk(m_track->m);
+        for (; r != w; ++r) m_track->notes.push_back(m_notes[r & (kNotes - 1)]);
+        m_noteR.store(r, std::memory_order_release);
+    }
+    void loop() {
+        std::vector<float> scratch;
+        const size_t cap = m_ring.size();
+        while (true) {
+            drainNotes();
+            const size_t w = m_write.load(std::memory_order_acquire);
+            const size_t r = m_read.load(std::memory_order_relaxed);
+            const size_t avail = w - r;
+            if (avail == 0) {
+                if (!m_running.load(std::memory_order_acquire)) { drainNotes(); break; }
+                std::this_thread::sleep_for(std::chrono::milliseconds(3));
+                continue;
+            }
+            scratch.resize(avail);
+            for (size_t i = 0; i < avail; ++i) scratch[i] = m_ring[(r + i) & (cap - 1)];
+            m_read.store(r + avail, std::memory_order_release);
+            m_track->append(scratch.data(), avail / 2);
+        }
+    }
+    std::vector<float> m_ring;
+    std::array<NoteEvent, kNotes> m_notes{};
+    std::atomic<size_t> m_write{0}, m_read{0}, m_noteW{0}, m_noteR{0};
+    std::atomic<uint64_t> m_pushed{0}, m_dropped{0};
+    std::atomic<bool> m_running{false}, m_active{false};
+    std::thread m_thread;
+    std::shared_ptr<Track> m_track;
+};
+
+// ─────────────────────────────────────────────────────────────────────────────
 struct GroupMix {
     std::atomic<float> gain{1.0f};      // linear, 0..2
     std::atomic<float> pan{0.0f};       // -1 (left) .. +1 (right)
@@ -119,6 +278,7 @@ struct GroupMix {
     std::atomic<float> peakL{0.0f}, peakR{0.0f};   // post-fader, decays in the UI
     std::string name;                   // for stem file names ("guitar", "piano")
     StemWriter stem;                    // pre-fader, post-effects: the group's own track
+    RamCapture ram;                     // the same, into RAM, for an in-memory take (+ its notes)
 
     // Audio thread. `audible` = not muted and not silenced by another solo.
     void applyFader(float* buf, size_t frames, bool audible) {
@@ -186,67 +346,114 @@ public:
 };
 
 // ─────────────────────────────────────────────────────────────────────────────
+// TakeRecorder: the RAM take in progress. The bridge captures the mix into
+// `mix` (and each group into its GroupMix::ram) from `armFrame` on; Runtime
+// starts/stops it and turns the frozen tracks into a take.
+struct TakeRecorder {
+    std::atomic<bool> active{false};
+    std::atomic<long long> armFrame{-1};   // first output frame of the take (-1 = next block)
+    RamCapture mix;
+};
+
+// ─────────────────────────────────────────────────────────────────────────────
+// TakePlayer: plays finished tracks (any number, summed, from frame 0 of each)
+// through the output. Two places in the chain:
+//   intoRecording = false : after every recording tap -- you hear it, a new
+//                           take does not contain it ("record alone");
+//   intoRecording = true  : before the mix is captured -- the new take's mix
+//                           contains it ("record with base"). Group tracks
+//                           never contain it either way.
+// startAt(frame) begins exactly at an output frame (a take's armed downbeat).
 class TakePlayer {
 public:
-    // UI thread: load a WAV (any format dr_wav reads) as stereo float.
-    // Resamples by nearest-rate linear interpolation if it was made at another rate.
-    bool load(const std::string& path, int outRate, std::string& err) {
+    using Tracks = std::vector<std::shared_ptr<Track>>;
+
+    // UI thread. Only finished tracks are accepted.
+    void setTracks(Tracks t) {
+        t.erase(std::remove_if(t.begin(), t.end(), [](const std::shared_ptr<Track>& x) { return !x || !x->finished.load(); }), t.end());
+        auto p = std::make_shared<Tracks>(std::move(t));
+        std::lock_guard<std::mutex> lk(m_swap);
+        m_retired.reset();
+        m_pending = std::move(p);
+    }
+    // UI thread: a WAV from disk as one track (resampled to outRate if needed).
+    bool loadFile(const std::string& path, int outRate, std::string& err) {
         unsigned int ch = 0, sr = 0; drwav_uint64 n = 0;
         float* data = drwav_open_file_and_read_pcm_frames_f32(path.c_str(), &ch, &sr, &n, nullptr);
-        if (!data) { err = "Could not read " + path; return false; }
-        auto buf = std::make_shared<std::vector<float>>();
+        if (!data || n == 0) { if (data) drwav_free(data, nullptr); err = "Could not read " + path; return false; }
+        auto t = std::make_shared<Track>();
+        t->name = path;
+        t->sampleRate = outRate > 0 ? outRate : (int)sr;
         const double ratio = (outRate > 0 && sr > 0) ? (double)sr / outRate : 1.0;
         const size_t outN = (size_t)((double)n / ratio);
-        buf->resize(outN * 2);
+        std::vector<float> buf(outN * 2);
         for (size_t i = 0; i < outN; ++i) {
-            const double x = i * ratio; const size_t a = (size_t)x; const size_t b = std::min<size_t>(a + 1, (size_t)n - 1);
-            const float fr = (float)(x - a);
+            const double x = i * ratio; const size_t a = std::min<size_t>((size_t)x, (size_t)n - 1);
+            const size_t b = std::min<size_t>(a + 1, (size_t)n - 1);
+            const float fr = (float)(x - (double)a);
             for (int c = 0; c < 2; ++c) {
                 const unsigned cc = ch > 1 ? (unsigned)c : 0u;
-                (*buf)[2 * i + c] = data[a * ch + cc] * (1 - fr) + data[b * ch + cc] * fr;
+                buf[2 * i + c] = data[a * ch + cc] * (1 - fr) + data[b * ch + cc] * fr;
             }
         }
         drwav_free(data, nullptr);
-        stop();
-        std::lock_guard<std::mutex> lk(m_swap);
-        m_retired.reset();            // freed HERE, never on the audio thread
-        m_pending = std::move(buf);
-        m_path = path;
+        t->append(buf.data(), outN);
+        t->finished.store(true);
+        setTracks({t});
         return true;
     }
-    void play()  { m_pos.store(0); m_playing.store(true); }
-    void stop()  { m_playing.store(false); }
-    bool playing() const { return m_playing.load(); }
-    long long position() const { return m_pos.load(); }
-    long long length() const { std::lock_guard<std::mutex> lk(m_swap); auto b = m_pending ? m_pending : m_active; return b ? (long long)b->size() / 2 : 0; }
+    void play()                   { m_startAt.store(-1); m_pos.store(0); m_playing.store(true); }
+    void startAt(long long frame) { m_pos.store(0); m_startAt.store(frame); m_playing.store(true); }
+    void stop()                   { m_playing.store(false); }
+    bool playing() const          { return m_playing.load(); }
+    bool hasTracks() const        { std::lock_guard<std::mutex> lk(m_swap); auto p = m_pending ? m_pending : m_active; return p && !p->empty(); }
+    long long position() const    { return m_pos.load(); }
+    long long length() const {
+        std::lock_guard<std::mutex> lk(m_swap);
+        auto p = m_pending ? m_pending : m_active;
+        long long len = 0;
+        if (p) for (auto& t : *p) len = std::max<long long>(len, (long long)t->frames);
+        return len;
+    }
     void seek(long long f) { m_pos.store(std::max<long long>(0, f)); }
-    std::string path() const { std::lock_guard<std::mutex> lk(m_swap); return m_path; }
     std::atomic<float> gain{1.0f};
+    std::atomic<bool> intoRecording{false};
 
-    // Audio thread. try_lock only: a load in progress just skips one block.
-    void process(float* buf, size_t frames) {
+    // Audio thread. try_lock only: a selection change in progress skips one block.
+    void process(float* buf, size_t frames, long long blockStart) {
         if (m_swap.try_lock()) {
             if (m_pending) { m_retired = std::move(m_active); m_active = std::move(m_pending); }
             m_swap.unlock();
         }
-        if (!m_playing.load(std::memory_order_relaxed) || !m_active) return;
-        const auto& d = *m_active;
-        const long long len = (long long)d.size() / 2;
+        if (!m_playing.load(std::memory_order_relaxed) || !m_active || m_active->empty()) return;
+        size_t first = 0;
+        const long long at = m_startAt.load(std::memory_order_relaxed);
+        if (at >= 0) {
+            if (blockStart + (long long)frames <= at) return;          // not yet (count-in)
+            first = (size_t)std::max<long long>(0, at - blockStart);
+            m_startAt.store(-1, std::memory_order_relaxed);
+        }
         long long p = m_pos.load(std::memory_order_relaxed);
         const float g = gain.load(std::memory_order_relaxed);
-        for (size_t i = 0; i < frames && p < len; ++i, ++p) {
-            buf[2 * i] += d[2 * p] * g; buf[2 * i + 1] += d[2 * p + 1] * g;
+        long long len = 0;
+        for (const auto& t : *m_active) {
+            len = std::max<long long>(len, (long long)t->frames);
+            long long q = p;
+            for (size_t i = first; i < frames && q < (long long)t->frames; ++i, ++q) {
+                buf[2 * i]     += t->sample((size_t)q, 0) * g;
+                buf[2 * i + 1] += t->sample((size_t)q, 1) * g;
+            }
         }
+        p += (long long)(frames - first);
         m_pos.store(p, std::memory_order_relaxed);
         if (p >= len) m_playing.store(false, std::memory_order_relaxed);
     }
 
 private:
     mutable std::mutex m_swap;
-    std::shared_ptr<std::vector<float>> m_pending, m_active, m_retired;   // retired freed by the next load (UI thread)
-    std::atomic<long long> m_pos{0};
+    std::shared_ptr<Tracks> m_pending, m_active, m_retired;   // retired: freed by the next setTracks (UI thread)
+    std::atomic<long long> m_pos{0}, m_startAt{-1};
     std::atomic<bool> m_playing{false};
-    std::string m_path;
 };
 
 } // namespace lepp_rec

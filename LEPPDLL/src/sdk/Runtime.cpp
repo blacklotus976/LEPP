@@ -15,6 +15,8 @@
 #include <filesystem>
 #include <fstream>
 #include <algorithm>
+#include <cmath>
+#include <ctime>
 
 namespace lepp {
 
@@ -706,6 +708,7 @@ void Runtime::attachStudio(IAudioAPI* api) {
     api->setLooper(m_looper.get());
     api->setMetronome(m_metronome.get());
     api->setTakePlayer(m_takePlayer.get());
+    api->setTakeRecorder(m_takeRec.get());
     pushGroups();
 }
 
@@ -714,6 +717,7 @@ void Runtime::detachStudio(IAudioAPI* api) {
     api->setLooper(nullptr);
     api->setMetronome(nullptr);
     api->setTakePlayer(nullptr);
+    api->setTakeRecorder(nullptr);
     api->setGroups(nullptr, {});
 }
 
@@ -729,22 +733,208 @@ void Runtime::pushGroups() {
 }
 
 // ── Takes ────────────────────────────────────────────────────────────────
-bool Runtime::startTake(lepp_rec::SampleFormat fmt, int countInBars, bool stems) {
-    if (!m_api || m_api->isRecording()) return false;
-    pushGroups();   // stem names follow the engines selected right now
+bool Runtime::startTake(lepp_rec::SampleFormat fmt, int countInBars, bool stems, int overdub) {
+    (void)fmt;   // takes are float in RAM; the format is chosen when a track is saved
+    if (!m_api || isRecording()) return false;
+    pushGroups();
+    const int sr = std::max(1, m_api->getSampleRate());
     long long arm = -1;
     if (countInBars > 0) {
-        const int sr = std::max(1, m_api->getSampleRate());
         const double bar = m_metronome->framesPerBeat(sr) * std::max(1, m_metronome->beatsPerBar.load());
         // Small lead so the first click is never already behind the stream.
         const long long anchor = m_api->currentFrame() + sr / 20;
         m_metronome->anchorFrame.store(anchor);
         m_metronome->enabled.store(true);
         arm = anchor + (long long)std::llround(bar * countInBars);
+    } else {
+        arm = m_api->currentFrame() + sr / 50;   // a fixed frame, so playback and capture start together
     }
-    if (!m_api->startTake(fmt, arm, stems)) return false;
-    m_recording = true;
+
+    auto t = std::make_shared<Take>();
+    t->id = m_nextTakeId++;
+    {
+        std::time_t now = std::time(nullptr);
+        std::tm tm{};
+        localtime_s(&tm, &now);
+        char b[32];
+        std::strftime(b, sizeof(b), "%Y%m%d_%H%M%S", &tm);
+        t->stamp = b;
+    }
+    // Every active stream: the mix, then every engine group.
+    m_takeRec->mix.start("Mix", sr);
+    t->tracks.push_back(m_takeRec->mix.track());
+    m_mainMix->ram.start(groupDescription(0), sr);
+    t->tracks.push_back(m_mainMix->ram.track());
+    if (stems)
+        for (auto& g : m_groups) {
+            g->mix->ram.start(groupDescription(g->id), sr);
+            t->tracks.push_back(g->mix->ram.track());
+        }
+    // How it was made: written into the log next to every saved track.
+    std::string info = std::to_string(sr) + " Hz";
+    if (m_metronome->enabled.load())
+        info += ", click " + std::to_string((int)std::lround(m_metronome->bpm.load())) + " BPM " +
+                std::to_string(m_metronome->beatsPerBar.load()) + "/bar";
+    if (countInBars > 0) info += ", count-in " + std::to_string(countInBars) + " bar(s)";
+    if (m_looper->state() != lepp_rec::Looper::State::Empty) info += ", looper running (in the mix)";
+    const bool base = overdub > 0 && m_takePlayer->hasTracks();
+    if (base) info += overdub == 2 ? ", overdub WITH the base in the mix" : ", overdub (base heard, not recorded)";
+    t->info = info;
+
+    m_takeRec->armFrame.store(arm);
+    if (base) {
+        m_takePlayer->intoRecording.store(overdub == 2);
+        m_takePlayer->startAt(arm);
+    } else {
+        m_takePlayer->stop();
+        m_takePlayer->intoRecording.store(false);
+    }
+    m_takeRec->active.store(true, std::memory_order_release);
+    m_takes.insert(m_takes.begin(), t);
+    m_takeRecording = true;
     return true;
+}
+
+void Runtime::stopTake() {
+    if (!m_takeRecording) return;
+    // Notes are applied at the top of the next audio block: let one more block
+    // run so a note released just before STOP still reaches the take's log.
+    if (m_api) {
+        const long long f0 = m_api->currentFrame();
+        for (int i = 0; i < 200 && m_api->currentFrame() == f0; ++i) Sleep(1);
+    }
+    m_takeRec->active.store(false, std::memory_order_release);
+    if (m_api) m_api->syncWithAudio();   // no block is inside a capture after this
+    for (auto& g : m_groups) if (g->bridge) g->bridge->syncWithAudio();
+    m_takeRec->mix.stop();
+    m_mainMix->ram.stop();
+    for (auto& g : m_groups) g->mix->ram.stop();
+    m_takePlayer->stop();
+    m_takePlayer->intoRecording.store(false);
+    m_takeRecording = false;
+}
+
+long long Runtime::framesUntilTakeStarts() const {
+    if (!m_api) return 0;
+    if (m_takeRecording) {
+        const long long a = m_takeRec->armFrame.load(), now = m_api->currentFrame();
+        return a > now ? a - now : 0;
+    }
+    return m_api->framesUntilTakeStarts();
+}
+
+std::string Runtime::groupDescription(int id) const {
+    int pos = 1;   // display number: the main engine is group 1, extra groups follow in order
+    for (size_t i = 0; i < m_groups.size(); ++i) if (m_groups[i]->id == id) pos = (int)i + 2;
+    const std::string in = groupInputName(id);
+    return "Group " + std::to_string(pos) + ": " + groupEngineName(id) +
+           (in.empty() || in == "None" ? std::string() : " <- " + in);
+}
+
+std::shared_ptr<Runtime::Take> Runtime::take(int id) const {
+    for (auto& t : m_takes) if (t->id == id) return t;
+    return nullptr;
+}
+
+bool Runtime::deleteTake(int id) {
+    for (auto it = m_takes.begin(); it != m_takes.end(); ++it) {
+        if ((*it)->id != id) continue;
+        if (m_takeRecording && it == m_takes.begin()) return false;   // the take being recorded
+        m_takePlayer->stop();
+        m_takePlayer->setTracks({});   // drop any reference into it (freed on this thread)
+        m_takes.erase(it);
+        return true;
+    }
+    return false;
+}
+
+namespace {
+bool writeWav(const std::string& path, const std::vector<float>& interleaved, int sr, lepp_rec::SampleFormat fmt, std::string& err) {
+    drwav w{};
+    drwav_data_format f = lepp_rec::makeDrwavFormat(fmt, 2, sr);
+    if (!drwav_init_file_write(&w, path.c_str(), &f, nullptr)) { err = "Cannot write " + path; return false; }
+    lepp_rec::WavConverter conv(fmt);
+    const size_t frames = interleaved.size() / 2;
+    const uint64_t done = frames ? conv.write(&w, interleaved.data(), frames, 2) : 0;
+    drwav_uninit(&w);
+    if (done != frames) { err = "Short write to " + path; return false; }
+    return true;
+}
+std::string withoutWav(std::string p) {
+    if (p.size() > 4 && _stricmp(p.c_str() + p.size() - 4, ".wav") == 0) p.resize(p.size() - 4);
+    return p;
+}
+} // namespace
+
+bool Runtime::saveTrack(int takeId, int track, const std::string& path, lepp_rec::SampleFormat fmt, std::string& err) const {
+    auto t = take(takeId);
+    if (!t || track < 0 || track >= (int)t->tracks.size() || !t->tracks[(size_t)track]) { err = "No such take/track."; return false; }
+    const auto& tr = *t->tracks[(size_t)track];
+    std::vector<float> data;
+    std::vector<lepp_rec::NoteEvent> notes;
+    {
+        std::lock_guard<std::mutex> lk(tr.m);
+        data.resize(tr.frames * 2);
+        for (size_t i = 0; i < tr.frames; ++i) { data[2 * i] = tr.sample(i, 0); data[2 * i + 1] = tr.sample(i, 1); }
+        notes = tr.notes;
+    }
+    if (!writeWav(path, data, tr.sampleRate, fmt, err)) return false;
+    // The log: what this is, how it was made, and its notes (seconds from the start).
+    std::ofstream log(withoutWav(path) + ".txt");
+    if (log.is_open()) {
+        log << "track:  " << tr.name << "\ntake:   " << t->stamp << " (" << t->info << ")\n"
+            << "length: " << (double)tr.frames / tr.sampleRate << " s, " << lepp_rec::formatName(fmt) << "\n";
+        if (!notes.empty()) log << "\nnotes (ON/OFF, name, seconds):\n";
+        for (const auto& n : notes) log << (n.down ? "ON  " : "OFF ") << n.name << " " << (double)n.frame / tr.sampleRate << "\n";
+    }
+    return true;
+}
+
+bool Runtime::mixdown(const std::vector<std::pair<int, int>>& sel, const std::string& path, lepp_rec::SampleFormat fmt, std::string& err) const {
+    std::vector<float> sum;
+    int sr = 0;
+    std::string names;
+    for (const auto& [id, idx] : sel) {
+        auto t = take(id);
+        if (!t || idx < 0 || idx >= (int)t->tracks.size() || !t->tracks[(size_t)idx]) continue;
+        const auto& tr = *t->tracks[(size_t)idx];
+        std::lock_guard<std::mutex> lk(tr.m);
+        if (sr == 0) sr = tr.sampleRate;
+        if (sum.size() < tr.frames * 2) sum.resize(tr.frames * 2, 0.0f);
+        for (size_t i = 0; i < tr.frames; ++i) { sum[2 * i] += tr.sample(i, 0); sum[2 * i + 1] += tr.sample(i, 1); }
+        names += "  " + t->stamp + "  " + tr.name + "\n";
+    }
+    if (sr == 0) { err = "Nothing selected."; return false; }
+    float peak = 0.0f;
+    for (float v : sum) peak = std::max(peak, std::fabs(v));
+    if (!writeWav(path, sum, sr, fmt, err)) return false;
+    std::ofstream f(withoutWav(path) + ".txt");
+    if (f.is_open()) {
+        f << "mixdown of:\n" << names << "peak " << (peak > 0 ? 20.0 * std::log10(peak) : -999.0) << " dBFS";
+        if (peak > 1.0f) f << "  (ABOVE full scale: integer formats clip -- lower the levels or save as float)";
+        f << "\n";
+    }
+    return true;
+}
+
+bool Runtime::playTracks(const std::vector<std::pair<int, int>>& sel) {
+    lepp_rec::TakePlayer::Tracks list;
+    for (const auto& [id, idx] : sel) {
+        auto t = take(id);
+        if (t && idx >= 0 && idx < (int)t->tracks.size() && t->tracks[(size_t)idx] && t->tracks[(size_t)idx]->finished.load())
+            list.push_back(t->tracks[(size_t)idx]);
+    }
+    const bool any = !list.empty();
+    m_takePlayer->setTracks(std::move(list));
+    return any;
+}
+
+size_t Runtime::takesMemoryBytes() const {
+    size_t b = 0;
+    for (auto& t : m_takes)
+        for (auto& tr : t->tracks)
+            if (tr) { std::lock_guard<std::mutex> lk(tr->m); b += tr->bytes(); }
+    return b;
 }
 
 // ── Engine groups ────────────────────────────────────────────────────────
@@ -769,6 +959,7 @@ std::string Runtime::buildGroupEngine(EngineGroup& g, const std::string& engineN
         auto bridge = std::make_unique<CoreSynthesisBridge>();
         if (!bridge->init(std::move(engine), engineParams(engineName, rate)))
             return "Engine '" + engineName + "' failed to init.";
+        bridge->setOwnMix(g.mix.get());   // its notes go into its own take track
         g.bridge = std::move(bridge);
     } else if (!g.bridge->swapEngine(std::move(engine), engineParams(engineName, rate))) {
         // Put the previous one back, like the main slot does.

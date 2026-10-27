@@ -187,6 +187,8 @@ public:
     }
     void setMetronome(lepp_rec::Metronome* m) { synth.setMetronome(m); }
     void setTakePlayer(lepp_rec::TakePlayer* p) { synth.setTakePlayer(p); }
+    void setTakeRecorder(lepp_rec::TakeRecorder* r) { synth.setTakeRecorder(r); }
+    void syncWithAudio() { synth.syncWithAudio(); }
 
     int getSampleRate() const { return synth.sampleRate(); }
     size_t addEffectStage(std::unique_ptr<ISoundEffect> fx,

@@ -187,19 +187,21 @@ bool AmpEffect::init(const std::map<std::string, std::string>& p, int sampleRate
     cabOn     = (get("cabinet_on", "1") != "0") ? 1.0f : 0.0f;
     cabType   = get("cabinet_type", "4x12");
     micAxis   = std::clamp(std::stof(get("mic_axis", "0.5")), 0.0f, 1.0f);
-    lowCut    = std::stof(get("low_cut",  "80.0"));
-    highCut   = std::stof(get("high_cut", "5200.0"));
+    lowCut    = std::clamp(std::stof(get("low_cut",  "80.0")), 20.0f, 400.0f);    // 0 Hz = a pole ON the unit circle
+    highCut   = std::clamp(std::stof(get("high_cut", "5200.0")), 1500.0f, 12000.0f);
     roomAmount= std::clamp(std::stof(get("room", "0.0")), 0.0f, 1.0f);
     width     = std::clamp(std::stof(get("width", "0.25")), 0.0f, 1.0f);
 
-    outputVolume = std::stof(get("output_volume", "0.7"));
+    outputVolume = std::clamp(std::stof(get("output_volume", "0.7")), 0.0f, 1.5f);
 
     wahMode  = get("wah_mode", "lfo");
-    wahRate  = std::stof(get("wah_rate",   "2.0"));
+    wahRate  = std::clamp(std::stof(get("wah_rate",   "2.0")), 0.1f, 8.0f);
     wahDepth = std::clamp(std::stof(get("wah_depth", "0.0")), 0.0f, 1.0f);
-    wahQ     = std::stof(get("wah_q",      "4.0"));
+    wahQ     = std::clamp(std::stof(get("wah_q",      "4.0")), 0.5f, 12.0f);
     wahMin   = std::stof(get("wah_min_hz", "400.0"));
     wahMax   = std::stof(get("wah_max_hz", "1800.0"));
+    wahMin   = std::clamp(wahMin, 80.0f, 8000.0f);
+    wahMax   = std::clamp(wahMax, wahMin, 10000.0f);
 
     compThreshold = std::clamp(std::stof(get("comp_thresh", "0.5")), 0.0f, 1.0f);
     compRatio     = std::clamp(std::stof(get("comp_ratio", "3.0")), 1.0f, 10.0f);

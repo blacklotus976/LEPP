@@ -137,17 +137,40 @@ public:
         return true;
     }
     void stopRecording() {
+        stopTake();
         if (m_api) m_api->stopRecording();
         m_recording = false;
     }
-    bool isRecording() const { return m_recording; }
+    bool isRecording() const { return m_recording || m_takeRecording; }
 
     // ── Takes: count-in on the metronome, mix + one stem per group ───────
     // countInBars > 0 starts the click (if off) and re-anchors it so the take
     // begins exactly on a downbeat after that many bars.
-    bool startTake(lepp_rec::SampleFormat fmt, int countInBars, bool stems);
-    long long framesUntilTakeStarts() const { return m_api ? m_api->framesUntilTakeStarts() : 0; }
-    std::string lastTakeStamp() const { return m_api ? m_api->lastTakeStamp() : std::string(); }
+    // Takes live in RAM: a "Mix" track (everything you hear except the click
+    // -- loop and "with base" playback included) plus one track per engine
+    // group (after its effects, before its fader) with that group's notes.
+    // Nothing touches the disk until a track or a mixdown is saved.
+    // overdub: 0 = no playback, 1 = play the selected tracks but record alone,
+    //          2 = play them and record WITH them in the new mix.
+    bool startTake(lepp_rec::SampleFormat fmt, int countInBars, bool stems, int overdub = 0);
+    void stopTake();
+    long long framesUntilTakeStarts() const;
+    std::string lastTakeStamp() const { return m_takes.empty() ? std::string() : m_takes.front()->stamp; }
+
+    struct Take {
+        int id = 0;
+        std::string stamp;                 // YYYYmmdd_HHMMSS
+        std::string info;                  // what was captured, from what, how
+        std::vector<std::shared_ptr<lepp_rec::Track>> tracks;   // [0] = Mix
+    };
+    const std::vector<std::shared_ptr<Take>>& takes() const { return m_takes; }   // newest first
+    std::shared_ptr<Take> take(int id) const;
+    bool deleteTake(int id);
+    bool saveTrack(int takeId, int track, const std::string& path, lepp_rec::SampleFormat fmt, std::string& err) const;
+    // Sums the chosen tracks (all aligned at their first frame) into one WAV.
+    bool mixdown(const std::vector<std::pair<int, int>>& sel, const std::string& path, lepp_rec::SampleFormat fmt, std::string& err) const;
+    bool playTracks(const std::vector<std::pair<int, int>>& sel);
+    size_t takesMemoryBytes() const;
     lepp_rec::Metronome& metronome() { return *m_metronome; }
     lepp_rec::TakePlayer& takePlayer() { return *m_takePlayer; }
 
@@ -247,6 +270,11 @@ private:
     std::unique_ptr<lepp_rec::GroupMix>   m_mainMix    = std::make_unique<lepp_rec::GroupMix>();
     std::unique_ptr<lepp_rec::Metronome>  m_metronome  = std::make_unique<lepp_rec::Metronome>();
     std::unique_ptr<lepp_rec::TakePlayer> m_takePlayer = std::make_unique<lepp_rec::TakePlayer>();
+    std::unique_ptr<lepp_rec::TakeRecorder> m_takeRec = std::make_unique<lepp_rec::TakeRecorder>();
+    std::vector<std::shared_ptr<Take>> m_takes;
+    int m_nextTakeId = 1;
+    bool m_takeRecording = false;
+    std::string groupDescription(int id) const;
 
     struct EngineGroup {
         int id = 0;

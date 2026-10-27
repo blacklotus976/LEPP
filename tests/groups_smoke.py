@@ -98,17 +98,44 @@ time.sleep(2.2)
 check(take_wait(rt) == 0, "take running after the count-in")
 note_named(rt, b"E4", 1, 100, 0); time.sleep(0.5); note_named(rt, b"E4", 0, 0, 0)
 take_stop(rt); met_on(rt, 0)
-stamp = take_stamp(rt).decode()
-folder = rec_folder().decode()
-files = sorted(glob.glob(os.path.join(folder, stamp + "_*.wav")))
-names = [os.path.basename(f) for f in files]
-check(any("_recording_" in n for n in names), "mix written: " + ", ".join(names))
-check(sum("_stem" in n for n in names) == 2, "two stems written (main + piano)")
 
-stem = next((f for f in files if "_stem2_" in f), None)
-if stem:
-    check(take_play(rt, stem.encode()) == 1 and take_playing(rt) == 1, "piano stem plays back")
-    time.sleep(0.3); take_play_stop(rt)
+# The take is in RAM: Mix + one track per group, nothing on disk yet.
+t_count = sig("lepp_take_count", C.c_int, [C.c_void_p])
+t_id = sig("lepp_take_id", C.c_int, [C.c_void_p, C.c_int])
+t_tracks = sig("lepp_take_track_count", C.c_int, [C.c_void_p, C.c_int])
+t_name = sig("lepp_take_track_name", C.c_char_p, [C.c_void_p, C.c_int, C.c_int])
+t_frames = sig("lepp_take_track_frames", C.c_longlong, [C.c_void_p, C.c_int, C.c_int])
+t_notes = sig("lepp_take_track_notes", C.c_int, [C.c_void_p, C.c_int, C.c_int])
+t_save = sig("lepp_take_save_track", C.c_int, [C.c_void_p, C.c_int, C.c_int, C.c_char_p, C.c_int])
+t_mix = sig("lepp_take_mixdown", C.c_int, [C.c_void_p, C.POINTER(C.c_int), C.POINTER(C.c_int), C.c_int, C.c_char_p, C.c_int])
+t_sel = sig("lepp_take_select_playback", C.c_int, [C.c_void_p, C.POINTER(C.c_int), C.POINTER(C.c_int), C.c_int])
+t_over = sig("lepp_take_start_overdub", C.c_int, [C.c_void_p, C.c_int, C.c_int, C.c_int])
+t_del = sig("lepp_take_delete", C.c_int, [C.c_void_p, C.c_int])
+t_mem = sig("lepp_take_memory_bytes", C.c_longlong, [C.c_void_p])
+check(t_count(rt) == 1, "one take in RAM")
+tid = t_id(rt, 0)
+names = [t_name(rt, tid, i).decode() for i in range(t_tracks(rt, tid))]
+check(len(names) == 3 and names[0] == "Mix", "every stream captured: " + " | ".join(names))
+check(all(t_frames(rt, tid, i) > 0 for i in range(3)), "all tracks hold audio (%.2f s)" % (t_frames(rt, tid, 0) / sr(rt)))
+check(t_notes(rt, tid, 1) >= 2, "group 1's notes logged on its track (%d)" % t_notes(rt, tid, 1))
+check(t_mem(rt) > 0, "RAM in use: %.1f MB" % (t_mem(rt) / 1048576))
+
+# Overdub on top of take 1's piano track, WITH the base in the new mix.
+ids = (C.c_int * 1)(tid); trs = (C.c_int * 1)(2)
+check(t_sel(rt, ids, trs, 1) == 1, "take 1's piano track picked as the base")
+check(t_over(rt, 0, 1, 2) == 1, "overdub started (record WITH base)")
+time.sleep(0.8); take_stop(rt)
+check(t_count(rt) == 2, "second take in RAM")
+
+folder = rec_folder().decode()
+os.makedirs(folder, exist_ok=True)
+alone = os.path.join(folder, "smoke_alone.wav"); mixed = os.path.join(folder, "smoke_together.wav")
+check(t_save(rt, tid, 1, alone.encode(), 3) == 1 and os.path.exists(alone) and os.path.exists(alone[:-4] + ".txt"),
+      "one track saved alone (+ its log)")
+ids2 = (C.c_int * 2)(tid, t_id(rt, 0)); trs2 = (C.c_int * 2)(1, 0)
+check(t_mix(rt, ids2, trs2, 2, mixed.encode(), 1) == 1 and os.path.getsize(mixed) > 44, "two tracks of two takes saved together (24-bit)")
+files = [alone, alone[:-4] + ".txt", mixed, mixed[:-4] + ".txt"]
+check(t_del(rt, tid) == 1 and t_count(rt) == 1, "take deleted from RAM")
 
 check(g_set_engine(rt, gid, b"DrumEngine") == 1, "piano group switched to DrumEngine")
 check(fx_remove(rt, eq) == 1 or True, "EQ removed")

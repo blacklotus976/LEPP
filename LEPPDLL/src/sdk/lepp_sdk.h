@@ -349,16 +349,41 @@ LEPP_SDK_API void  lepp_metronome_set_gain(LeppRuntime* rt, float gain);        
 LEPP_SDK_API float lepp_metronome_gain(LeppRuntime* rt);
 LEPP_SDK_API int   lepp_metronome_beat(LeppRuntime* rt);                            // beat in bar now, -1 = off
 
-// ── Takes ────────────────────────────────────────────────────────────────
-// A take = the mix WAV + note log (like lepp_start_recording_format) and,
-// with stems = 1, one WAV per engine group (pre-fader, after its effects),
-// named <stamp>_stem<N>_<engine>.wav next to it in lepp_recording_folder().
+// ── Takes (kept in RAM) ──────────────────────────────────────────────────
+// A take captures EVERY active stream into memory: track 0 is the "Mix"
+// (everything heard except the click), then one track per engine group
+// (stems = 1: every group; 0: only group 1) with that group's note log.
+// Nothing is written to disk until lepp_take_save_track / lepp_take_mixdown.
 // countInBars > 0 counts in on the metronome; the take starts on the downbeat.
+// overdub: 0 = no playback; 1 = play the tracks picked with
+// lepp_take_select_playback from the downbeat but record ALONE; 2 = play
+// them and record WITH them (they are in the new take's Mix track).
 LEPP_SDK_API int         lepp_take_start(LeppRuntime* rt, int format, int countInBars, int stems);
+LEPP_SDK_API int         lepp_take_start_overdub(LeppRuntime* rt, int countInBars, int stems, int overdub);
 LEPP_SDK_API void        lepp_take_stop(LeppRuntime* rt);                    // = lepp_stop_recording
 LEPP_SDK_API long long   lepp_take_frames_until_start(LeppRuntime* rt);      // > 0 while counting in
 LEPP_SDK_API const char* lepp_take_last_stamp(LeppRuntime* rt);              // "YYYYmmdd_HHMMSS" of the last take
-// Audition a WAV through the output (not recorded).
+LEPP_SDK_API int         lepp_take_count(LeppRuntime* rt);                   // newest first
+LEPP_SDK_API int         lepp_take_id(LeppRuntime* rt, int index);
+LEPP_SDK_API const char* lepp_take_stamp(LeppRuntime* rt, int takeId);
+LEPP_SDK_API const char* lepp_take_info(LeppRuntime* rt, int takeId);        // how it was made
+LEPP_SDK_API int         lepp_take_delete(LeppRuntime* rt, int takeId);      // frees its RAM
+LEPP_SDK_API long long   lepp_take_memory_bytes(LeppRuntime* rt);            // all takes
+LEPP_SDK_API int         lepp_take_track_count(LeppRuntime* rt, int takeId);
+LEPP_SDK_API const char* lepp_take_track_name(LeppRuntime* rt, int takeId, int track);
+LEPP_SDK_API long long   lepp_take_track_frames(LeppRuntime* rt, int takeId, int track);  // grows while recording
+LEPP_SDK_API int         lepp_take_track_notes(LeppRuntime* rt, int takeId, int track);   // logged note events
+LEPP_SDK_API int         lepp_take_track_peaks(LeppRuntime* rt, int takeId, int track, long long start, long long end,
+                                               int buckets, float* outMin, float* outMax);
+// One track -> WAV (+ a .txt log beside it: what, how, and its notes).
+LEPP_SDK_API int         lepp_take_save_track(LeppRuntime* rt, int takeId, int track, const char* path, int format);
+// Several tracks (any takes) summed, aligned at their starts -> one WAV (+ .txt).
+LEPP_SDK_API int         lepp_take_mixdown(LeppRuntime* rt, const int* takeIds, const int* tracks, int count,
+                                           const char* path, int format);
+// Playback of chosen tracks (summed); lepp_take_play_* below control it.
+LEPP_SDK_API int         lepp_take_select_playback(LeppRuntime* rt, const int* takeIds, const int* tracks, int count);
+LEPP_SDK_API void        lepp_take_play_selected(LeppRuntime* rt);
+// Audition a WAV from disk through the output (not recorded).
 LEPP_SDK_API int         lepp_take_play(LeppRuntime* rt, const char* wavPath);
 LEPP_SDK_API void        lepp_take_play_stop(LeppRuntime* rt);
 LEPP_SDK_API int         lepp_take_playing(LeppRuntime* rt);

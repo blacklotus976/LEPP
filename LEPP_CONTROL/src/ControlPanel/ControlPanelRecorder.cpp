@@ -18,6 +18,7 @@
 #include <windows.h>
 #include <shellapi.h>
 #include <shlobj.h>
+#include <commdlg.h>
 #include "ControlPanel.h"
 #include "imgui.h"
 #include <algorithm>
@@ -171,61 +172,10 @@ void ControlPanel::drawRecorderPedal() {
 }
 
 
-// ── Takes on disk ────────────────────────────────────────────────────────
-// A take is everything in the recording folder that starts with its stamp:
-//   <stamp>_recording_<N>s.wav        the mix (what you heard, no click)
-//   <stamp>_stem<k>_<engine>.wav      one per engine group (if stems were on)
-void ControlPanel::refreshTakes() {
-    namespace fs = std::filesystem;
-    std::map<std::string, bool> kept;
-    for (const auto& t : m_takes) kept[t.stamp] = t.keep;
-    m_takes.clear();
-    const std::string folder = lepp_recording_folder();
-    std::error_code ec;
-    if (folder.empty() || !fs::exists(folder, ec)) return;
-    std::map<std::string, Take> byStamp;
-    for (const auto& entry : fs::directory_iterator(folder, ec)) {
-        if (!entry.is_regular_file(ec) || entry.path().extension() != ".wav") continue;
-        const std::string name = entry.path().filename().string();
-        if (name.size() < 16 || name[8] != '_' || name.find("_TEMP") != std::string::npos) continue;
-        const std::string stamp = name.substr(0, 15);
-        const std::string rest = name.substr(15);
-        if (rest.rfind("_recording", 0) == 0) {
-            if (rest.find("_part") != std::string::npos) continue;   // >4 GB continuation parts stay on disk
-            Take& t = byStamp[stamp];
-            t.stamp = stamp;
-            t.mixPath = entry.path().string();
-            // ..._recording_<N>s.wav
-            const size_t us = rest.rfind('_'), sp = rest.rfind("s.wav");
-            if (us != std::string::npos && sp != std::string::npos && sp > us)
-                t.seconds = std::atof(rest.substr(us + 1, sp - us - 1).c_str());
-        } else if (rest.rfind("_stem", 0) == 0) {
-            Take& t = byStamp[stamp];
-            t.stamp = stamp;
-            t.stems.push_back({entry.path().string(), rest.substr(1, rest.size() - 5)});
-        }
-    }
-    for (auto& [stamp, t] : byStamp) {
-        std::sort(t.stems.begin(), t.stems.end(), [](const TakeFile& a, const TakeFile& b) { return a.label < b.label; });
-        t.keep = kept.count(stamp) ? kept[stamp] : false;
-        m_takes.push_back(std::move(t));
-    }
-    std::sort(m_takes.begin(), m_takes.end(), [](const Take& a, const Take& b) { return a.stamp > b.stamp; });   // newest first
-}
-
+// ── Takes (in RAM) ───────────────────────────────────────────────────────
+// Every take holds every stream that was active: the Mix, then one track per
+// engine group (with its notes). They stay in memory until saved or deleted.
 namespace {
-// Moves files to the Recycle Bin (recoverable), never a hard delete.
-bool recycle(const std::vector<std::string>& paths) {
-    if (paths.empty()) return true;
-    std::string list;
-    for (const auto& p : paths) { list += p; list.push_back('\0'); }
-    list.push_back('\0');
-    SHFILEOPSTRUCTA op{};
-    op.wFunc = FO_DELETE;
-    op.pFrom = list.c_str();
-    op.fFlags = FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_SILENT;
-    return SHFileOperationA(&op) == 0 && !op.fAnyOperationsAborted;
-}
 std::string pickFolder(const char* title) {
     BROWSEINFOA bi{};
     bi.lpszTitle = title;
@@ -237,9 +187,32 @@ std::string pickFolder(const char* title) {
     CoTaskMemFree(pidl);
     return ok ? std::string(path) : std::string();
 }
+std::string saveDialog(const std::string& suggested, const char* title) {
+    char file[MAX_PATH] = {};
+    strncpy_s(file, suggested.c_str(), _TRUNCATE);
+    OPENFILENAMEA ofn{};
+    ofn.lStructSize = sizeof(ofn);
+    ofn.lpstrFilter = "WAV audio (*.wav)\0*.wav\0";
+    ofn.lpstrFile = file;
+    ofn.nMaxFile = MAX_PATH;
+    ofn.lpstrTitle = title;
+    ofn.lpstrDefExt = "wav";
+    ofn.Flags = OFN_OVERWRITEPROMPT | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR;
+    return GetSaveFileNameA(&ofn) ? std::string(file) : std::string();
+}
 std::string prettyStamp(const std::string& s) {   // 20261027_153012 -> 2026-10-27 15:30:12
     if (s.size() < 15) return s;
     return s.substr(0, 4) + "-" + s.substr(4, 2) + "-" + s.substr(6, 2) + " " + s.substr(9, 2) + ":" + s.substr(11, 2) + ":" + s.substr(13, 2);
+}
+std::string fileSafe(std::string s) {
+    for (char& c : s) if (!isalnum((unsigned char)c) && c != '-' && c != '_') c = '_';
+    while (s.find("__") != std::string::npos) s.replace(s.find("__"), 2, "_");
+    return s;
+}
+std::string clock(double seconds) {
+    char b[32];
+    snprintf(b, sizeof(b), "%d:%05.2f", (int)(seconds / 60), std::fmod(seconds, 60.0));
+    return b;
 }
 } // namespace
 
@@ -247,17 +220,21 @@ void ControlPanel::drawStudioTransport() {
     const int sr = std::max(1, lepp_get_sample_rate(m_rt));
     const bool recording = lepp_is_recording(m_rt) != 0;
     const long long countIn = lepp_take_frames_until_start(m_rt);
-    static double s_takeStartTime = 0.0;
 
     // ── big record button ────────────────────────────────────────────────
     if (!recording) {
         ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.70f, 0.12f, 0.12f, 1));
         ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.85f, 0.20f, 0.20f, 1));
         if (ImGui::Button("RECORD", ImVec2(170, 56))) {
-            lepp_take_play_stop(m_rt);   // never record over an audition
-            m_playingTake.clear();
-            if (!lepp_take_start(m_rt, m_recFormat, m_countInBars, m_recordStems ? 1 : 0))
-                notifyMismatch(lastError());
+            lepp_take_play_stop(m_rt);
+            m_previewing = false;
+            int mode = 0;
+            if (m_overdubMode > 0 && !m_selected.empty()) {
+                std::vector<int> ids, tr;
+                for (const auto& [id, t] : m_selected) { ids.push_back(id); tr.push_back(t); }
+                if (lepp_take_select_playback(m_rt, ids.data(), tr.data(), (int)ids.size())) mode = m_overdubMode;
+            }
+            if (!lepp_take_start_overdub(m_rt, m_countInBars, m_recordStems ? 1 : 0, mode)) notifyMismatch(lastError());
         }
         ImGui::PopStyleColor(2);
     } else {
@@ -268,49 +245,54 @@ void ControlPanel::drawStudioTransport() {
     ImGui::SameLine();
     ImGui::BeginGroup();
     if (recording && countIn > 0) {
-        const int bpb = std::max(1, lepp_metronome_beats_per_bar(m_rt));
         const double fpb = sr * 60.0 / std::max(20.0f, lepp_metronome_bpm(m_rt));
-        const int beatsLeft = std::max(1, (int)std::ceil(countIn / fpb));
-        ImGui::TextColored(ImVec4(1.0f, 0.8f, 0.2f, 1), "COUNT-IN   %d beat(s) to go", beatsLeft);
-        (void)bpb;
-        s_takeStartTime = ImGui::GetTime() + countIn / (double)sr;
+        ImGui::TextColored(ImVec4(1.0f, 0.8f, 0.2f, 1), "COUNT-IN   %d beat(s) to go", std::max(1, (int)std::ceil(countIn / fpb)));
     } else if (recording) {
-        const double t = std::max(0.0, ImGui::GetTime() - s_takeStartTime);
-        ImGui::TextColored(ImVec4(1.0f, 0.3f, 0.3f, 1), "REC   %02d:%05.2f", (int)(t / 60), std::fmod(t, 60.0));
+        const int id = lepp_take_id(m_rt, 0);
+        const double t = (double)lepp_take_track_frames(m_rt, id, 0) / sr;
+        ImGui::TextColored(ImVec4(1.0f, 0.3f, 0.3f, 1), "REC   %s   (%d streams)", clock(t).c_str(), lepp_take_track_count(m_rt, id));
     } else {
         ImGui::TextColored(ImVec4(0.6f, 0.6f, 0.65f, 1), "READY");
-        s_takeStartTime = ImGui::GetTime();
     }
     if (recording) ImGui::BeginDisabled();
     ImGui::SetNextItemWidth(120);
-    ImGui::Combo("format", &m_recFormat, kFormatNames, IM_ARRAYSIZE(kFormatNames));
-    ImGui::SameLine();
-    ImGui::SetNextItemWidth(110);
     const char* countNames[] = { "no count-in", "1 bar count-in", "2 bars count-in", "4 bars count-in" };
     int ci = m_countInBars == 0 ? 0 : m_countInBars == 1 ? 1 : m_countInBars == 2 ? 2 : 3;
     if (ImGui::Combo("##countin", &ci, countNames, 4)) m_countInBars = ci == 3 ? 4 : ci;
     ImGui::SameLine();
-    ImGui::Checkbox("stem per group", &m_recordStems);
-    if (ImGui::IsItemHovered()) ImGui::SetTooltip("Besides the mix, write every engine group to its own WAV\n(after its effects, before its fader) -- e.g. a guitar track and a piano track.");
+    ImGui::Checkbox("every group", &m_recordStems);
+    if (ImGui::IsItemHovered()) ImGui::SetTooltip("Capture every engine group as its own track (after its effects, before its fader),\nbesides the Mix. Off: only the Mix and group 1.");
+    ImGui::SameLine();
+    ImGui::SetNextItemWidth(250);
+    const char* modes[] = { "record alone", "record alone, hear ticked tracks", "record WITH ticked tracks" };
+    ImGui::Combo("##overdub", &m_overdubMode, modes, 3);
+    if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("Overdub: the ticked tracks play from the downbeat while you record.\n"
+                          " - alone: you hear them, the new take does not contain them;\n"
+                          " - WITH: the new take's Mix contains them (its group tracks never do).");
     if (recording) ImGui::EndDisabled();
+    if (m_overdubMode > 0 && m_selected.empty()) {
+        ImGui::SameLine();
+        ImGui::TextColored(ImVec4(1.0f, 0.7f, 0.3f, 1), "tick tracks below to use as the base");
+    }
     ImGui::EndGroup();
 
     // ── metronome ────────────────────────────────────────────────────────
-    ImGui::SameLine(600);
+    ImGui::SameLine(760);
     ImGui::BeginGroup();
     bool click = lepp_metronome_enabled(m_rt) != 0;
     if (ImGui::Checkbox("Click", &click)) lepp_metronome_set_enabled(m_rt, click ? 1 : 0);
-    if (ImGui::IsItemHovered()) ImGui::SetTooltip("Metronome: you hear it, the recording never contains it.");
+    if (ImGui::IsItemHovered()) ImGui::SetTooltip("Metronome: you hear it, a take never contains it.");
     ImGui::SameLine();
     float bpm = lepp_metronome_bpm(m_rt);
-    ImGui::SetNextItemWidth(110);
+    ImGui::SetNextItemWidth(100);
     if (ImGui::DragFloat("BPM", &bpm, 0.25f, 20.0f, 400.0f, "%.1f")) lepp_metronome_set_bpm(m_rt, bpm);
     ImGui::SameLine();
     int bpb = lepp_metronome_beats_per_bar(m_rt);
     ImGui::SetNextItemWidth(80);
     if (ImGui::InputInt("/bar", &bpb, 1)) lepp_metronome_set_beats_per_bar(m_rt, std::clamp(bpb, 1, 16));
     float clickGain = lepp_metronome_gain(m_rt);
-    ImGui::SetNextItemWidth(150);
+    ImGui::SetNextItemWidth(140);
     if (ImGui::SliderFloat("click level", &clickGain, 0.0f, 1.0f, "%.2f")) lepp_metronome_set_gain(m_rt, clickGain);
     ImGui::SameLine();
     const int beat = lepp_metronome_beat(m_rt);
@@ -318,142 +300,160 @@ void ControlPanel::drawStudioTransport() {
     ImDrawList* dl = ImGui::GetWindowDrawList();
     const ImVec2 p = ImGui::GetCursorScreenPos();
     for (int b = 0; b < beats; ++b) {
-        const bool lit = beat == b;
-        const ImU32 col = lit ? (b == 0 ? IM_COL32(255, 90, 60, 255) : IM_COL32(120, 220, 120, 255)) : IM_COL32(60, 60, 68, 255);
+        const ImU32 col = beat == b ? (b == 0 ? IM_COL32(255, 90, 60, 255) : IM_COL32(120, 220, 120, 255)) : IM_COL32(60, 60, 68, 255);
         dl->AddCircleFilled(ImVec2(p.x + 8 + b * 20.0f, p.y + 9), 7.0f, col);
     }
     ImGui::Dummy(ImVec2(20.0f * beats, 18));
     ImGui::EndGroup();
+}
 
-    // A take just ended: list it.
-    if (m_wasRecording && !recording) refreshTakes();
-    m_wasRecording = recording;
+void ControlPanel::drawTrackWave(int takeId, int track, long long span, float width, float height) {
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    const ImVec2 p0 = ImGui::GetCursorScreenPos();
+    const ImVec2 p1(p0.x + width, p0.y + height);
+    dl->AddRectFilled(p0, p1, IM_COL32(18, 18, 22, 255), 3.0f);
+    const float mid = p0.y + height * 0.5f;
+    dl->AddLine(ImVec2(p0.x, mid), ImVec2(p1.x, mid), IM_COL32(55, 55, 64, 255));
+    const int buckets = std::max(1, (int)width);
+    m_peakMin.resize((size_t)buckets);
+    m_peakMax.resize((size_t)buckets);
+    const int n = lepp_take_track_peaks(m_rt, takeId, track, 0, std::max<long long>(span, 1), buckets, m_peakMin.data(), m_peakMax.data());
+    const ImU32 col = track == 0 ? IM_COL32(240, 200, 110, 210) : IM_COL32(90, 200, 255, 200);
+    for (int x = 0; x < n; ++x) {
+        const float lo = std::clamp(m_peakMin[(size_t)x], -1.0f, 1.0f), hi = std::clamp(m_peakMax[(size_t)x], -1.0f, 1.0f);
+        if (hi - lo < 1e-4f) continue;
+        const bool clip = hi >= 0.999f || lo <= -0.999f;
+        dl->AddLine(ImVec2(p0.x + x + 0.5f, mid - hi * height * 0.48f), ImVec2(p0.x + x + 0.5f, mid - lo * height * 0.48f),
+                    clip ? IM_COL32(255, 70, 60, 255) : col);
+    }
+    ImGui::Dummy(ImVec2(width, height));
 }
 
 void ControlPanel::drawStudioTakes() {
-    m_takesRefreshTimer -= ImGui::GetIO().DeltaTime;
-    if (m_takesRefreshTimer <= 0.0f) { refreshTakes(); m_takesRefreshTimer = 3.0f; }
-    const std::string folder = lepp_recording_folder();
     const int sr = std::max(1, lepp_get_sample_rate(m_rt));
+    const bool recording = lepp_is_recording(m_rt) != 0;
 
-    if (ImGui::Button("Keep all")) for (auto& t : m_takes) t.keep = true;
-    ImGui::SameLine();
-    if (ImGui::Button("Save kept takes to...")) {
-        const std::string dest = pickFolder("Copy the kept takes (mix + stems) into this folder");
-        if (!dest.empty()) {
-            namespace fs = std::filesystem;
-            int copied = 0;
-            std::error_code ec;
-            for (const auto& t : m_takes) {
-                if (!t.keep) continue;
-                const fs::path dir = fs::path(dest) / ("take_" + t.stamp);
-                fs::create_directories(dir, ec);
-                if (!t.mixPath.empty() && fs::copy_file(t.mixPath, dir / "mix.wav", fs::copy_options::overwrite_existing, ec)) ++copied;
-                for (const auto& s : t.stems)
-                    if (fs::copy_file(s.path, dir / (s.label + ".wav"), fs::copy_options::overwrite_existing, ec)) ++copied;
-            }
-            showNotification(std::to_string(copied) + " file(s) copied to\n" + dest);
-        }
-    }
-    ImGui::SameLine();
-    const bool anyUnkept = std::any_of(m_takes.begin(), m_takes.end(), [](const Take& t) { return !t.keep; });
-    if (!anyUnkept) ImGui::BeginDisabled();
-    if (ImGui::Button("Discard unticked...")) ImGui::OpenPopup("Discard takes?");
-    if (!anyUnkept) ImGui::EndDisabled();
-    ImGui::SameLine();
-    if (ImGui::Button("Open folder") && !folder.empty())
-        ShellExecuteA(nullptr, "open", folder.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
-    ImGui::SameLine();
-    if (ImGui::Button("Refresh")) refreshTakes();
-
-    if (ImGui::BeginPopupModal("Discard takes?", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
-        int n = 0;
-        for (const auto& t : m_takes) n += t.keep ? 0 : 1;
-        ImGui::Text("Move %d unticked take(s) (mix and stems) to the Recycle Bin?", n);
-        ImGui::TextDisabled("You can restore them from the Recycle Bin.");
-        if (ImGui::Button("Discard", ImVec2(120, 0))) {
-            std::vector<std::string> files;
-            for (const auto& t : m_takes) {
-                if (t.keep) continue;
-                if (!t.mixPath.empty()) files.push_back(t.mixPath);
-                for (const auto& s : t.stems) files.push_back(s.path);
-            }
-            lepp_take_play_stop(m_rt);
-            m_playingTake.clear();
-            if (!recycle(files)) notifyMismatch("Some files could not be moved to the Recycle Bin.");
-            refreshTakes();
-            ImGui::CloseCurrentPopup();
-        }
-        ImGui::SameLine();
-        if (ImGui::Button("Cancel", ImVec2(120, 0))) ImGui::CloseCurrentPopup();
-        ImGui::EndPopup();
+    // Forget ticks on takes that no longer exist.
+    for (auto it = m_selected.begin(); it != m_selected.end();) {
+        bool exists = false;
+        for (int i = 0, n = lepp_take_count(m_rt); i < n; ++i) exists = exists || lepp_take_id(m_rt, i) == it->first;
+        it = exists ? std::next(it) : m_selected.erase(it);
     }
 
+    // ── selection actions ────────────────────────────────────────────────
+    const bool any = !m_selected.empty();
+    std::vector<int> ids, trs;
+    for (const auto& [id, t] : m_selected) { ids.push_back(id); trs.push_back(t); }
+    ImGui::Text("%zu ticked", m_selected.size());
+    ImGui::SameLine();
+    if (!any || recording) ImGui::BeginDisabled();
     const bool playing = lepp_take_playing(m_rt) != 0;
-    if (!playing) m_playingTake.clear();
-
-    // One listen button per file; the one playing shows stop + a seek bar.
-    auto playButton = [&](const std::string& path, const std::string& label) {
-        const bool me = playing && m_playingTake == path;
-        ImGui::PushID(path.c_str());
-        if (ImGui::SmallButton(me ? "stop" : label.c_str())) {
-            if (me) { lepp_take_play_stop(m_rt); m_playingTake.clear(); }
-            else if (lepp_take_play(m_rt, path.c_str())) m_playingTake = path;
+    if (!playing) m_previewing = false;
+    if (ImGui::Button(m_previewing ? "Stop" : "Play ticked")) {
+        if (m_previewing) { lepp_take_play_stop(m_rt); m_previewing = false; }
+        else if (lepp_take_select_playback(m_rt, ids.data(), trs.data(), (int)ids.size())) { lepp_take_play_selected(m_rt); m_previewing = true; }
+        else notifyMismatch(lastError());
+    }
+    ImGui::SameLine();
+    if (ImGui::Button("Save ticked together...")) {
+        const std::string path = saveDialog("mixdown.wav", "Save the ticked tracks mixed into one WAV");
+        if (!path.empty()) {
+            if (lepp_take_mixdown(m_rt, ids.data(), trs.data(), (int)ids.size(), path.c_str(), m_recFormat)) showNotification("Saved:\n" + path);
             else notifyMismatch(lastError());
         }
-        if (me) {
-            ImGui::SameLine();
-            const long long len = std::max<long long>(1, lepp_take_play_length(m_rt));
-            float frac = (float)lepp_take_play_position(m_rt) / (float)len;
-            ImGui::SetNextItemWidth(160);
-            if (ImGui::SliderFloat("##seek", &frac, 0.0f, 1.0f, "")) lepp_take_play_seek(m_rt, (long long)(frac * len));
-            ImGui::SameLine();
-            ImGui::Text("%.1f / %.1f s", lepp_take_play_position(m_rt) / (double)sr, len / (double)sr);
+    }
+    if (ImGui::IsItemHovered()) ImGui::SetTooltip("One WAV: the ticked tracks summed, all starting at 0.");
+    ImGui::SameLine();
+    if (ImGui::Button("Save ticked each...")) {
+        const std::string dir = pickFolder("Save every ticked track as its own WAV into this folder");
+        if (!dir.empty()) {
+            int saved = 0;
+            for (const auto& [id, t] : m_selected) {
+                const std::string name = std::string(lepp_take_stamp(m_rt, id)) + "_" + fileSafe(lepp_take_track_name(m_rt, id, t)) + ".wav";
+                if (lepp_take_save_track(m_rt, id, t, (dir + "\\" + name).c_str(), m_recFormat)) ++saved;
+                else notifyMismatch(lastError());
+            }
+            showNotification(std::to_string(saved) + " track(s) saved to\n" + dir);
         }
-        ImGui::PopID();
-    };
+    }
+    ImGui::SameLine();
+    if (ImGui::Button("Untick all")) m_selected.clear();
+    if (!any || recording) ImGui::EndDisabled();
+    ImGui::SameLine();
+    ImGui::SetNextItemWidth(120);
+    ImGui::Combo("save format", &m_recFormat, kFormatNames, IM_ARRAYSIZE(kFormatNames));
+    ImGui::SameLine();
+    ImGui::TextDisabled("   RAM: %.1f MB", lepp_take_memory_bytes(m_rt) / (1024.0 * 1024.0));
+    if (playing && m_previewing) {
+        ImGui::SameLine();
+        ImGui::TextColored(ImVec4(0.5f, 0.9f, 0.5f, 1), "  playing %s / %s", clock((double)lepp_take_play_position(m_rt) / sr).c_str(),
+                           clock((double)lepp_take_play_length(m_rt) / sr).c_str());
+    }
 
-    if (ImGui::BeginTable("takes", 4, ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerH | ImGuiTableFlags_ScrollY,
-                          ImVec2(0, std::max(160.0f, ImGui::GetContentRegionAvail().y - 8)))) {
-        ImGui::TableSetupColumn("keep", ImGuiTableColumnFlags_WidthFixed, 44);
-        ImGui::TableSetupColumn("take", ImGuiTableColumnFlags_WidthFixed, 170);
-        ImGui::TableSetupColumn("length", ImGuiTableColumnFlags_WidthFixed, 60);
-        ImGui::TableSetupColumn("listen");
-        ImGui::TableSetupScrollFreeze(0, 1);
-        ImGui::TableHeadersRow();
-        if (m_takes.empty()) {
-            ImGui::TableNextRow();
-            ImGui::TableSetColumnIndex(1);
-            ImGui::TextDisabled("No takes yet.");
+    // ── the takes ────────────────────────────────────────────────────────
+    ImGui::BeginChild("takesList", ImVec2(0, std::max(160.0f, ImGui::GetContentRegionAvail().y - 4)), true);
+    const int count = lepp_take_count(m_rt);
+    if (count == 0) ImGui::TextDisabled("No takes yet. Press RECORD: every active stream (the mix and each engine group) is captured into memory.");
+    int deleteId = 0;
+    for (int i = 0; i < count; ++i) {
+        const int id = lepp_take_id(m_rt, i);
+        const bool live = recording && i == 0;
+        const int tracks = lepp_take_track_count(m_rt, id);
+        long long span = 0;
+        for (int t = 0; t < tracks; ++t) span = std::max(span, lepp_take_track_frames(m_rt, id, t));
+        ImGui::PushID(id);
+        ImGui::TextColored(live ? ImVec4(1, 0.35f, 0.35f, 1) : ImVec4(0.95f, 0.8f, 0.5f, 1), "TAKE %d", count - i);
+        ImGui::SameLine();
+        ImGui::Text("%s   %s", prettyStamp(lepp_take_stamp(m_rt, id)).c_str(), clock((double)span / sr).c_str());
+        ImGui::SameLine();
+        ImGui::TextDisabled("%s", lepp_take_info(m_rt, id));
+        if (!live) {
+            ImGui::SameLine();
+            if (ImGui::SmallButton("tick all")) for (int t = 0; t < tracks; ++t) m_selected.insert({id, t});
+            ImGui::SameLine();
+            if (ImGui::SmallButton("delete take")) deleteId = id;
         }
-        int removeIdx = -1;
-        for (int i = 0; i < (int)m_takes.size(); ++i) {
-            Take& t = m_takes[(size_t)i];
-            ImGui::PushID(i);
-            ImGui::TableNextRow();
-            ImGui::TableSetColumnIndex(0);
-            ImGui::Checkbox("##keep", &t.keep);
-            ImGui::TableSetColumnIndex(1);
-            ImGui::TextUnformatted(prettyStamp(t.stamp).c_str());
-            ImGui::TableSetColumnIndex(2);
-            ImGui::Text("%d:%02d", (int)t.seconds / 60, (int)t.seconds % 60);
-            ImGui::TableSetColumnIndex(3);
-            if (!t.mixPath.empty()) { playButton(t.mixPath, "mix"); ImGui::SameLine(); }
-            for (const auto& s : t.stems) { playButton(s.path, s.label); ImGui::SameLine(); }
-            if (ImGui::SmallButton("delete")) removeIdx = i;
+        const float waveW = std::max(200.0f, ImGui::GetContentRegionAvail().x - 520.0f);
+        for (int t = 0; t < tracks; ++t) {
+            ImGui::PushID(t);
+            bool ticked = m_selected.count({id, t}) != 0;
+            if (live) ImGui::BeginDisabled();
+            if (ImGui::Checkbox("##tick", &ticked)) { if (ticked) m_selected.insert({id, t}); else m_selected.erase({id, t}); }
+            if (live) ImGui::EndDisabled();
+            ImGui::SameLine();
+            const std::string name = lepp_take_track_name(m_rt, id, t);
+            ImGui::TextUnformatted(name.c_str());
+            ImGui::SameLine(330);
+            drawTrackWave(id, t, span, waveW, 34.0f);
+            ImGui::SameLine();
+            ImGui::BeginGroup();
+            const int notes = lepp_take_track_notes(m_rt, id, t);
+            ImGui::TextDisabled("%s%s", clock((double)lepp_take_track_frames(m_rt, id, t) / sr).c_str(),
+                                notes ? ("  " + std::to_string(notes) + " notes").c_str() : "");
+            if (live) ImGui::BeginDisabled();
+            if (ImGui::SmallButton("listen")) {
+                const int one[1] = {id}, tk[1] = {t};
+                if (lepp_take_select_playback(m_rt, one, tk, 1)) { lepp_take_play_selected(m_rt); m_previewing = true; }
+            }
+            ImGui::SameLine();
+            if (ImGui::SmallButton("save alone...")) {
+                const std::string path = saveDialog(std::string(lepp_take_stamp(m_rt, id)) + "_" + fileSafe(name) + ".wav", "Save this track");
+                if (!path.empty()) {
+                    if (lepp_take_save_track(m_rt, id, t, path.c_str(), m_recFormat)) showNotification("Saved (with its log .txt):\n" + path);
+                    else notifyMismatch(lastError());
+                }
+            }
+            if (live) ImGui::EndDisabled();
+            ImGui::EndGroup();
             ImGui::PopID();
         }
-        ImGui::EndTable();
-        if (removeIdx >= 0) {
-            const Take& t = m_takes[(size_t)removeIdx];
-            std::vector<std::string> files;
-            if (!t.mixPath.empty()) files.push_back(t.mixPath);
-            for (const auto& s : t.stems) files.push_back(s.path);
-            lepp_take_play_stop(m_rt);
-            m_playingTake.clear();
-            if (!recycle(files)) notifyMismatch("Could not move the take to the Recycle Bin.");
-            refreshTakes();
-        }
+        ImGui::Separator();
+        ImGui::PopID();
+    }
+    ImGui::EndChild();
+    if (deleteId) {
+        if (!lepp_take_delete(m_rt, deleteId)) notifyMismatch(lastError());
+        m_previewing = false;
     }
 }
 
@@ -548,6 +548,6 @@ void ControlPanel::drawRecorderWindow() {
     // ── takes ────────────────────────────────────────────────────────────
     ImGui::TextColored(ImVec4(0.6f, 0.8f, 1.0f, 1.0f), "TAKES");
     ImGui::SameLine();
-    ImGui::TextDisabled("(tick the keepers, listen to the mix or any stem, save the keepers to a folder)");
+    ImGui::TextDisabled("(in RAM: every stream of every take -- tick tracks to play them, overdub on them, or save them alone or together)");
     drawStudioTakes();
 }

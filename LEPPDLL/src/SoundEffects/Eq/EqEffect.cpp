@@ -56,6 +56,11 @@ void EqEffect::rebuild() {
     auto setCoefs = [](Biquad& dst, const Biquad& src) {
         dst.b0 = src.b0; dst.b1 = src.b1; dst.b2 = src.b2; dst.a1 = src.a1; dst.a2 = src.a2;
     };
+    // A cut that switches ON starts from a cleared state (its old state is
+    // from whenever it was last on -- a click otherwise).
+    if (m_hpHz > 0.f && !m_hpWasOn) for (int i = 0; i < 2; ++i) { m_hpL[i].reset(); m_hpR[i].reset(); }
+    if (m_lpHz > 0.f && !m_lpWasOn) { m_lpL.reset(); m_lpR.reset(); }
+    m_hpWasOn = m_hpHz > 0.f; m_lpWasOn = m_lpHz > 0.f;
     if (m_hpHz > 0.f) {
         // 4th-order Butterworth (24 dB/oct) = two biquads with Q 0.541 / 1.307
         const Biquad a = Biquad::highpass(m_sr, m_hpHz, 0.5412), b = Biquad::highpass(m_sr, m_hpHz, 1.3066);
