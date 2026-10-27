@@ -38,7 +38,11 @@ bool GuitarStringEngine::init(const std::map<std::string, std::string>& params) 
         return (it != params.end()) ? it->second : d;
     };
 
+    // The bridge passes the rate the device REALLY runs at; SAMPLE_RATE is only
+    // the fallback (it used to be used unconditionally, so on a 48 kHz device
+    // every string was tuned ~1.5 semitones off).
     sampleRate = SAMPLE_RATE;
+    try { sampleRate = std::max(8000, std::stoi(get("sample_rate", std::to_string(SAMPLE_RATE)))); } catch (...) {}
     int nStrings = std::clamp(std::stoi(get("num_strings", "6")), 1, 12);
 
     loopGain    = std::stof(get("loop_gain",    "0.997"));
@@ -50,7 +54,8 @@ bool GuitarStringEngine::init(const std::map<std::string, std::string>& params) 
     masterVol   = std::stof(get("master_volume", "0.6"));
     softClip    = std::stof(get("soft_clip",   "0.8"));
 
-    pluckPosition = std::stof(get("pluck_position", "0.3"));
+    pluckPosition = std::clamp(std::stof(get("pluck_position", "0.22")), 0.02f, 0.5f);
+    pinchAmount   = std::clamp(std::stof(get("pinch_amount", "0.97")), 0.0f, 1.0f);
     fretNoiseAmplitude = std::stof(get("fret_noise_amplitude", "0.02"));
     stringDamping = std::stof(get("string_damping", "0.001"));
     maxSustainSeconds = std::stof(get("max_sustain_seconds", "2.0"));
@@ -63,6 +68,7 @@ bool GuitarStringEngine::init(const std::map<std::string, std::string>& params) 
 
     {
         std::lock_guard<std::mutex> lock(stringsMutex);
+        scratch.assign((size_t)maxN, 0.0f);
         strings.assign((size_t)nStrings, GtString{});
         for (auto& s : strings) {
             s.buf.assign((size_t)maxN, 0.0f);
@@ -77,51 +83,37 @@ bool GuitarStringEngine::init(const std::map<std::string, std::string>& params) 
     return true;
 }
 
-// ─── FIXED: Buffer stretching on retune ──────────────────────────────────────
+// ─── Retune: resize the loop, keep the energy ───────────────────────────────
 void GuitarStringEngine::setFreq(GtString& s, double freq) {
-    // Digital-waveguide tuning done RIGHT: the loop delay = sr/freq must be
-    // FRACTIONAL for accurate pitch. An integer delay line quantises pitch (up to
-    // tens of cents sharp/flat at high frets). We take N = floor(delay) for the
-    // buffer and put the fractional remainder in a 1st-order allpass (tunC), and
-    // pre-subtract ~0.5 sample for the loop low-pass's own delay.
+    // Digital-waveguide tuning: the loop delay = sr/freq must be FRACTIONAL for
+    // accurate pitch. N = floor(delay) is the buffer, the remainder goes in a
+    // 1st-order allpass (tunC); ~0.5 sample is pre-subtracted for the loop
+    // low-pass's own delay.
     double D = (double)sampleRate / std::max(20.0, freq) - 0.5;
     int newN = std::clamp((int)std::floor(D), 2, maxN);
     float frac = std::clamp((float)(D - newN), 0.0f, 0.999f);
     s.tunC = (1.0f - frac) / (1.0f + frac);
 
     if (newN != s.N) {
-        if (newN > s.N) {
-            // ─── Stretch the buffer (lower pitch) ────────────────────────
-            // When going to a lower pitch, we need to stretch the waveform
-            // to fill the longer delay line. Linear interpolation.
-            std::vector<float> newBuf((size_t)newN, 0.0f);
-            for (int i = 0; i < newN; ++i) {
-                float srcPos = (float)i * (float)s.N / (float)newN;
-                int idx = (int)srcPos;
-                float frac = srcPos - idx;
-                int next = (idx + 1) % s.N;
-                newBuf[(size_t)i] = s.buf[(size_t)idx] * (1.0f - frac) + 
-                                    s.buf[(size_t)next] * frac;
-            }
-            s.buf = std::move(newBuf);
-        } else {
-            // ─── Compress the buffer (higher pitch) ──────────────────────
-            // When going to a higher pitch, we need to compress the waveform.
-            // The energy is concentrated into fewer samples (higher amplitude).
-            std::vector<float> newBuf((size_t)newN, 0.0f);
-            float stretch = (float)s.N / (float)newN;
-            for (int i = 0; i < newN; ++i) {
-                float srcPos = (float)i * stretch;
-                int idx = (int)srcPos;
-                float frac = srcPos - idx;
-                int next = (idx + 1) % s.N;
-                newBuf[(size_t)i] = (s.buf[(size_t)idx] * (1.0f - frac) + 
-                                    s.buf[(size_t)next] * frac) * stretch;
-            }
-            s.buf = std::move(newBuf);
+        // Re-sample one period of the travelling wave onto the new length,
+        // starting at the read head so the wave carries on in phase. The
+        // AMPLITUDE is kept as-is: a fretted string keeps its displacement.
+        // (The old code multiplied by N/newN going UP and never divided coming
+        // back DOWN, so every hammer-on/pull-off pair -- tapping, trills --
+        // added gain until the output slammed the amp.)
+        // No allocation: scratch and every string buffer are maxN long.
+        const int oldN = s.N;
+        for (int i = 0; i < newN; ++i) {
+            const float src = (float)i * (float)oldN / (float)newN;
+            const int   i0  = (int)src;
+            const float fr  = src - (float)i0;
+            const float a   = s.buf[(size_t)((s.pos + i0) % oldN)];
+            const float b   = s.buf[(size_t)((s.pos + i0 + 1) % oldN)];
+            scratch[(size_t)i] = a + fr * (b - a);
         }
+        std::copy(scratch.begin(), scratch.begin() + newN, s.buf.begin());
         s.N = newN;
-        if (s.pos >= s.N) s.pos %= s.N;
+        s.pos = 0;
     }
 }
 
@@ -140,72 +132,113 @@ void GuitarStringEngine::ensureString(int idx) {
     }
 }
 
-// ─── FIXED: Pluck with position and better excitation ───────────────────────
-void GuitarStringEngine::pluck(int idx, double freq) {
+// ─── Pluck ────────────────────────────────────────────────────────────────────
+namespace {
+float rmsOf(const float* x, int n) {
+    double e = 0.0;
+    for (int k = 0; k < n; ++k) e += (double)x[k] * x[k];
+    return (float)std::sqrt(e / std::max(1, n));
+}
+}
+
+void GuitarStringEngine::pluck(const guitar::PlayEvent& ev) {
+    const int idx = ev.string;
     if (idx < 0 || idx >= kMaxStrings) return;
+    const double freq = std::max(20.0, (double)ev.value);
 
     std::lock_guard<std::mutex> lock(stringsMutex);
-    ensureString(idx);                          // ← panel-added strings become audible
+    ensureString(idx);                          // panel-added strings become audible
     GtString& s = strings[(size_t)idx];
     setFreq(s, freq);
+    const int N = s.N;
+    const float vel = std::clamp(ev.velocity, 0.05f, 1.0f);
 
-    if (s.active) {
-        // re-strike a ringing string: brief damp (the pick contact "chnk")
-        for (int k = 0; k < s.N; ++k) s.buf[(size_t)k] *= rehitDamp;
-    }
+    // 1. The pick lands on a ringing string: it stops most of what was there.
+    if (s.active) for (int k = 0; k < N; ++k) s.buf[(size_t)k] *= rehitDamp;
 
-    // ─── Pluck excitation with position ──────────────────────────────────
-    // Position affects the harmonic content: near bridge = brighter,
-    // near neck = warmer/smoother.
-    int pluckPos = (int)(pluckPosition * s.N);
-    pluckPos = std::clamp(pluckPos, 0, s.N - 1);
-
-    // Low-pass filtered noise burst with position-dependent envelope
-    float lp = 0.0f;
-
-    // Create a position-dependent excitation (gaussian shape)
-    for (int k = 0; k < s.N; ++k) {
-        float nz = noise();
-        lp = (1.0f - pluckColor) * nz + pluckColor * lp;
-
-        // Distance from pluck position with gaussian falloff
-        float dist = (float)(k - pluckPos) / (s.N * 0.08f);
-        float envelope = std::exp(-dist * dist);
-
-        float excitation = pluckLevel * lp * envelope;
-        s.buf[(size_t)k] += excitation;
-    }
-
-    // ─── Anti-runaway energy management (STRINGS ONLY; frets never do this) ──
-    // Without a ceiling, hammering a string keeps ADDING bursts and the loop
-    // just gets louder and louder until it clips harshly. Measure the loop peak
-    // and either normalise every strike to the same level (no build-up) or, when
-    // "cumulative hit" is on, allow build-up but hard-cap it.
-    {
-        float peak = 0.0f;
-        for (int k = 0; k < s.N; ++k) peak = std::max(peak, std::fabs(s.buf[(size_t)k]));
-        if (peak > 1e-6f) {
-            if (!cumulativeHits.load(std::memory_order_relaxed)) {
-                float g = pluckLevel / peak;                     // same loudness each hit
-                for (int k = 0; k < s.N; ++k) s.buf[(size_t)k] *= g;
-            } else {
-                const float ceilLevel = pluckLevel * 3.0f;       // build-up allowed, capped
-                if (peak > ceilLevel) {
-                    float g = ceilLevel / peak;
-                    for (int k = 0; k < s.N; ++k) s.buf[(size_t)k] *= g;
-                }
-            }
+    // 2. Excitation = the string's shape the instant the pick lets go: a
+    //    triangle with its apex at the pick point. That shape is what gives a
+    //    real pluck its comb (partials with a node at the pick point are
+    //    missing: near the bridge = thin/bright, further up = round). A little
+    //    pick-scrape noise, then the pick-hardness low-pass; a soft hit is
+    //    darker as well as quieter.
+    //    The pick point is a fraction of the VIBRATING length: the picking
+    //    hand stays put while the fretting hand shortens the string.
+    const float spot = ev.pickSpot > 0.0f ? ev.pickSpot : pluckPosition;
+    const float lenRatio = ev.openHz > 0.0f ? (float)(freq / ev.openHz) : 1.0f;   // L / L_vibrating
+    const float beta = std::clamp(spot * lenRatio, 0.02f, 0.5f);
+    const int apex = std::clamp((int)std::lround(beta * N), 1, N - 1);
+    const float smooth = std::clamp(pluckColor + (1.0f - vel) * 0.35f, 0.0f, 0.97f);
+    float* ex = scratch.data();
+    float lp = 0.0f; double mean = 0.0;
+    for (int pass = 0; pass < 2; ++pass)        // 2 laps: the smoothing wraps around the loop
+        for (int k = 0; k < N; ++k) {
+            const float tri = k < apex ? (float)k / (float)apex : (float)(N - k) / (float)(N - apex);
+            lp = (1.0f - smooth) * (tri + 0.12f * noise()) + smooth * lp;
+            if (pass) { ex[k] = lp; mean += lp; }
         }
+    mean /= N;
+    for (int k = 0; k < N; ++k) ex[k] -= (float)mean;   // no DC: it would sit in the loop
+    const float target = 0.5f * pluckLevel * vel;      // RMS of one fresh pluck
+    { const float r = rmsOf(ex, N); if (r > 1e-9f) for (int k = 0; k < N; ++k) ex[k] *= target / r; }
+
+    // 3. Add it to what is left, starting at the read head.
+    for (int k = 0; k < N; ++k) s.buf[(size_t)((s.pos + k) % N)] += ex[k];
+
+    // 4. Pinch harmonic: the thumb grazes the string at a node of harmonic n.
+    //    The harmonic that squeals is the one with a node where the hand is,
+    //    n ~ 1/beta -- so it moves as you fret higher, like on a real guitar.
+    if (ev.pinch) {
+        const int n = ev.harmonic >= 2 ? ev.harmonic : std::clamp((int)std::lround(1.0f / beta), 2, 16);
+        keepHarmonic(s, n, pinchAmount);
+    }
+
+    // 5. Energy ceiling, by RMS, never boosting. Normalising the PEAK (old
+    //    code) scaled the old ringing tail back UP on every hit, so fast
+    //    repeated plucks kept getting louder. Now a hit is never louder than
+    //    one fresh pluck (2x with "cumulative hits" on).
+    {
+        const float cap = cumulativeHits.load(std::memory_order_relaxed) ? 2.0f * target : 1.1f * target;
+        const float r = rmsOf(s.buf.data(), N);
+        if (r > cap) { const float g = cap / r; for (int k = 0; k < N; ++k) s.buf[(size_t)k] *= g; }
     }
 
     s.engaged = true;
     s.active  = true;
     s.lpState = 0.0f;
-    s.env     = pluckLevel * 0.5f;
+    s.env     = target;
     s.currentGain = sustainGain;
     s.targetGain = sustainGain;
     s.sustainCounter = 0;
     s.fretNoiseLevel = 0.0f;
+}
+
+// Keep only the partials that are multiples of n: average the period with
+// itself shifted by N/n, 2N/n, ... (every other partial sums to zero over the
+// n shifts). `amount` < 1 leaves a trace of the fundamental, as a real thumb does.
+void GuitarStringEngine::keepHarmonic(GtString& s, int n, float amount) {
+    const int N = s.N;
+    if (n < 2 || N < 2 * n) return;
+    const float before = rmsOf(s.buf.data(), N);
+    float* out = scratch.data();
+    const float step = (float)N / (float)n;
+    for (int k = 0; k < N; ++k) {
+        float acc = 0.0f;
+        for (int j = 0; j < n; ++j) {
+            float src = (float)k + step * (float)j;
+            src -= (float)N * std::floor(src / (float)N);
+            const int   i0 = (int)src;
+            const float fr = src - (float)i0;
+            const float a = s.buf[(size_t)(i0 % N)], b = s.buf[(size_t)((i0 + 1) % N)];
+            acc += a + fr * (b - a);
+        }
+        out[k] = acc / (float)n;
+    }
+    for (int k = 0; k < N; ++k) s.buf[(size_t)k] = amount * out[k] + (1.0f - amount) * s.buf[(size_t)k];
+    // The thumb removes energy, but a squealie is played hot: bring the RMS
+    // back to the pluck's (the amp's gain does the rest, as on stage).
+    const float after = rmsOf(s.buf.data(), N);
+    if (after > 1e-9f) for (int k = 0; k < N; ++k) s.buf[(size_t)k] *= before / after;
 }
 
 void GuitarStringEngine::release(int idx) {
@@ -314,7 +347,7 @@ void GuitarStringEngine::noteOff(const std::string&) {}
 bool GuitarStringEngine::noteOn(const std::string& noteName, std::optional<double> t, const std::any& extra) {
     if (auto* ev = std::any_cast<guitar::PlayEvent>(&extra)) {
         switch (ev->kind) {
-            case guitar::PlayEvent::Kind::Pluck:  pluck(ev->string, ev->value);  break;
+            case guitar::PlayEvent::Kind::Pluck:  pluck(*ev);  break;
             case guitar::PlayEvent::Kind::Retune: retune(ev->string, ev->value); break;
             case guitar::PlayEvent::Kind::SetCumulative:
                 cumulativeHits.store(ev->value != 0.0f, std::memory_order_relaxed);
@@ -409,7 +442,9 @@ void GuitarStringPanel::onFrame(ImGuiIO&, int W, int H) {
 
     ImGui::SliderFloat("Pluck Level", &m_engine->pluckLevel, 0.0f, 1.0f, "%.2f");
     ImGui::SliderFloat("Pluck Color", &m_engine->pluckColor, 0.0f, 1.0f, "%.2f");
-    ImGui::SliderFloat("Pluck Position", &m_engine->pluckPosition, 0.0f, 1.0f, "%.2f");
+    ImGui::SliderFloat("Pick Spot (from bridge)", &m_engine->pluckPosition, 0.02f, 0.5f, "%.2f");
+    ImGui::SliderFloat("Pinch Amount", &m_engine->pinchAmount, 0.0f, 1.0f, "%.2f");
+    ImGui::TextColored(ImVec4(0.6f, 0.6f, 0.6f, 1.0f), "Pinch harmonic: hold Space while picking (fretboard input)");
     ImGui::SliderFloat("Rehit Damp", &m_engine->rehitDamp, 0.0f, 1.0f, "%.2f");
 
     // ─── Output ──────────────────────────────────────────────────────────────

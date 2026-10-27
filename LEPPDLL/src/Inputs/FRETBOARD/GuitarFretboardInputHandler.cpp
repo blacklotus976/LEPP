@@ -369,6 +369,10 @@ void GuitarFretboardInputHandler::buildLayout(const std::map<std::string, std::s
 
     strings.clear(); engageVkToString.clear(); fretVkToString.clear();
 
+    if (int vk = vkFromKeyName(get("pinch_key", "Space")); vk > 0) m_pinchVk = vk;
+    try { m_pinchHarmonic = std::clamp(std::stoi(get("pinch_harmonic", "0")), 0, 16); } catch (...) {}
+    try { m_pickSpot = std::clamp(std::stof(get("pick_spot", "0")), 0.0f, 0.5f); } catch (...) {}
+
     // tuning: { "Tab":"E2", "CapsLock":"A2", ... } — defines strings + open pitches
     std::unordered_map<std::string, int> stringIdxByKey;
     try {
@@ -439,13 +443,17 @@ void GuitarFretboardInputHandler::buildLayout(const std::map<std::string, std::s
 // freq is computed by the caller WHILE holding m_stateMutex, so these emitters
 // never touch `strings` — they run after the lock is released (the eventCallback
 // re-enters the engine, which we must not do under our own lock).
-void GuitarFretboardInputHandler::emitPluck(int idx, bool down, float freq) {
+void GuitarFretboardInputHandler::emitPluck(int idx, bool down, float freq, float openHz) {
     if (!eventCallback) return;
     guitar::PlayEvent ev;
     ev.kind   = guitar::PlayEvent::Kind::Pluck;
     ev.string = idx;
     ev.isDown = down;
     ev.value  = down ? freq : 0.0f;
+    ev.openHz = openHz;
+    ev.pickSpot = m_pickSpot;
+    ev.pinch    = down && m_pinchHeld.load();
+    ev.harmonic = m_pinchHarmonic;
     eventCallback("gtr", down, std::nullopt, std::any(ev));
 }
 
@@ -488,10 +496,13 @@ void GuitarFretboardInputHandler::handleKeyEvent(int vk, bool isDown) {
         return;                                 // consumed for binding — don't play
     }
 
+    // The pinch key is a modifier: it only colours the next pluck.
+    if (vk == m_pinchVk) { m_pinchHeld.store(isDown); return; }
+
     // Resolve + mutate state under the lock (the panel can add/remove strings and
     // frets concurrently, so the vk→string maps must be read while locked). We
     // only record WHAT to emit; the actual eventCallback runs after unlocking.
-    int   pluckIdx  = -1; bool pluckDown = false; float pluckFreq  = 0.0f;
+    int   pluckIdx  = -1; bool pluckDown = false; float pluckFreq  = 0.0f; float pluckOpen = 0.0f;
     int   retuneIdx = -1;                          float retuneFreq = 0.0f;
     {
         std::lock_guard<std::mutex> lk(m_stateMutex);
@@ -502,6 +513,7 @@ void GuitarFretboardInputHandler::handleKeyEvent(int vk, bool isDown) {
             pluckIdx  = idx;
             pluckDown = isDown;
             pluckFreq = isDown ? (float)currentFreq(strings[(size_t)idx]) : 0.0f;
+            pluckOpen = (float)strings[(size_t)idx].openFreq;
         } else {
             auto fit = fretVkToString.find(vk);
             if (fit != fretVkToString.end()) {
@@ -524,7 +536,7 @@ void GuitarFretboardInputHandler::handleKeyEvent(int vk, bool isDown) {
             }
         }
     }
-    if (pluckIdx  >= 0) emitPluck(pluckIdx, pluckDown, pluckFreq);
+    if (pluckIdx  >= 0) emitPluck(pluckIdx, pluckDown, pluckFreq, pluckOpen);
     if (retuneIdx >= 0) emitRetune(retuneIdx, retuneFreq);
 }
 

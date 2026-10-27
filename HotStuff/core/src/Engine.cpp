@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <cstdlib>
 #if defined(__SSE__) || defined(_M_X64) || defined(_M_IX86)
 #include <xmmintrin.h>
 #define HOTSTUFF_FTZ 1
@@ -25,6 +26,7 @@ namespace hotstuff {
 
 namespace {
 constexpr float TWO_PI = 6.28318530718f;
+constexpr float kFricBoost = 2.5f, kSibBoost = 6.0f;
 
 // Natural frequencies of the articulators (critically damped 2nd order,
 // Saltzman & Munhall 1989 task dynamics). Lips and tip are fast, jaw and
@@ -97,12 +99,16 @@ void Engine::reset() {
     m_burstEnv = m_aspEnv = m_aspMsLeft = m_aspAmp = 0;
     m_wetMix = m_wetTgt = 1;              // a pedal: when the effect is on, the sound always goes through the mouth
     m_env = m_envSlow = 0;
-    m_preState = m_hpState = m_hpPrev = m_aspLp = m_tiltLp = m_hfLp = 0;
+    m_preState = m_hpState = m_hpPrev = m_hp2State = m_hp2Prev = m_aspLp = m_tiltLp = m_hfLp = 0;
 
+    // Flutter re-times the input through a short delay; its centre is the most
+    // it can swing either way (Klatt flutter at 1: +-0.34 ms).
+    m_flCenter = (size_t)std::ceil(0.0004 * m_fs) + 2;
     {   // one-way travel source->lips (Mode B: full tract) + 62 taps at 2x = 31 samples
         const double travel = m_tract.config().lengthCm / m_tract.config().soundSpeed * m_fs;
-        m_dryDelay.assign(std::max<size_t>(1, (size_t)std::lround(travel) + 31), 0.f); m_dryPos = 0;
+        m_dryDelay.assign(std::max<size_t>(1, (size_t)std::lround(travel) + 31 + m_flCenter), 0.f); m_dryPos = 0;
     }
+    m_flBuf.assign(2 * m_flCenter + 4, 0.f); m_flPos = 0; m_flT = 0; m_flD = -1.0; m_flDInc = 0; m_flLeft = 0; m_glotLp = 0;
     m_rng = 0x1234567u;
     m_ctl = 0; m_autoPedalMs = 0;
     m_pedalSeen = m_pedalCount.load();
@@ -404,8 +410,11 @@ void Engine::control() {
         // colour it: the noise radiates straight out, flat -- why they are weak
         // and bright. Behind the teeth the jet's own peak applies.
         const bool front = ph->place && (!std::strcmp(ph->place, "lips") || !std::strcmp(ph->place, "teeth"));
+        // S at ~8 kHz, SH at ~2.8 kHz: the female peaks (Jongman et al. 2000).
         const float fc = front ? 12000.f
-                               : std::clamp(6000.f * std::pow(0.05f / std::max(ph->constrictArea, 0.01f), 1.5f), 1800.f, 12000.f);
+                               : std::clamp(8000.f * std::pow(0.05f / std::max(ph->constrictArea, 0.01f), 1.5f), 2500.f, 12000.f);
+        // F/TH have no cavity in front to resonate: ~10 dB weaker than S.
+        m_fricScale = front ? 0.45f : 1.f;
         m_sibCoef = 1.f - std::exp(-TWO_PI * fc / (float)m_fs);
     }
 
@@ -448,7 +457,12 @@ void Engine::control() {
     bool voiced = live ? true : (ev ? ev->voice : true);    // idle: the input passes through the relaxed mouth
     // Guitar-is-air: the guitar is the breath; voiceless consonants do not
     // switch it off -- the mouth shape (near-sealed lips, closures) does the work.
-    if (ph) voiced = voiced && (m_s.guitarIsAir || ph->voiced) && ph->kind != PKind::Silence;
+    // Throat on (Mode B) the input IS the folds: they stop for a voiceless
+    // consonant (H, S, F, T, K, P) as a real voice does, leaving the air alone
+    // -- with the buzz running through them every consonant drowned. A talk box
+    // (Mode A) keeps the guitar going; there the mouth shape does the work.
+    const bool talkBox = m_s.mode == Mode::A_Mouth;
+    if (ph) voiced = voiced && ((m_s.guitarIsAir && talkBox) || ph->voiced) && ph->kind != PKind::Silence;
     if (m_aspMsLeft > 0) { voiced = false; m_aspMsLeft -= dtMs; }
     m_voiceTgt = voiced ? 1.f : 0.f;
     m_fricTgt = (ph && ph->kind == PKind::Fricative) ? ph->fric : 0.f;
@@ -579,6 +593,7 @@ void Engine::process(const float* in, float* out, size_t n) {
     const float wetStep = 1.f / (0.015f * (float)m_fs);
     const float burstDecay = std::exp(-1.f / (0.008f * (float)m_fs));
     const float hpA = std::exp(-TWO_PI * 900.f / (float)m_fs);       // frication high-pass
+    const float hp2A = std::exp(-TWO_PI * 2000.f / (float)m_fs);
     const float aspA = std::exp(-TWO_PI * 3500.f / (float)m_fs);     // aspiration low-pass
     // Mode A is a talk box: a real mouth radiating into the air, so the lips
     // always radiate fully (its guitar character comes from the source).
@@ -595,6 +610,20 @@ void Engine::process(const float* in, float* out, size_t n) {
     const float pre = 0.95f * std::clamp(m_s.brightness, 0.f, 1.f);
     const float darken = std::clamp(-m_s.brightness, 0.f, 1.f);
     const float tiltA = std::exp(-TWO_PI * 700.f / (float)m_fs);
+    // Folds (throat on only): flutter depth and glottal tilt.
+    const bool throat = m_s.mode == Mode::B_FullTract;
+    const float fl = throat ? std::clamp(m_s.folds, 0.f, 1.f) : 0.f;
+    const float gt = fl;
+    const float glotA = std::exp(-TWO_PI * 500.f / (float)m_fs);
+    // Throat on, the consonants' air is all there is while the folds rest:
+    // calibrated (hotstuff_dbg_cons, A4) to speech -- S/SH ~12 dB under the
+    // vowel and brighter than it above 3 kHz, F/TH ~22 dB under (Stevens 1998,
+    // Jongman et al. 2000). The talk box keeps its own balance.
+    const float fricBoost = throat ? kFricBoost * m_fricScale : 1.f, sibBoost = throat ? kSibBoost * m_fricScale : 1.f;
+    // Gain that keeps the note's own level: at f0 a 500 Hz pole is down
+    // sqrt(1 + (f0/500)^2); from the note finder when known, else A4.
+    const float f0g = m_f0Est > 0.f ? m_f0Est : 440.f;
+    const float glotGain = std::sqrt(1.f + (f0g / 500.f) * (f0g / 500.f));
     // Frequency-dependent losses of the real tract (viscous/thermal, radiation)
     // grow with frequency; the lossless KL upper modes are tamed by a gentle
     // 1-pole at 7 kHz on the radiated sound.
@@ -629,7 +658,42 @@ void Engine::process(const float* in, float* out, size_t n) {
 
         // Guitar = the throat's buzz. Pre-emphasis restores the upper
         // harmonics a pickup rolls off (formants need energy above 1 kHz).
-        const float xs = x;                 // the sound enters the throat as it is
+        // Throat on: the input is the folds' buzz -- re-timed by flutter and
+        // tilted like a glottal pulse (see Settings::folds). The delay runs in
+        // both modes (constant latency); only Mode B swings it.
+        float xs = x;
+        {
+            m_flBuf[m_flPos] = x;
+            const size_t N = m_flBuf.size();
+            // Klatt (1990): dF0/F0 = (FL/50)/100 * sum of three sines; with the
+            // pitch set by a delay, F0 deviation = -dD/dt, so the delay is that
+            // sum integrated (cosines over 2 pi f). Evaluated every 32 samples,
+            // ramped linearly in between (the slowest sine is 4.7 Hz).
+            if (m_flLeft == 0) {
+                double dn = (double)m_flCenter;
+                if (fl > 0.f) {
+                    m_flT += 32.0 / m_fs;
+                    if (m_flT > 1000.0) m_flT -= 1000.0;
+                    const double t = m_flT, a = 0.015 / 3.0 * fl;
+                    dn -= m_fs * a * (std::sin(TWO_PI * 4.7 * t) / (TWO_PI * 4.7) + std::sin(TWO_PI * 7.1 * t) / (TWO_PI * 7.1)
+                                    + std::sin(TWO_PI * 12.7 * t) / (TWO_PI * 12.7));
+                }
+                if (m_flD < 0.0) m_flD = dn;
+                m_flDInc = (dn - m_flD) / 32.0; m_flLeft = 32;
+            }
+            m_flD += m_flDInc; --m_flLeft;
+            const double d = m_flD;
+            // 4-point Hermite read d samples back.
+            const double rp = (double)m_flPos - d + (double)N * 4;
+            const size_t i1 = (size_t)rp % N; const float fr = (float)(rp - std::floor(rp));
+            const float y0 = m_flBuf[(i1 + N - 1) % N], y1 = m_flBuf[i1], y2 = m_flBuf[(i1 + 1) % N], y3 = m_flBuf[(i1 + 2) % N];
+            const float c1 = 0.5f * (y2 - y0), c2 = y0 - 2.5f * y1 + 2.f * y2 - 0.5f * y3, c3 = 0.5f * (y3 - y0) + 1.5f * (y1 - y2);
+            xs = ((c3 * fr + c2) * fr + c1) * fr + y1;
+            if (++m_flPos == N) m_flPos = 0;
+            // Glottal tilt: an extra -6 dB/oct above ~500 Hz, level kept at the note.
+            m_glotLp = glotA * m_glotLp + (1.f - glotA) * xs;
+            xs += gt * (glotGain * m_glotLp - xs);
+        }
         m_tiltLp = tiltA * m_tiltLp + (1.f - tiltA) * xs;
         const float shaped = xs + darken * (4.f * m_tiltLp - xs);       // 4x: keep the level comparable
         float src = (shaped - pre * m_preState) * m_voice;
@@ -662,17 +726,23 @@ void Engine::process(const float* in, float* out, size_t n) {
         const float fold = x * std::fabs(x) * 4.f + x;
         const float d2 = fold - 2.f * m_airPrev + m_airPrev2; m_airPrev2 = m_airPrev; m_airPrev = fold;
         const float wn = std::clamp(d2 * 12.f / (m_env + 0.002f), -3.f, 3.f) * 0.33f;
-        const float hp = hpA * (m_hpState + wn - m_hpPrev);
-        m_hpState = hp; m_hpPrev = wn;
+        const float hp1 = hpA * (m_hpState + wn - m_hpPrev);
+        m_hpState = hp1; m_hpPrev = wn;
+        // Turbulence sits above ~2 kHz (Stevens 1998: F/TH flat to 8 kHz, S
+        // peaks 4-8 kHz). One pole left the note's low harmonics in it: a
+        // muffled buzz instead of a hiss. A second stage at 2 kHz.
+        const float hp = hp2A * (m_hp2State + hp1 - m_hp2Prev);
+        m_hp2State = hp; m_hp2Prev = hp1;
         float fricS = 0.f; int idx = m_fricIdx;
         // Mode A (talk box) radiates every hiss at full strength: keep it softer.
-        const float air = m_env * m_s.noiseGain * (m_s.mode == Mode::A_Mouth ? 0.6f : 1.f);
+        const float airAmt = std::clamp(m_s.consonants, 0.f, 1.f) + m_s.noiseGain;
+        const float air = m_env * airAmt * (m_s.mode == Mode::A_Mouth ? 0.6f : 1.f);
         if (m_burstEnv > 0.02f) {
-            fricS += hp * m_burstEnv * 2.5f * std::max(air, m_envSlow * m_s.noiseGain);
+            fricS += hp * m_burstEnv * 2.5f * std::max(air, m_envSlow * airAmt);
             idx = m_burstIdx;
             m_burstEnv *= burstDecay;
         }
-        fricS += hp * m_fric * air * 0.9f;
+        fricS += hp * m_fric * air * 0.9f * fricBoost;
         // Sibilance: the guitar as the air through the constriction. Envelope
         // (how hard you play) plus the waveform itself (|x|: it pulses at the
         // note, like a voiced fricative), only while a fricative is active.
@@ -683,7 +753,7 @@ void Engine::process(const float* in, float* out, size_t n) {
         m_sibLp1 += m_sibCoef * (hp - m_sibLp1);
         m_sibLp2 += m_sibCoef * (m_sibLp1 - m_sibLp2);
         if (m_fric > 0.01f && m_s.sibilance > 0.f)
-            fricS += m_sibLp2 * m_fric * std::clamp(m_s.sibilance, 0.f, 1.f) * (0.6f * m_env + 0.4f * ax) * 3.0f;
+            fricS += m_sibLp2 * m_fric * std::clamp(m_s.sibilance, 0.f, 1.f) * (0.6f * m_env + 0.4f * ax) * 3.0f * sibBoost;
         // Contact: ~3 ms of high-passed noise at the lips, as loud as you play.
         if (m_contactEnv > 0.01f) {
             fricS += hp * m_contactEnv * std::clamp(m_s.contact, 0.f, 1.f) * 1.5f * std::max(m_env, m_envSlow);

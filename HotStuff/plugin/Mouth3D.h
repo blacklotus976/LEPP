@@ -52,6 +52,13 @@ private:
     hotstuff::Pose m_simPose{};
     std::mutex m_snapMx;
     std::vector<std::vector<float>> m_snapPos, m_snapNrm;
+    float m_snapJaw = 0.f;                       // jaw angle of the published snapshot
+    // Sculpted teeth and gums (mouth_cgt.hst, when present) drawn in place of
+    // the physics' own (HOTSTUFF_TEETH=gnm draws those instead). Drawing only: the physics still
+    // collides against mouth.hsb's teeth. Upper on the skull, lower on the jaw.
+    struct DrawPart { std::string name; int material = 0; bool lower = false; std::vector<float> rest, nrm, u, v; std::vector<int> tris; };
+    std::vector<DrawPart> m_drawTeeth;
+    void loadDrawTeeth(const std::string& path);
 };
 
 } // namespace hotstuff_ui

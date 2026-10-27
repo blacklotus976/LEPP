@@ -14,6 +14,12 @@
 //   string key down → PlayEvent{Pluck,  string, value=Hz, isDown=true}
 //   string key up   → PlayEvent{Pluck,  string,           isDown=false}
 //   fret change while string engaged → PlayEvent{Retune, string, value=Hz, isDown=true}
+//
+// PINCH HARMONICS: hold the pinch key (param "pinch_key", default Space) while
+// striking a string key -> the pluck carries pinch=true. Which harmonic
+// squeals follows the real physics (pick spot vs. fretted length, see
+// GuitarStringEngine::pluck); "pinch_harmonic" >= 2 forces one, "pick_spot"
+// (fraction of the scale from the bridge) moves the picking hand.
 #pragma once
 #include "IInputHandler.h"
 #include "GuitarProtocol.h"
@@ -133,7 +139,7 @@ private:
 
     void   buildLayout(const std::map<std::string, std::string>& params);
     double currentFreq(const StringDef& s) const;   // open or highest-held fret
-    void   emitPluck(int idx, bool down, float freq);   // freq precomputed under lock
+    void   emitPluck(int idx, bool down, float freq, float openHz);   // precomputed under lock
     void   emitRetune(int idx, float freq);
     void   updateHighestFret(StringDef& s); // Helper to maintain highestFretVk
     void   rebuildKeyMaps();                            // rebuild vk→string maps after edits
@@ -146,6 +152,10 @@ private:
 
     std::atomic<bool> running{false};
     std::atomic<bool> m_cumulative{false};   // "cumulative hit" state (mirrors engine)
+    int   m_pinchVk = VK_SPACE;              // hold while picking = pinch harmonic
+    std::atomic<bool> m_pinchHeld{false};
+    int   m_pinchHarmonic = 0;               // 0 = from the physics, >= 2 forced
+    float m_pickSpot = 0.0f;                 // 0 = the engine's own pick spot
     std::atomic<int>  m_bindStr{-1};         // string idx awaiting an engage-key rebind
     std::atomic<int>  m_bindFretStr{-1};     // string idx of the fret awaiting a rebind
     std::atomic<int>  m_bindFretIdx{-1};     // fret idx awaiting a rebind

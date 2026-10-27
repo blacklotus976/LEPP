@@ -46,6 +46,43 @@ Runtime::~Runtime() {
     flushPendingDestroy();
 }
 
+// After a failed engine swap the slot is empty: build the previous engine
+// again (same name, or the same VST3 plugin). If that fails too, the slot
+// stays empty (silence) and m_musicEngineName says so.
+void Runtime::restorePreviousEngine() {
+    static thread_local int depth = 0;
+    if (depth > 0) return;                     // never recurse into another restore
+    ++depth;
+    std::string err;
+    if (m_musicEngineIsVst3 && !m_vst3EnginePath.empty()) err = setMusicEngineVst3(m_vst3EnginePath, m_vst3EngineClass);
+    else if (!m_musicEngineName.empty() && m_musicEngineName != "None") err = setMusicEngine(m_musicEngineName);
+    if (!err.empty()) { std::cerr << "[Runtime] could not restore '" << m_musicEngineName << "': " << err << std::endl; m_musicEngineName = "None"; }
+    repointGame();
+    --depth;
+}
+
+Runtime::StashedGraphics Runtime::stashGraphics() {
+    if (m_game) m_game->setGraphicsInfo(nullptr);
+    StashedGraphics g;
+    g.queue = std::move(m_graphicsQueue); g.impl = std::move(m_graphicsImpl);
+    g.enabled = m_graphicsInfoEnabled; g.implName = m_graphicsInfoImplName;
+    return g;
+}
+
+void Runtime::retireStashedGraphics(StashedGraphics& g) {
+    // Same safe order as teardownGraphics(): freed later by flushPendingDestroy().
+    if (g.impl)  m_retiredGraphicsImpls.push_back(std::move(g.impl));
+    if (g.queue) m_retiredGraphicsQueues.push_back(std::move(g.queue));
+}
+
+void Runtime::restoreStashedGraphics(StashedGraphics& g) {
+    // The new engine (and the tap shim around it) is already gone; its worker
+    // and queue are retired the usual way, then the old ones come back.
+    teardownGraphics();
+    m_graphicsQueue = std::move(g.queue); m_graphicsImpl = std::move(g.impl);
+    m_graphicsInfoEnabled = g.enabled; m_graphicsInfoImplName = g.implName;
+}
+
 std::unique_ptr<IMusicEngine> Runtime::maybeWrapGraphics(std::unique_ptr<IMusicEngine> engine,
                                                           const std::string& engineName,
                                                           std::string& outMismatchMsg) {
@@ -193,15 +230,13 @@ std::string Runtime::setMusicEngine(const std::string& name) {
         if (!err.empty()) return err;
     }
 
-    teardownGraphics();
-
-    m_musicEngineIsVst3 = false;
     std::unique_ptr<IMusicEngine> engine = ComponentRegistry::createMusicEngine(name);
     if (!engine) return "Unknown engine '" + name + "'.";
 
+    StashedGraphics old = stashGraphics();
     std::string mismatchMsg;
     engine = maybeWrapGraphics(std::move(engine), name, mismatchMsg);
-    if (!engine) return mismatchMsg.empty() ? ("Engine '" + name + "' failed.") : mismatchMsg;
+    if (!engine) { restoreStashedGraphics(old); repointGame(); return mismatchMsg.empty() ? ("Engine '" + name + "' failed.") : mismatchMsg; }
     if (!mismatchMsg.empty()) std::cerr << "[Runtime] " << mismatchMsg << std::endl;
 
     auto musicParams = ComponentRegistry::defaultParamsFor("MUSIC_ENGINES", name);
@@ -210,12 +245,16 @@ std::string Runtime::setMusicEngine(const std::string& name) {
     musicParams["sample_rate"]    = std::to_string(m_api->getSampleRate() > 0 ? m_api->getSampleRate() : SAMPLE_RATE);
 
     if (!m_api->swapEngine(std::move(engine), musicParams)) {
-        // swapEngine has already destroyed the old engine and installed the
-        // failed one: the game must not keep pointing at the freed one (its
-        // window thread reads it every frame -- fuzz seed 3).
-        repointGame();
-        return "Engine '" + name + "' failed to init — keeping previous.";
+        // The new engine failed and was discarded (the old one had to stop
+        // first: two engines never run at once). Rebuild the previous engine.
+        retireStashedGraphics(old);
+        teardownGraphics();
+        const std::string err = "Engine '" + name + "' failed to init — keeping previous.";
+        restorePreviousEngine();
+        return err;
     }
+    retireStashedGraphics(old);
+    m_musicEngineIsVst3 = false;
     m_musicEngineName = name;
     repointGame();   // the active game follows the new engine / GraphicsInfo
     return "";
@@ -228,25 +267,29 @@ std::string Runtime::setMusicEngineVst3(const std::string& path, const LEPP_VST3
         if (!err.empty()) return err;
     }
 
-    teardownGraphics();
-
-    m_musicEngineIsVst3 = true;
-    m_vst3EnginePath = path;
-    m_vst3EngineClass = classInfo;
     std::string name = "VST3: " + classInfo.name;
 
     std::unique_ptr<IMusicEngine> engine = ComponentRegistry::createVst3MusicEngine(path, classInfo);
     if (!engine) return "Failed to load VST3 instrument '" + classInfo.name + "'.";
 
+    StashedGraphics old = stashGraphics();
     std::string mismatchMsg;
     engine = maybeWrapGraphics(std::move(engine), name, mismatchMsg);
-    if (!engine) return mismatchMsg.empty() ? ("VST3 engine '" + name + "' failed.") : mismatchMsg;
+    if (!engine) { restoreStashedGraphics(old); repointGame(); return mismatchMsg.empty() ? ("VST3 engine '" + name + "' failed.") : mismatchMsg; }
     if (!mismatchMsg.empty()) std::cerr << "[Runtime] " << mismatchMsg << std::endl;
 
     if (!m_api->swapEngine(std::move(engine), {})) {
-        repointGame();   // the old engine is gone (see setMusicEngine)
-        return "VST3 engine '" + name + "' failed to init — keeping previous.";
+        retireStashedGraphics(old);    // rebuild the previous engine (see setMusicEngine)
+        teardownGraphics();
+        const std::string err = "VST3 engine '" + name + "' failed to init — keeping previous.";
+        restorePreviousEngine();
+        return err;
     }
+    retireStashedGraphics(old);
+    // Only now is this the current engine (an audio-device rebuild recreates it).
+    m_musicEngineIsVst3 = true;
+    m_vst3EnginePath = path;
+    m_vst3EngineClass = classInfo;
     m_musicEngineName = name;
     repointGame();   // the active game follows the new engine / GraphicsInfo
     return "";

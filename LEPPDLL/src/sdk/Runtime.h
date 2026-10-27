@@ -150,6 +150,19 @@ public:
     IGraphicsInfo* graphicsImpl() const { return m_graphicsImpl.get(); }
     void applyGraphicsBudgets();
     void teardownGraphics();
+    // An engine swap that may FAIL: the current GraphicsInfo tap is put aside
+    // (not retired) while the new engine is built; on success it is retired,
+    // on failure the new engine's tap is discarded and the old one restored --
+    // the old engine keeps playing into its own, still-alive queue.
+    struct StashedGraphics {
+        std::unique_ptr<SpscQueue<TapRecord, 512>> queue;
+        std::unique_ptr<IGraphicsInfo> impl;
+        bool enabled = false; std::string implName;
+    };
+    StashedGraphics stashGraphics();
+    void retireStashedGraphics(StashedGraphics& g);
+    void restoreStashedGraphics(StashedGraphics& g);
+    void restorePreviousEngine();
 
     // Called once per frame from ControlPanelMain.cpp's main loop, AFTER it
     // releases ImGuiPanel::globalImGuiCallMutex() for the frame -- see the

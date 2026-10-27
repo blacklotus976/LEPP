@@ -352,9 +352,20 @@ void HotStuffEffect::uiPerform() {
     if (ImGui::Button("PANIC (dry now)")) m_engine.panic();
     ImGui::Separator();
     int mode = m_ui.mode == Mode::A_Mouth ? 0 : 1;
-    ImGui::Text("Model:");
-    ImGui::SameLine(); if (ImGui::RadioButton("A: mouth (cable at back of mouth)", &mode, 0)) { m_ui.mode = Mode::A_Mouth; pushSettings(); }
-    ImGui::SameLine(); if (ImGui::RadioButton("B: full tract (larynx + neck)", &mode, 1)) { m_ui.mode = Mode::B_FullTract; pushSettings(); }
+    // THROAT on/off: OFF = the sound enters at the back of the mouth (a talk
+    // box: the mouth alone shapes it). ON = the sound is what the vocal folds
+    // make; it travels up the throat before the mouth, so it gets the throat's
+    // shaping too (a singing voice).
+    const bool throat = mode == 1;
+    ImGui::PushStyleColor(ImGuiCol_Button, throat ? ImVec4(0.55f, 0.20f, 0.35f, 1.f) : ImVec4(0.22f, 0.22f, 0.28f, 1.f));
+    if (ImGui::Button(throat ? "THROAT: ON" : "THROAT: OFF", ImVec2(150, 26))) {
+        m_ui.mode = throat ? Mode::A_Mouth : Mode::B_FullTract;
+        pushSettings();
+    }
+    ImGui::PopStyleColor();
+    ImGui::SameLine();
+    ImGui::TextDisabled(throat ? "the note is the vocal folds' buzz, shaped by throat + mouth"
+                               : "the note enters at the back of the mouth (talk box)");
     if (ImGui::SliderFloat("mouth / guitar", &m_ui.wet, 0.f, 1.f, "%.2f mouth")) pushSettings();
     if (ImGui::SliderFloat("guitar <-> voice tilt", &m_ui.character, 0.f, 1.f, "%.2f")) pushSettings();
     if (ImGui::Checkbox("after each line, select the next (skit mode)", &m_ui.autoNext)) pushSettings();

@@ -39,6 +39,7 @@
 #include "SoundFontEngine.h"
 #include "GuitarStringEngine.h"
 #include "DrumEngine.h"
+#include "../Engines/TestTone/TestToneEngine.h"
 #include "IdentityForwardEngine.h"
 
 #include "NativeKeyboardInputHandler.h"
@@ -51,6 +52,7 @@
 #include "AmpEffect.h"
 #include "WaterEffect.h"
 #include "CabinetEffect.h"
+#include "EqEffect.h"
 
 #include "NoteLayer.h"
 #include "MidiEventToVoiceManagerLayer.h"
@@ -91,6 +93,7 @@ struct BuiltinRegistration {
         registerMusicEngine("GuitarStringEngine",   [] { return std::make_unique<GuitarStringEngine>(); });
         registerMusicEngine("DrumEngine",           [] { return std::make_unique<DrumEngine>(); });
         registerMusicEngine("IdentityForwardEngine",[] { return std::make_unique<IdentityForwardEngine>(); });
+        registerMusicEngine("TestTone",             [] { return std::make_unique<TestToneEngine>(); });
 
         registerAudioAPI("PortAudio",        [] { return std::make_unique<PortAudioAPI>(); });
         registerAudioAPI("WASAPI_Exclusive", [] { return std::make_unique<WasapiAPI>(); });
@@ -108,6 +111,7 @@ struct BuiltinRegistration {
         registerSoundEffect("amp",   [] { return std::make_unique<AmpEffect>(); });
         registerSoundEffect("water", [] { return std::make_unique<WaterEffect>(); });
         registerSoundEffect("cabinet", [] { return std::make_unique<CabinetEffect>(); });
+        registerSoundEffect("eq",    [] { return std::make_unique<EqEffect>(); });
 
         // Built-in games (the same names LEPP Control's GAME row uses).
         registerGame("MIDI Editor",       [] { return std::make_unique<MidiEditorGame>(); });

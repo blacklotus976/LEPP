@@ -127,7 +127,16 @@ Pose applyAnatomy(const Pose& in, const Body& b, bool* hit) {
             // that makes "lelele"). Stretch the lips in the pose to give it room.
             float room = halfOpen(p[LIP_SPREAD], p[LIP_ROUND]) - 1.0f + 0.25f;
             float maxLat = std::max(0.f, room / (reachPerUnit * std::max(out, 1e-3f)));
-            if (std::fabs(p[TIP_LAT]) > maxLat) { p[TIP_LAT] = std::copysign(maxLat, p[TIP_LAT]); contact = true; }
+            // Soft, like tissue: from 60% of the room on, the corner gives way
+            // gradually (tanh knee). A hard stop flattened every swing of a
+            // fast lelele into a square-ish wave -- its harmonics were heard as
+            // a buzzy new tone at twice the wiggle rate.
+            const float knee = 0.6f * maxLat, lat = std::fabs(p[TIP_LAT]);
+            if (lat > knee) {
+                const float span = std::max(maxLat - knee, 1e-4f);
+                p[TIP_LAT] = std::copysign(knee + span * std::tanh((lat - knee) / span), p[TIP_LAT]);
+                contact = lat > maxLat;
+            }
         }
     }
     if (hit) *hit = contact;
@@ -246,9 +255,14 @@ void Geometry::compute(const Pose& p, const Body& b, int sections, float section
         // flick, lips stretched wide leave room and are not.
         const float halfOpen = 1.45f * b.lipWidth * (1.f - 0.62f * round_ + 0.45f * spread);
         const float reach = (0.8f + std::fabs(p[TIP_LAT]) * 1.1f * out_) / std::max(halfOpen, 0.3f);
-        const float side = smooth01((reach - 0.82f) / 0.16f);
-        const float up = smooth01((p[TIP_UP] * out_ - 0.55f) / 0.35f);         // tip pressed to the upper lip
-        lipArea *= (1.f - 0.92f * side) * (1.f - 0.88f * up);
+        // Relaxed lips around a protruded tongue yield: the contact narrows the
+        // opening, it does not seal it. Sealing 92% at every flick gave 14
+        // near-closures a second in a fast "lelele" -- a buzzy 7 Hz warble with
+        // ~9 dB level swings, nothing like humming it. Now a gentle, gradual
+        // narrowing (at most ~45%).
+        const float side = smooth01((reach - 0.75f) / 0.35f);
+        const float up = smooth01((p[TIP_UP] * out_ - 0.5f) / 0.5f);           // tip pressed to the upper lip
+        lipArea *= (1.f - 0.45f * side) * (1.f - 0.5f * up);
         lipArea = std::max(0.02f, lipArea);
     }
 

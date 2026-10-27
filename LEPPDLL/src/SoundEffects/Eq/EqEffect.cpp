@@ -1,0 +1,171 @@
+#include "EqEffect.h"
+#include <algorithm>
+#include <cmath>
+#include <complex>
+#include <cstdio>
+
+namespace {
+float getF(const std::map<std::string, std::string>& p, const std::string& k, float d) {
+    auto it = p.find(k);
+    if (it == p.end()) return d;
+    try { return std::stof(it->second); } catch (...) { return d; }
+}
+std::string bandKey(int i) { return "band" + std::to_string(i); }
+
+// |H(e^jw)| of one biquad, in dB.
+double biquadDb(const Biquad& q, double w) {
+    const std::complex<double> z1 = std::polar(1.0, -w), z2 = z1 * z1;
+    const std::complex<double> num = q.b0 + q.b1 * z1 + q.b2 * z2;
+    const std::complex<double> den = 1.0 + q.a1 * z1 + q.a2 * z2;
+    return 20.0 * std::log10(std::max(1e-12, std::abs(num / den)));
+}
+} // namespace
+
+bool EqEffect::init(const std::map<std::string, std::string>& p, int sampleRate) {
+    m_sr = std::max(8000.0, (double)getF(p, "sample_rate", (float)sampleRate));
+    for (int i = 0; i < kBands; ++i) m_gainDb[i] = std::clamp(getF(p, bandKey(i), 0.f), -15.f, 15.f);
+    m_q     = std::clamp(getF(p, "q", 1.41f), 0.3f, 6.f);
+    m_hpHz  = std::clamp(getF(p, "low_cut_hz", 0.f), 0.f, 400.f);
+    m_lpHz  = std::clamp(getF(p, "high_cut_hz", 0.f), 0.f, 20000.f);
+    m_outDb = std::clamp(getF(p, "output_db", 0.f), -24.f, 12.f);
+    m_on    = getF(p, "on", 1.f) >= 0.5f ? 1.f : 0.f;
+    m_meterDecay = (float)std::pow(0.999, 44100.0 / m_sr);
+    rebuild();
+    m_outSmooth.init(m_outGain, (float)(1.0 - std::pow(1.0 - 0.004, 44100.0 / m_sr)));
+    reset();
+    return true;
+}
+
+void EqEffect::rebuild() {
+    const double nyq = m_sr * 0.5;
+    for (int i = 0; i < kBands; ++i) {
+        const bool on = m_gainDb[i] != 0.f && kFreqs[i] < nyq * 0.95;
+        const bool was = (m_active >> i) & 1u;
+        if (on) {
+            const Biquad q = Biquad::peaking(m_sr, kFreqs[i], m_gainDb[i], m_q);
+            // copy coefficients only: the running state survives a knob move (no click)
+            for (Biquad* b : { &m_bandL[i], &m_bandR[i] }) {
+                if (!was) b->reset();
+                b->b0 = q.b0; b->b1 = q.b1; b->b2 = q.b2; b->a1 = q.a1; b->a2 = q.a2;
+            }
+            m_active |= (1u << i);
+        } else {
+            m_active &= ~(1u << i);
+        }
+    }
+    auto setCoefs = [](Biquad& dst, const Biquad& src) {
+        dst.b0 = src.b0; dst.b1 = src.b1; dst.b2 = src.b2; dst.a1 = src.a1; dst.a2 = src.a2;
+    };
+    if (m_hpHz > 0.f) {
+        // 4th-order Butterworth (24 dB/oct) = two biquads with Q 0.541 / 1.307
+        const Biquad a = Biquad::highpass(m_sr, m_hpHz, 0.5412), b = Biquad::highpass(m_sr, m_hpHz, 1.3066);
+        setCoefs(m_hpL[0], a); setCoefs(m_hpR[0], a); setCoefs(m_hpL[1], b); setCoefs(m_hpR[1], b);
+    }
+    if (m_lpHz > 0.f) {
+        const Biquad a = Biquad::lowpass(m_sr, std::min<double>(m_lpHz, nyq * 0.95), 0.7071);
+        setCoefs(m_lpL, a); setCoefs(m_lpR, a);
+    }
+    m_outGain = std::pow(10.f, m_outDb / 20.f);
+}
+
+void EqEffect::reset() {
+    for (auto& b : m_bandL) b.reset();
+    for (auto& b : m_bandR) b.reset();
+    for (int i = 0; i < 2; ++i) { m_hpL[i].reset(); m_hpR[i].reset(); }
+    m_lpL.reset(); m_lpR.reset();
+}
+
+void EqEffect::process(float* buf, size_t n) {
+    if (m_dirty.load(std::memory_order_acquire)) {
+        std::unique_lock<std::mutex> lk(m_uiMutex, std::try_to_lock);
+        if (lk.owns_lock()) { m_dirty.store(false, std::memory_order_relaxed); rebuild(); }
+    }
+    float pin = 0.f, pout = 0.f;
+    if (m_on < 0.5f) {
+        for (size_t i = 0; i < 2 * n; ++i) pin = std::max(pin, std::fabs(buf[i]));
+        pout = pin;
+    } else {
+        const uint32_t act = m_active;
+        const bool hp = m_hpHz > 0.f, lp = m_lpHz > 0.f;
+        for (size_t i = 0; i < n; ++i) {
+            float L = buf[2 * i], R = buf[2 * i + 1];
+            pin = std::max(pin, std::max(std::fabs(L), std::fabs(R)));
+            if (hp) { L = m_hpL[1].process(m_hpL[0].process(L)); R = m_hpR[1].process(m_hpR[0].process(R)); }
+            for (int b = 0; b < kBands; ++b)
+                if (act & (1u << b)) { L = m_bandL[b].process(L); R = m_bandR[b].process(R); }
+            if (lp) { L = m_lpL.process(L); R = m_lpR.process(R); }
+            const float g = m_outSmooth.next(m_outGain);
+            L *= g; R *= g;
+            buf[2 * i] = L; buf[2 * i + 1] = R;
+            pout = std::max(pout, std::max(std::fabs(L), std::fabs(R)));
+        }
+    }
+    const float decay = std::pow(m_meterDecay, (float)n);
+    m_meterIn  = std::max(pin,  m_meterIn  * decay);
+    m_meterOut = std::max(pout, m_meterOut * decay);
+}
+
+float EqEffect::responseDb(double hz) const {
+    if (m_on < 0.5f) return 0.f;
+    const double w = 2.0 * AMPDSP_PI * hz / m_sr;
+    if (hz >= m_sr * 0.5) return 0.f;
+    double db = 20.0 * std::log10(std::max(1e-6f, std::pow(10.f, m_outDb / 20.f)));
+    for (int i = 0; i < kBands; ++i)
+        if (m_gainDb[i] != 0.f && kFreqs[i] < m_sr * 0.475)
+            db += biquadDb(Biquad::peaking(m_sr, kFreqs[i], m_gainDb[i], m_q), w);
+    if (m_hpHz > 0.f) db += biquadDb(Biquad::highpass(m_sr, m_hpHz, 0.5412), w) + biquadDb(Biquad::highpass(m_sr, m_hpHz, 1.3066), w);
+    if (m_lpHz > 0.f) db += biquadDb(Biquad::lowpass(m_sr, std::min<double>(m_lpHz, m_sr * 0.475), 0.7071), w);
+    return (float)db;
+}
+
+std::map<std::string, std::string> EqEffect::currentSettings() const {
+    std::map<std::string, std::string> out;
+    char b[32];
+    for (int i = 0; i < kBands; ++i) { sprintf_s(b, "%.6g", m_gainDb[i]); out[bandKey(i)] = b; }
+    sprintf_s(b, "%.6g", m_q);     out["q"] = b;
+    sprintf_s(b, "%.6g", m_hpHz);  out["low_cut_hz"] = b;
+    sprintf_s(b, "%.6g", m_lpHz);  out["high_cut_hz"] = b;
+    sprintf_s(b, "%.6g", m_outDb); out["output_db"] = b;
+    out["on"] = m_on >= 0.5f ? "1" : "0";
+    return out;
+}
+
+// ── Screen (lepp_fxui.exe "eq") ─────────────────────────────────────────────
+// Param table order: 0..9 bands, 10 q, 11 low cut, 12 high cut, 13 output, 14 on.
+bool EqEffect::createScreen() {
+    if (m_ui.isOpen()) return true;
+    static const char* bandLabels[kBands] = { "31", "62", "125", "250", "500", "1k", "2k", "4k", "8k", "16k" };
+    FxUiHost::Callbacks cb;
+    cb.describe = [this](fxui::Shared& s) {
+        sprintf_s(s.title, "LEPP Equalizer");
+        int k = 0;
+        for (int i = 0; i < kBands; ++i)
+            FxUiHost::setParam(s.params[k++], bandKey(i).c_str(), bandLabels[i], "BANDS", -15.f, 15.f, m_gainDb[i]);
+        FxUiHost::setParam(s.params[k++], "q", "WIDTH Q", "SHAPE", 0.3f, 6.f, m_q);
+        FxUiHost::setParam(s.params[k++], "low_cut_hz", "LOW CUT", "SHAPE", 0.f, 400.f, m_hpHz);
+        FxUiHost::setParam(s.params[k++], "high_cut_hz", "HIGH CUT", "SHAPE", 0.f, 20000.f, m_lpHz);
+        FxUiHost::setParam(s.params[k++], "output_db", "OUTPUT", "SHAPE", -24.f, 12.f, m_outDb);
+        FxUiHost::setParam(s.params[k++], "on", "ON", "SHAPE", 0.f, 1.f, m_on, fxui::Kind::Toggle);
+        s.paramCount = k;
+    };
+    cb.tick = [this](fxui::Shared& s) {
+        for (int i = 0; i < kBands; ++i) s.params[i].value = m_gainDb[i];
+        s.params[10].value = m_q; s.params[11].value = m_hpHz; s.params[12].value = m_lpHz;
+        s.params[13].value = m_outDb; s.params[14].value = m_on;
+        s.meterIn = m_meterIn; s.meterOut = m_meterOut; s.sampleRate = (float)m_sr;
+        for (int i = 0; i < fxui::kCurvePoints; ++i) s.curveDb[i] = responseDb(fxui::curveHz(i));
+        s.curveSeq = s.curveSeq + 1;
+    };
+    cb.onChange = [this](int idx, float v) {
+        std::lock_guard<std::mutex> lk(m_uiMutex);
+        if (idx < kBands) m_gainDb[idx] = std::clamp(v, -15.f, 15.f);
+        else if (idx == 10) m_q = std::clamp(v, 0.3f, 6.f);
+        else if (idx == 11) m_hpHz = std::clamp(v, 0.f, 400.f) < 20.f ? 0.f : std::clamp(v, 0.f, 400.f);
+        else if (idx == 12) m_lpHz = std::clamp(v, 0.f, 20000.f) < 2000.f || v >= 19999.f ? 0.f : v;
+        else if (idx == 13) m_outDb = std::clamp(v, -24.f, 12.f);
+        else if (idx == 14) m_on = v >= 0.5f ? 1.f : 0.f;
+        m_dirty.store(true, std::memory_order_release);
+    };
+    cb.onClosed = [this] { onScreenClosed(); };
+    return m_ui.open("eq", std::move(cb));
+}

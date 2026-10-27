@@ -92,6 +92,18 @@ struct Settings {
     // letter lasting the same, which is what sounds robotic. Scripts keep
     // their own time units; this only warps how they are played.
     bool  naturalTiming = true;
+    // Consonant air: stop bursts, the breath of H, the hiss of F/TH, all made
+    // from your playing (its own top harmonics, never synthetic noise). It used
+    // to ride on noiseGain, whose default 0 left every consonant but S silent.
+    float consonants = 1.0f;       // 0..1
+    // Throat on (Mode B): the input is the vocal folds' buzz, so it gets what
+    // real folds do to it (Fant's LF model, Klatt & Klatt 1990):
+    //   * spectral tilt: a glottal pulse falls ~12 dB/oct, a sawtooth only 6
+    //     -- the extra -6 dB/oct above ~500 Hz is most of "robotic" vs human;
+    //   * flutter: real folds never hold a pitch exactly. Klatt's flutter,
+    //     three slow sines (4.7, 7.1, 12.7 Hz), up to ~1.5% at 1 -- the input
+    //     itself is re-timed, nothing is added.
+    float folds = 0.6f;            // 0 = the raw input .. 1 = fully glottal
 };
 
 // What the UI shows (published by the audio thread, read lock-free).
@@ -186,8 +198,11 @@ private:
     float m_wetMix = 0, m_wetTgt = 0;
     float m_env = 0, m_envSlow = 0;
     float m_preState = 0, m_tiltLp = 0, m_hfLp = 0;
+    std::vector<float> m_flBuf; size_t m_flPos = 0, m_flCenter = 22; double m_flT = 0, m_flD = -1, m_flDInc = 0; int m_flLeft = 0;   // folds: flutter delay line
+    float m_glotLp = 0;
+    float m_fricScale = 1;                                                // fricative strength by place                                                  // folds: glottal tilt
     std::vector<float> m_dryDelay; size_t m_dryPos = 0;   // aligns the dry guitar with the mouth (no comb)
-    float m_hpState = 0, m_hpPrev = 0, m_aspLp = 0;
+    float m_hpState = 0, m_hpPrev = 0, m_hp2State = 0, m_hp2Prev = 0, m_aspLp = 0;
     uint32_t m_rng = 0x1234567u;
     int   m_ctl = 0;
     float m_autoPedalMs = 0;

@@ -6,8 +6,6 @@
 #include <windows.h>   // MAX_PATH / GetTempPathA / ShellExecuteA — no longer pulled in via Win32Panel.h
 
 #include "AmpEffect.h"
-#include "ImGuiPanel.h"
-#include "ImGuiAmpWidgets.h"
 #include "DiagLog.h"
 #include <cmath>
 #include <algorithm>
@@ -17,263 +15,14 @@
 #include <set>
 #include <vector>
 #include <fstream>
+#include <cstring>
 #include <shellapi.h>
 #pragma comment(lib, "shell32.lib")
 using std::min;
 using std::max;
 
-// ═════════════════════════════════════════════════════════════════════════════
-//  AmpPanel — Dear ImGui live window (see ImGuiPanel.h / ImGuiAmpWidgets.h).
-//  Photoreal-leaning faceplate: gradient tolex chassis, gold/cream control
-//  panel, brushed-metal knobs with drag-to-turn + specular highlight, lever
-//  switches instead of flat rects, an arc-style VU pair, a glowing pilot
-//  light, and two small decorative speaker cones. All the actual parameter
-//  read/write plumbing (uiParams(), m_uiMutex/m_uiDirty, iptr for the
-//  int-backed selectors) is unchanged from the previous GDI panel — only the
-//  rendering moved.
-// ═════════════════════════════════════════════════════════════════════════════
-class AmpPanel : public ImGuiPanel {
-public:
-    explicit AmpPanel(AmpEffect* amp) : m_amp(amp) {}
-protected:
-    // Sections group the knobs so the (many) controls are legible. Each entry is a
-    // header + the uiParams names it owns (continuous → knob, discrete → cell),
-    // plus which side of the faceplate it's drawn in (0 = front/left, matching the
-    // classic head layout; 1 = advanced/right — still always visible, never hidden
-    // behind a tab, just organised the way a real amp's panel is organised).
-    struct Group { const char* title; std::vector<const char*> names; int col; };
-
-
-    void onClose() override {
-        if (m_amp) m_amp->onScreenClosed();   // tell the effect the panel closed
-    }
-
-
-    void onFrame(ImGuiIO& io, int W, int H) override {
-        using namespace AmpUI;
-        ImDrawList* dl = ImGui::GetWindowDrawList();
-
-        // ── Chassis (wood/tolex gradient) + faceplate (gold/cream gradient) ───
-        dl->AddRectFilledMultiColor(ImVec2(0, 0), ImVec2((float)W, (float)H),
-            col(52, 34, 20, 255), col(52, 34, 20, 255), col(20, 12, 8, 255), col(20, 12, 8, 255));
-        ImVec2 faceMin(14, 14), faceMax((float)W - 14, (float)H - 14);
-        dl->AddRectFilledMultiColor(faceMin, faceMax,
-            col(236, 208, 152, 255), col(236, 208, 152, 255), col(196, 164, 100, 255), col(196, 164, 100, 255));
-        dl->AddRect(faceMin, faceMax, col(120, 90, 44, 255), 6.0f, 0, 2.0f);
-
-        // ── Header plate: brand, pilot light, INFO, VU meters ─────────────────
-        dl->AddRectFilled(ImVec2(22, 20), ImVec2((float)W - 22, 60), col(22, 15, 9, 255), 6.0f);
-        dl->AddRect(ImVec2(22, 20), ImVec2((float)W - 22, 60), col(150, 118, 60, 255), 6.0f, 0, 1.5f);
-        std::string title = "LEPP  -  " + m_amp->voicingSummary();
-        dl->AddText(nullptr, 19.0f, ImVec2(56, 30), col(255, 212, 130, 255), title.c_str());
-
-        ImGui::SetCursorScreenPos(ImVec2(30.0f, 32.0f));
-        PilotLight(true);   // lit whenever the panel/effect is live
-
-        ImGui::SetCursorScreenPos(ImVec2((float)W - 470.0f, 24.0f));
-        VuMeter("IN", ImClamp(m_amp->meterIn(), 0.0f, 1.0f), ImVec2(90, 34));
-        ImGui::SameLine(0, 12);
-        VuMeter("OUT", ImClamp(m_amp->meterOut(), 0.0f, 1.0f), ImVec2(90, 34));
-
-        ImGui::SetCursorScreenPos(ImVec2((float)W - 110.0f, 30.0f));
-        if (ImGui::Button("? INFO", ImVec2(80, 22))) showInfo();
-
-        auto params = m_amp->uiParams();
-        auto find = [&](const char* nm)->int {
-            for (size_t i=0;i<params.size();++i) if (std::string(params[i].name)==nm) return (int)i;
-            return -1; };
-
-        // discrete selectors
-        struct Sel { const char* name; int count; const char* const* labels; };
-        static const char* modL[]  = {"Tremolo","Chorus","Flanger","Phaser","Vibrato"};
-        static const char* revL[]  = {"Spring","Hall","Plate","Room"};
-        static const char* tubeL[] = {"6L6","EL34","KT88","6V6"};
-        static const char* bstL[]  = {"Clean","TubeScrn","BluesBrk","Distort"};
-        static const char* fxL[]   = {"Pre-Cab","Post-Cab"};
-        static const std::set<std::string> toggleNames = {
-            "comp_bypass","mod_bypass","delay_bypass","reverb_bypass","bright_bypass","cab_on",
-            "preamp_bypass","eq_bypass","geq_bypass","power_bypass","wah_bypass" };
-        auto selInfo = [&](const std::string& n)->Sel {
-            if (n=="mod_type")    return {"MOD",5,modL};
-            if (n=="reverb_type") return {"REV",4,revL};
-            if (n=="tube_type")   return {"TUBE",4,tubeL};
-            if (n=="boost_type")  return {"OD",4,bstL};
-            if (n=="fx_order")    return {"ORDER",2,fxL};
-            return {nullptr,0,nullptr};
-        };
-
-        // Front panel (left) mirrors a real head's layout, matching the reference
-        // photo's row order (gain/master/output, presence/reverb, EQ, tremolo) —
-        // just with every knob that panel implies actually present. Advanced
-        // panel (right) holds everything else — always visible, not tabbed away.
-        static const std::vector<Group> groups = {
-            {"PREAMP",         {"preamp_bypass","drive","bright_bypass","preamp_stages","preamp_bias","noise_gate","gate_release"}, 0},
-            {"TONE STACK",     {"eq_bypass","bass","mid","treble","scoop","cut"}, 0},
-            {"POWER AMP",      {"power_bypass","master","sag","neg_feedback","power_scale","presence","resonance","tube_type"}, 0},
-            {"TREMOLO / MOD",  {"mod_bypass","mod_type","mod_rate","mod_depth","mod_feedback","mod_mix"}, 0},
-            {"CABINET / OUTPUT",{"cab_on","mic_axis","width","low_cut","high_cut","fx_order","output_vol"}, 0},
-
-            {"BOOST PEDAL",    {"boost_gain","boost_type","boost_drive"}, 1},
-            {"GRAPHIC EQ (dB)",{"geq_bypass","geq80","geq240","geq750","geq2200","geq6600"}, 1},
-            {"COMPRESSOR",     {"comp_bypass","comp_thresh","comp_ratio","comp_attack","comp_release","comp_mix"}, 1},
-            {"WAH",            {"wah_bypass","wah_depth","wah_rate","wah_q"}, 1},
-            {"DELAY",          {"delay_bypass","delay_time","delay_fb","delay_mix"}, 1},
-            {"REVERB",         {"reverb_bypass","reverb_type","reverb_decay","reverb_predelay","reverb_mix"}, 1},
-        };
-
-        const float cellStep = 132.0f, cellH = 26.0f;
-        const float colX[2]  = { 20.0f, (float)W / 2.0f + 6.0f };
-        const float colW     = (float)W / 2.0f - 30.0f;
-        float colY[2] = { 70.0f, 70.0f };
-
-        for (auto& g : groups) {
-            int gcol = g.col;
-            float boxX = colX[gcol];
-            float y = colY[gcol];
-
-            // Knobs and cells share ONE column pitch (cellStep) so mixed rows (most
-            // groups have both) line up — knobs are narrower than that pitch, which
-            // just spaces them a little more generously, matching a real panel's
-            // even knob spacing rather than cramming them edge-to-edge.
-            bool hasKnob = false;
-            for (const char* nm : g.names) { if (!toggleNames.count(nm) && !selInfo(nm).name) hasKnob = true; }
-            float perRowW = colW - 20.0f;
-            int itemsPerRow = std::max(1, (int)(perRowW / cellStep));
-            int rows = (int)((g.names.size() + itemsPerRow - 1) / (size_t)itemsPerRow);
-            float rowH = hasKnob ? 84.0f : (cellH + 8.0f);
-            float boxH = 34.0f + rows * rowH;
-
-            ImGui::SetCursorScreenPos(ImVec2(boxX, y));
-            BeginSection(g.title, ImVec2(colW, boxH));
-
-            float x = boxX + 12.0f, rowTop = y + 30.0f; int inRow = 0;
-            for (const char* nm : g.names) {
-                int idx = find(nm); if (idx < 0) continue;
-                Sel s = selInfo(nm);
-                ImGui::SetCursorScreenPos(ImVec2(x, rowTop));
-                if (s.name) {   // selector cell (int-backed — see UIParam.iptr)
-                    int v = params[idx].iptr ? *params[idx].iptr : 0;
-                    if (SelectorCell(nm, s.name, &v, s.count, s.labels, ImVec2(cellStep - 8, cellH)) && params[idx].iptr) {
-                        std::lock_guard<std::mutex> lk(m_amp->m_uiMutex);
-                        *params[idx].iptr = v; m_amp->m_uiDirty.store(true);
-                    }
-                    x += cellStep; ++inRow;
-                    if (inRow >= itemsPerRow) { inRow = 0; x = boxX + 12.0f; rowTop += rowH; }
-                } else if (toggleNames.count(nm)) {   // ON/OFF toggle cell
-                    std::string lbl = std::string(nm).substr(0, std::string(nm).find('_'));
-                    if (ToggleCell(nm, lbl.c_str(), params[idx].ptr, ImVec2(cellStep - 8, cellH))) {
-                        std::lock_guard<std::mutex> lk(m_amp->m_uiMutex);
-                        m_amp->m_uiDirty.store(true);
-                    }
-                    x += cellStep; ++inRow;
-                    if (inRow >= itemsPerRow) { inRow = 0; x = boxX + 12.0f; rowTop += rowH; }
-                } else {   // continuous knob
-                    float v = *params[idx].ptr;
-                    if (Knob(nm, params[idx].name, &v, params[idx].lo, params[idx].hi)) {
-                        std::lock_guard<std::mutex> lk(m_amp->m_uiMutex);
-                        *params[idx].ptr = v; m_amp->m_uiDirty.store(true);
-                    }
-                    x += cellStep; ++inRow;
-                    if (inRow >= itemsPerRow) { inRow = 0; x = boxX + 12.0f; rowTop += rowH; }
-                }
-            }
-            EndSection();
-            colY[gcol] = y + boxH + 10.0f;
-        }
-
-        float y = std::max(colY[0], colY[1]);
-
-        // Tap tempo (big footswitch-style circular button)
-        ImGui::SetCursorScreenPos(ImVec2(24.0f, y));
-        if (ImGui::Button("TAP\nTEMPO", ImVec2(64, 44))) m_amp->tapTempo();
-
-        ImGui::SetCursorScreenPos(ImVec2(100.0f, y + 12.0f));
-        ImGui::TextColored(ImVec4(0.5f, 0.4f, 0.25f, 1.0f),
-            "drag a knob vertically to turn it (Shift = fine)  |  click a cell to cycle it  |  ?INFO = the math");
-
-        // ── Small decorative speaker cones, tucked in the bottom corners ─────
-        float speakerD = 84.0f;
-        ImGui::SetCursorScreenPos(ImVec2(faceMin.x + 6.0f, faceMax.y - speakerD - 6.0f));
-        SpeakerCone(speakerD);
-        ImGui::SetCursorScreenPos(ImVec2(faceMax.x - speakerD - 6.0f, faceMax.y - speakerD - 6.0f));
-        SpeakerCone(speakerD);
-    }
-
-    // ── The analytical, math-level explanation (opens in the text editor) ─────
-    void showInfo() {
-        char path[MAX_PATH]; GetTempPathA(MAX_PATH, path);
-        std::string f = std::string(path) + "LEPP_Amp_Explained.txt";
-        std::ofstream o(f);
-        o <<
-"LEPP SUPERSET AMP - ANALYTICAL REFERENCE (the real DSP + math)\n"
-"================================================================\n\n"
-"SIGNAL FLOW\n"
-"  in -> boost(pedal) -> compressor -> [2x-oversampled CORE: bright cap ->\n"
-"  N preamp tube stages(+gate) -> tone stack -> 5-band GEQ -> cut -> OD ->\n"
-"  master -> power section(class/tube/bias/SAG/scaling) -> NFB(presence/\n"
-"  resonance)] -> [FX order] mod / delay / reverb / cabinet -> limiter -> out\n\n"
-"BIQUAD (every EQ/filter). Transposed Direct-Form II, RBJ cookbook coeffs:\n"
-"  y[n] = b0*x[n] + z1;  z1 = b1*x[n] - a1*y[n] + z2;  z2 = b2*x[n] - a2*y[n]\n"
-"  Transfer fn H(z) = (b0 + b1 z^-1 + b2 z^-2)/(1 + a1 z^-1 + a2 z^-2).\n"
-"  w0 = 2*pi*fc/fs, alpha = sin(w0)/(2Q). Peaking/shelf/LP/HP/BP all use these.\n\n"
-"DRIVE / PREAMP TUBE STAGE (asymmetric tanh, per stage):\n"
-"  y = ( tanh(d*x + b) - tanh(b) ) / ( tanh(d + b) - tanh(b) ),  d=1+0.6*drive.\n"
-"  The bias b (preamp_bias) offsets the curve -> EVEN harmonics (tube warmth);\n"
-"  a symmetric clipper (b=0) makes only ODD harmonics ('fuzz'). N stages cascade,\n"
-"  each followed by an inter-stage high-pass (kills blocking-distortion mud).\n"
-"  NOISE GATE: g += (|x|>=thr?0.3:0.01)*(target-g); output *= g.\n\n"
-"OVERSAMPLING (2x): the CORE runs at 2*fs so clipping harmonics above Nyquist\n"
-"  don't alias back as fizz. up = zero-stuff(x*2) through a 4th-order Butterworth\n"
-"  LP; nonlinearity; down = same LP then decimate. Core biquads are built at 2*fs.\n\n"
-"TONE STACK: lowShelf(bass) . peaking(mid @ mid_freq, swept) . highShelf(treble)\n"
-"  . peaking(-scoop @ 650Hz)  [gains ~ (knob-5)*1.8 dB]. GEQ = 5 peaking biquads\n"
-"  at 80/240/750/2200/6600 Hz, +-12 dB. cut = lowShelf(-2.4*cut dB @ 1.2k).\n\n"
-"POWER AMP:\n"
-"  drive = (master/5)/max(0.2,power_scale)   (low 'wattage' breaks up sooner).\n"
-"  SAG (supply droop): e += (|y|>e?0.6:0.02)*(|y|-e); y *= 1 - sag*min(1,e).\n"
-"  powerClip (smooth knee): for |v|>k=0.7, v = k + 0.3*tanh((|v|-k)/0.3), then /norm.\n"
-"  tube_type scales drive (6L6=1.0, EL34=1.2, KT88=1.4, 6V6=0.8); class A bites\n"
-"  a touch harder; cold bias adds a crossover edge ~ (0.5-bias)*exp(-8|v|).\n"
-"  NFB: presence = highShelf, resonance = lowShelf, both scaled by (1-neg_fb).\n\n"
-"WAH: a 0-dB BANDPASS (b0=alpha,b1=0,b2=-alpha) whose centre sweeps between\n"
-"  wah_min..wah_max by an LFO (lfo mode) or the input envelope (auto). Output =\n"
-"  0.15*dry + 0.9*band. (A 0-dB bandpass isolates a moving band; the old +10 dB\n"
-"  high-Q PEAK could self-resonate into an added 'note' - fixed.)\n\n"
-"COMPRESSOR (feed-forward, soft): env follows |L|+|R| with independent attack &\n"
-"  release coeffs c = 1-exp(-1/(t_ms*0.001*fs)); if env>thr, gain = (env/thr)^\n"
-"  (-1/ratio); out = dry*(1-mix) + dry*gain*mix.\n\n"
-"MODULATION:\n"
-"  Tremolo: g = 1 - depth*(0.5-0.5 sin(wt)); amplitude mod.\n"
-"  Chorus/Flanger/Vibrato: fractional modulated delay d = base + depth*LFO;\n"
-"    flanger adds feedback; vibrato outputs 100% wet.\n"
-"  Phaser: 6 cascaded 1st-order ALLPASS a(z)=(-c+z^-1)/(1-c z^-1) with c swept\n"
-"    by the LFO + feedback -> moving notches (a real phaser, not a flanger).\n\n"
-"DELAY: y[n] = x[n-D] ; feedback path low-passed (natural darkening repeats).\n"
-"  Tap tempo sets D from the average of your last two taps.\n\n"
-"REVERB (Freeverb): input g -> 8 parallel lowpass-COMBS (y=buf; store=y*d2+\n"
-"  store*d1; buf=x+store*fb) summed -> 4 series ALLPASS diffusers. reverb_decay\n"
-"  -> comb feedback (room size); type sets damping/size (Spring/Hall/Plate/Room);\n"
-"  predelay is a short pre-tank delay. Denormal flush keeps tails CPU-cheap.\n\n"
-"CABINET: highpass(low_cut) . peaking(speaker resonance) . lowpass(high_cut,\n"
-"  tilted by mic_axis) per channel; small room early reflection; then stereo\n"
-"  width M/S spread: L=mid+width*(L-mid). (Analytic model; IR convolution TBD.)\n\n"
-"OUTPUT LIMITER (0-latency): env = max(peak, env*0.9995); if env>0.95 ceiling,\n"
-"  g = 0.95/env -> a musical squeeze instead of hard digital clipping.\n\n"
-"NOTE: gains (drive/master/boost/output/sag) are one-pole SMOOTHED to avoid\n"
-"  zipper noise; the whole chain is 0-latency (only sub-ms oversampler group\n"
-"  delay) and denormal-guarded (flush-to-zero).\n";
-        o.close();
-        ShellExecuteA(nullptr, "open", f.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
-    }
-
-private:
-    AmpEffect* m_amp;
-};
-
-// ═════════════════════════════════════════════════════════════════════════════
-
-AmpEffect::AmpEffect() = default;    // defined here where AmpPanel is complete
-AmpEffect::~AmpEffect() = default;
+AmpEffect::AmpEffect() = default;
+AmpEffect::~AmpEffect() { m_ui.close(); }
 
 std::vector<AmpEffect::UIParam> AmpEffect::uiParams() {
     return {
@@ -295,11 +44,6 @@ std::vector<AmpEffect::UIParam> AmpEffect::uiParams() {
         {"wah_q",       &wahQ,         0.5f, 12.0f},
         {"output_vol",  &outputVolume, 0.0f, 1.5f},
         {"cut",         &cut,          0.0f, 10.0f},
-        {"geq80",       &geq80,        -12.0f, 12.0f},
-        {"geq240",      &geq240,       -12.0f, 12.0f},
-        {"geq750",      &geq750,       -12.0f, 12.0f},
-        {"geq2200",     &geq2200,      -12.0f, 12.0f},
-        {"geq6600",     &geq6600,      -12.0f, 12.0f},
         {"comp_thresh", &compThreshold, 0.0f, 1.0f},
         {"comp_ratio",  &compRatio,     1.0f, 10.0f},
         {"comp_attack", &compAttack,    1.0f, 50.0f},
@@ -341,7 +85,6 @@ std::vector<AmpEffect::UIParam> AmpEffect::uiParams() {
         {"cab_on",      &cabOn,        0.0f, 1.0f},
         {"preamp_bypass",&preampBypass,0.0f, 1.0f},
         {"eq_bypass",   &eqBypass,     0.0f, 1.0f},
-        {"geq_bypass",  &geqBypass,    0.0f, 1.0f},
         {"power_bypass",&powerBypass,  0.0f, 1.0f},
         {"wah_bypass",  &wahBypass,    0.0f, 1.0f},
     };
@@ -485,11 +228,6 @@ bool AmpEffect::init(const std::map<std::string, std::string>& p, int sampleRate
 
     brightBypass = std::clamp(std::stof(get("bright_bypass", "1.0")), 0.0f, 1.0f);
     cut          = std::clamp(std::stof(get("cut", "5.0")), 0.0f, 10.0f);
-    geq80  = std::clamp(std::stof(get("geq80",  "0.0")), -12.0f, 12.0f);
-    geq240 = std::clamp(std::stof(get("geq240", "0.0")), -12.0f, 12.0f);
-    geq750 = std::clamp(std::stof(get("geq750", "0.0")), -12.0f, 12.0f);
-    geq2200= std::clamp(std::stof(get("geq2200","0.0")), -12.0f, 12.0f);
-    geq6600= std::clamp(std::stof(get("geq6600","0.0")), -12.0f, 12.0f);
     tubeType = std::clamp(std::stoi(get("tube_type", "0")), 0, 3);
     fxOrder  = std::clamp(std::stoi(get("fx_order", "0")), 0, 1);
 
@@ -499,7 +237,6 @@ bool AmpEffect::init(const std::map<std::string, std::string>& p, int sampleRate
     reverbBypass = std::clamp(std::stof(get("reverb_bypass", "1.0")), 0.0f, 1.0f);
     preampBypass = std::clamp(std::stof(get("preamp_bypass", "1.0")), 0.0f, 1.0f);
     eqBypass     = std::clamp(std::stof(get("eq_bypass", "1.0")), 0.0f, 1.0f);
-    geqBypass    = std::clamp(std::stof(get("geq_bypass", "1.0")), 0.0f, 1.0f);
     powerBypass  = std::clamp(std::stof(get("power_bypass", "1.0")), 0.0f, 1.0f);
     wahBypass    = std::clamp(std::stof(get("wah_bypass", "1.0")), 0.0f, 1.0f);
 
@@ -548,29 +285,84 @@ bool AmpEffect::init(const std::map<std::string, std::string>& p, int sampleRate
     return true;
 }
 
+// ── Screen: lepp_fxui.exe "amp" (raylib, its own process -- see FxUiShared.h)
+// The table is uiParams() in order; each row gets the faceplate section it is
+// drawn in, a short label, and (selectors) its option names.
+namespace {
+struct AmpUiMeta { const char* name; const char* label; const char* group; };
+const AmpUiMeta kAmpMeta[] = {
+    {"preamp_bypass","PREAMP","PREAMP"}, {"drive","GAIN","PREAMP"}, {"bright_bypass","BRIGHT","PREAMP"},
+    {"preamp_stages","STAGES","PREAMP"}, {"preamp_bias","BIAS","PREAMP"}, {"noise_gate","GATE","PREAMP"},
+    {"gate_release","GATE REL","PREAMP"},
+    {"eq_bypass","TONE","TONE STACK"}, {"bass","BASS","TONE STACK"}, {"mid","MIDDLE","TONE STACK"},
+    {"treble","TREBLE","TONE STACK"}, {"scoop","SCOOP","TONE STACK"}, {"cut","CUT","TONE STACK"},
+    {"power_bypass","POWER","POWER AMP"}, {"master","MASTER","POWER AMP"}, {"sag","SAG","POWER AMP"},
+    {"neg_feedback","NFB","POWER AMP"}, {"power_scale","WATTS","POWER AMP"}, {"presence","PRESENCE","POWER AMP"},
+    {"resonance","RESONANCE","POWER AMP"}, {"tube_type","TUBES","POWER AMP"},
+    {"boost_type","OD","PEDALS"}, {"boost_gain","BOOST","PEDALS"}, {"boost_drive","OD DRIVE","PEDALS"},
+    {"comp_bypass","COMP","PEDALS"}, {"comp_thresh","THRESH","PEDALS"}, {"comp_ratio","RATIO","PEDALS"},
+    {"comp_attack","ATTACK","PEDALS"}, {"comp_release","RELEASE","PEDALS"}, {"comp_mix","COMP MIX","PEDALS"},
+    {"wah_bypass","WAH","PEDALS"}, {"wah_depth","WAH DEPTH","PEDALS"}, {"wah_rate","WAH RATE","PEDALS"}, {"wah_q","WAH Q","PEDALS"},
+    {"mod_bypass","MOD","EFFECTS"}, {"mod_type","MOD TYPE","EFFECTS"}, {"mod_rate","RATE","EFFECTS"},
+    {"mod_depth","DEPTH","EFFECTS"}, {"mod_feedback","FDBK","EFFECTS"}, {"mod_mix","MOD MIX","EFFECTS"},
+    {"delay_bypass","DELAY","EFFECTS"}, {"delay_time","TIME ms","EFFECTS"}, {"delay_fb","REPEATS","EFFECTS"}, {"delay_mix","DLY MIX","EFFECTS"},
+    {"reverb_bypass","REVERB","EFFECTS"}, {"reverb_type","REV TYPE","EFFECTS"}, {"reverb_decay","DECAY","EFFECTS"},
+    {"reverb_predelay","PREDELAY","EFFECTS"}, {"reverb_mix","REV MIX","EFFECTS"},
+    {"cab_on","CABINET","CABINET"}, {"mic_axis","MIC AXIS","CABINET"}, {"width","WIDTH","CABINET"},
+    {"low_cut","LOW CUT","CABINET"}, {"high_cut","HIGH CUT","CABINET"}, {"fx_order","FX ORDER","CABINET"},
+    {"output_vol","VOLUME","CABINET"},
+};
+const AmpUiMeta* ampMeta(const char* n) {
+    for (const auto& m : kAmpMeta) if (std::strcmp(m.name, n) == 0) return &m;
+    return nullptr;
+}
+float uiValueOf(const AmpEffect::UIParam& p) { return p.iptr ? (float)*p.iptr : (p.ptr ? *p.ptr : 0.f); }
+} // namespace
+
 bool AmpEffect::createScreen() {
-    if (m_panel && m_panel->isAlive()) return false;   // already open
-    if (m_panel) m_panel.reset();   // stale (natively closed) — safe here, we're not on its own thread
-    m_panel = std::make_unique<AmpPanel>(this);
-    m_panel->start("LEPP - Amp", 1500, 1040);
-    return true;
+    if (m_ui.isOpen()) return true;
+    m_uiTable = uiParams();
+    FxUiHost::Callbacks cb;
+    cb.describe = [this](fxui::Shared& s) {
+        sprintf_s(s.title, "LEPP  %s", voicingSummary().c_str());
+        int k = 0;
+        for (const auto& p : m_uiTable) {
+            if (k >= fxui::kMaxParams) break;
+            const AmpUiMeta* m = ampMeta(p.name);
+            const char* label = m ? m->label : p.name;
+            const char* group = m ? m->group : "MORE";
+            const std::string n = p.name;
+            fxui::Param& row = s.params[k++];
+            if (n == "mod_type")         FxUiHost::setParam(row, p.name, label, group, 0, 4, uiValueOf(p), fxui::Kind::Selector, {"Tremolo","Chorus","Flanger","Phaser","Vibrato"});
+            else if (n == "reverb_type") FxUiHost::setParam(row, p.name, label, group, 0, 3, uiValueOf(p), fxui::Kind::Selector, {"Spring","Hall","Plate","Room"});
+            else if (n == "tube_type")   FxUiHost::setParam(row, p.name, label, group, 0, 3, uiValueOf(p), fxui::Kind::Selector, {"6L6","EL34","KT88","6V6"});
+            else if (n == "boost_type")  FxUiHost::setParam(row, p.name, label, group, 0, 3, uiValueOf(p), fxui::Kind::Selector, {"Off","Screamer","Blues","Distort"});
+            else if (n == "fx_order")    FxUiHost::setParam(row, p.name, label, group, 0, 1, uiValueOf(p), fxui::Kind::Selector, {"Pre-Cab","Post-Cab"});
+            else if (n.find("_bypass") != std::string::npos || n == "cab_on")
+                                         FxUiHost::setParam(row, p.name, label, group, 0, 1, uiValueOf(p), fxui::Kind::Toggle);
+            else                         FxUiHost::setParam(row, p.name, label, group, p.lo, p.hi, uiValueOf(p));
+        }
+        s.paramCount = k;
+    };
+    cb.tick = [this](fxui::Shared& s) {
+        const int n = std::min<int>(s.paramCount, (int)m_uiTable.size());
+        for (int i = 0; i < n; ++i) s.params[i].value = uiValueOf(m_uiTable[(size_t)i]);
+        s.meterIn = meterInPeak; s.meterOut = meterOutPeak; s.sampleRate = (float)sr;
+    };
+    cb.onChange = [this](int idx, float v) {
+        if (idx < 0 || idx >= (int)m_uiTable.size()) return;
+        const UIParam& p = m_uiTable[(size_t)idx];
+        std::lock_guard<std::mutex> lk(m_uiMutex);
+        if (p.iptr) *p.iptr = (int)std::lround(std::clamp(v, p.lo, p.hi));
+        else if (p.ptr) *p.ptr = std::clamp(v, p.lo, p.hi);
+        m_uiDirty.store(true, std::memory_order_release);
+    };
+    cb.onTap = [this] { tapTempo(); };
+    cb.onClosed = [this] { IVisualizable::onScreenClosed(); };
+    return m_ui.open("amp", std::move(cb));
 }
 
-void AmpEffect::destroyScreen() {
-    if (m_panel) {
-        m_panel->stop();
-        m_panel.reset();
-    }
-}
-
-void AmpEffect::onScreenClosed() {
-    // Called from AmpPanel::onClose(), which runs ON THE PANEL'S OWN
-    // background thread — must not touch m_panel here (that's a self-
-    // destruct/self-join hazard; see ImGuiPanel::onClose's comment). Just
-    // update the base class's tracked visibility; m_panel's stale pointer
-    // gets cleaned up later, from the main thread, in createScreen() above.
-    IVisualizable::onScreenClosed();
-}
+void AmpEffect::destroyScreen() { m_ui.close(); }
 
 void AmpEffect::applyModel() {
     int   stages = (int)preampStages;
@@ -590,13 +382,22 @@ void AmpEffect::applyModel() {
 
 void AmpEffect::rebuildFilters() {
     const double f = coreFs;   // the nonlinear core runs oversampled
+    // The STAGES knob is live: its make-up gain must follow it (it used to be
+    // set once in applyModel(), so turning stages up from the screen stacked
+    // gain with the 1-stage make-up).
+    preampStages = std::clamp(std::round(preampStages), 1.0f, 5.0f);
+    stageMakeup  = 1.0f / max(1.0f, std::pow(1.18f, preampStages) * 0.6f) + 0.7f;
     // 35Hz: was 18Hz, which barely does anything (nearly DC-only) and was never
     // actually applied in process() anyway — see the dcBlock.process() call
     // added there. 35Hz sits safely below even drop-C's ~65Hz fundamental while
     // still cutting mains-hum-range rumble and handling/cable noise before it
     // ever reaches the gate or the drive stage.
     dcBlock   = Biquad::highpass(sr, 35.0, 0.707);
-    brightCap = Biquad::highShelf(f, 2000.0, 3.0 + inputGain * 1.5, 0.8);
+    // Bright cap = treble bleed across the gain pot: strongest at LOW gain and
+    // fading out as gain rises (the pot's resistance stops shunting it). It
+    // used to grow with gain (3 + 1.5*drive dB -> +18 dB of 2 kHz shelf at full
+    // gain, right before the clipping stages): that was the fizz.
+    brightCap = Biquad::highShelf(f, 2000.0, 6.0 * (1.0 - std::clamp((inputGain - 0.1) / 9.9, 0.0, 1.0)), 0.8);
 
     double hp = (model == "bass") ? 30.0 : 110.0;
     for (auto& q : interStageHP) q = Biquad::highpass(f, hp, 0.707);
@@ -615,9 +416,6 @@ void AmpEffect::rebuildFilters() {
 
     cutFilt = Biquad::lowShelf(f, 1200.0, -2.4f * cut, 0.8);
 
-    static const float geqFreqs[5] = { 80.0f, 240.0f, 750.0f, 2200.0f, 6600.0f };
-    float geqGains[5] = { geq80, geq240, geq750, geq2200, geq6600 };
-    for (int i = 0; i < 5; ++i) geqFilters[i] = Biquad::peaking(f, geqFreqs[i], geqGains[i], 1.0);
 
     // Cabinet lives at base rate (after downsampling).
     double resHz=110, resDb=4.5, resQ=1.2, lp=(double)highCut, hpc=(double)lowCut;
@@ -629,8 +427,11 @@ void AmpEffect::rebuildFilters() {
     double axisDb = (micAxis - 0.5) * 6.0;
     cabResL = Biquad::peaking(sr, resHz, resDb, resQ);
     cabResR = Biquad::peaking(sr, resHz, resDb, resQ);
-    cabLowL = Biquad::lowpass(sr, std::clamp(lp + axisDb*100.0, 1500.0, 12000.0), 0.707);
-    cabLowR = Biquad::lowpass(sr, std::clamp(lp + axisDb*100.0, 1500.0, 12000.0), 0.707);
+    // 4th-order Butterworth: a speaker cone falls off far steeper than 12 dB/oct;
+    // the old single section let the preamp fizz straight through.
+    const double cabLp = std::clamp(lp + axisDb*100.0, 1500.0, std::min(12000.0, sr * 0.45));
+    cabLowL = Biquad::lowpass(sr, cabLp, 0.5412); cabLow2L = Biquad::lowpass(sr, cabLp, 1.3066);
+    cabLowR = Biquad::lowpass(sr, cabLp, 0.5412); cabLow2R = Biquad::lowpass(sr, cabLp, 1.3066);
     cabHighL= Biquad::highpass(sr, hpc, 0.707);
     cabHighR= Biquad::highpass(sr, hpc, 0.707);
     roomDelayL = std::clamp((int)(0.011 * sr), 1, (int)roomL.size() - 1);
@@ -671,8 +472,6 @@ void AmpEffect::buildReverb() {
     setOn(0, bass != 5.0f, bassFilt);  setOn(1, mid != 5.0f, midFilt);
     setOn(2, scoop != 0.0f, scoopFilt); setOn(3, treble != 5.0f, trebleFilt);
     setOn(4, cut != 0.0f, cutFilt);
-    const float geqNow[5] = { geq80, geq240, geq750, geq2200, geq6600 };
-    for (int i = 0; i < 5; ++i) setOn(5 + i, geqNow[i] != 0.0f, geqFilters[(size_t)i]);
 }
 
 void AmpEffect::reset() {
@@ -682,7 +481,7 @@ void AmpEffect::reset() {
     presenceFilt.reset(); resonanceFilt.reset();
     cabResL.reset(); cabLowL.reset(); cabHighL.reset();
     cabResR.reset(); cabLowR.reset(); cabHighR.reset();
-    cutFilt.reset(); for (auto& q : geqFilters) q.reset();
+    cutFilt.reset(); cabLow2L.reset(); cabLow2R.reset();
     wahFilt.reset(); wahPhase = 0.f; wahEnv = 0.f;
     std::fill(roomL.begin(), roomL.end(), 0.f); std::fill(roomR.begin(), roomR.end(), 0.f);
     roomPosL = roomPosR = 0;
@@ -798,9 +597,6 @@ float AmpEffect::powerAndStack(float x) {
         if (on & 8u)  y = trebleFilt.process(y);
         if (on & 16u) y = cutFilt.process(y);
     }
-    if (geqBypass > 0.5f) {
-        for (int i = 0; i < 5; ++i) if (on & (32u << i)) y = geqFilters[(size_t)i].process(y);
-    }
     if (boostType > 0) y = applyBoost(y);
 
     float clipped;
@@ -835,13 +631,19 @@ void AmpEffect::processCompressor(float* buf, size_t n) {
     if (compBypass < 0.5f || compMix < 0.001f || compRatio < 1.01f) return;
     float atk = 1.0f - std::exp(-1.0f / (compAttack  * 0.001f * (float)sr));
     float rel = 1.0f - std::exp(-1.0f / (compRelease * 0.001f * (float)sr));
+    const float gainExp = 1.0f / compRatio - 1.0f;
     for (size_t i = 0; i < n; ++i) {
         float s = 0.5f * (std::fabs(buf[2*i]) + std::fabs(buf[2*i+1]));
         float coef = (s > compEnv) ? atk : rel;      // independent attack / release
         compEnv += coef * (s - compEnv);
+        // Above threshold the OUTPUT level rises 1 dB per `ratio` dB of input:
+        //   out = thr * (env/thr)^(1/ratio)  =>  gain = (env/thr)^(1/ratio - 1).
+        // It used to be (env/thr)^(-1/ratio): at 10:1 that is -0.1 instead of
+        // -0.9 -- barely any compression, and the knob ran backwards (higher
+        // ratio = LESS gain reduction).
         float gain = 1.0f;
         if (compEnv > compThreshold && compThreshold > 1e-6f)
-            gain = std::pow(compEnv / compThreshold, -1.0f / compRatio);
+            gain = std::exp(gainExp * std::log(compEnv / compThreshold));
         buf[2*i]   = buf[2*i]  *(gain*compMix + (1.0f-compMix));
         buf[2*i+1] = buf[2*i+1]*(gain*compMix + (1.0f-compMix));
     }
@@ -936,8 +738,10 @@ void AmpEffect::processReverb(float* buf, size_t n) {
         wL = combBankL.process(input); wR = combBankR.process(input);   // 8 combs per side, AVX2
         for (int a = 0; a < 4; ++a) { wL = apL[a].process(wL);       wR = apR[a].process(wR); }
 
-        buf[2*i]   = inL * (1.0f - reverbMix) + wL * reverbMix;
-        buf[2*i+1] = inR * (1.0f - reverbMix) + wR * reverbMix;
+        // x3 = Freeverb's scalewet: the 0.015 tank input gain assumes it. Without
+        // it the wet signal sat ~10 dB under the dry one at any mix setting.
+        buf[2*i]   = inL * (1.0f - reverbMix) + 3.0f * wL * reverbMix;
+        buf[2*i+1] = inR * (1.0f - reverbMix) + 3.0f * wR * reverbMix;
     }
 }
 
@@ -945,8 +749,8 @@ void AmpEffect::applyCabinet(float* buf, size_t n) {
     if (cabOn < 0.5f) return;
     for (size_t i = 0; i < n; ++i) {
         float L = buf[2*i], R = buf[2*i+1];
-        L = cabHighL.process(L); L = cabResL.process(L); L = cabLowL.process(L);
-        R = cabHighR.process(R); R = cabResR.process(R); R = cabLowR.process(R);
+        L = cabHighL.process(L); L = cabResL.process(L); L = cabLow2L.process(cabLowL.process(L));
+        R = cabHighR.process(R); R = cabResR.process(R); R = cabLow2R.process(cabLowR.process(R));
         if (roomAmount > 0.0f) {
             float dL = roomL[(size_t)((roomPosL - roomDelayL + (int)roomL.size()) % (int)roomL.size())];
             float dR = roomR[(size_t)((roomPosR - roomDelayR + (int)roomR.size()) % (int)roomR.size())];

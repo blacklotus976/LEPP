@@ -22,7 +22,7 @@ The GNM render surfaces are EMBEDDED in the tissue (trilinear in the hex cells)
 and Loop-subdivided by a fixed sparse matrix, so they follow the physics.
 
 Units: cm, mouth centre = origin, x right, y up, z toward the viewer.
-usage: build_body.py <gnm_head.npz> <out.hsb>
+usage: build_body.py <gnm_head.npz> <out.hsb> [corners=0.55] [teeth=assets/mouth_cgt.hst]
 """
 import struct
 import sys
@@ -33,6 +33,19 @@ import trimesh
 from scipy.spatial import cKDTree
 
 GNM_PATH, OUT = sys.argv[1], sys.argv[2]
+# Optional render-only sculpt of the visible lips (the tissue, muscles and
+# collision are built from the unsculpted head either way):
+#   corners=k   thin the lips toward the line where they meet near the corners
+#               (0 = as before; 0.55 = the corner tapers to a fine crease)
+OPTS = dict(a.split("=", 1) for a in sys.argv[3:] if "=" in a)
+CORNERS = float(OPTS.get("corners", 0.0))
+#   teeth=<file.hst>  collide against these teeth + gums (the ones that are DRAWN,
+#               fit_cgt_teeth.py output) instead of GNM's coarse ones, so the
+#               tongue and lips clash with what is seen and never pass through it
+TEETH_HST = OPTS.get("teeth")
+#   lipratio=1  render-only: lower lip fuller than the upper (~1:1.6 visible
+#               height, the usual female proportion): upper x0.80, lower x1.02
+LIPRATIO = OPTS.get("lipratio") == "1"
 T0 = time.time()
 np.random.seed(7)                                # surface sampling is random: make builds reproducible
 def log(*a): print(f"[{time.time() - T0:6.1f}s]", *a, flush=True)
@@ -249,6 +262,23 @@ def part_mesh(mask):
 upper_hard = trimesh.util.concatenate([part_mesh(g("teeth") & up_tg), part_mesh(g("gums") & up_tg)])
 lower_hard = trimesh.util.concatenate([part_mesh(g("teeth") & lo_tg), part_mesh(g("gums") & lo_tg)])
 gum_up = part_mesh(g("gums") & up_tg); gum_lo = part_mesh(g("gums") & lo_tg)
+if TEETH_HST:
+    def read_hst(path):
+        out = {}
+        with open(path, "rb") as f:
+            assert f.read(4) == b"HSM1"
+            n, na = struct.unpack("<ii", f.read(8)); f.read(16 * na)
+            for _ in range(n):
+                nm = f.read(32).rstrip(b"\x00").decode(); mat, nv, nf = struct.unpack("<iii", f.read(12))
+                P = np.frombuffer(f.read(nv * 12), "<f4").reshape(-1, 3).astype(np.float64); f.read(nv * 12)
+                F = np.frombuffer(f.read(nf * 12), "<i4").reshape(-1, 3).astype(np.int64); mask, = struct.unpack("<i", f.read(4))
+                f.read(bin(mask).count("1") * nv * 12)
+                out[nm] = trimesh.Trimesh(P, F, process=False)
+        return out
+    H = read_hst(TEETH_HST)
+    upper_hard = trimesh.util.concatenate([H["teeth_top"], H["gums_top"]])
+    lower_hard = trimesh.util.concatenate([H["teeth_bottom"], H["gums_bottom"]])
+    log(f"collision: drawn teeth + gums from {TEETH_HST}")
 
 X = FACE.X
 depth = surf_dist(HEAD, X)
@@ -399,7 +429,7 @@ def grid_pts(lo, hi, h):
     ii, jj, kk = np.meshgrid(*[np.arange(n) for n in dims], indexing="ij")
     return dims, np.array(lo) + np.c_[ii.ravel(), jj.ravel(), kk.ravel()] * h
 
-SDF_LO, SDF_HI, SDF_H = (-4.4, -3.0, -6.0), (4.4, 2.6, 0.4), 0.12
+SDF_LO, SDF_HI, SDF_H = (-4.4, -3.0, -6.0), (4.4, 2.6, 0.4), float(OPTS.get("sdf_h", 0.12))   # 0.06 resolves thin incisal edges
 log("collision fields (teeth + gums per bone, mouth lining) ...")
 dims_s, gp = grid_pts(SDF_LO, SDF_HI, SDF_H)
 hard_s = np.clip(signed_field(upper_hard, gp), -2, 9).astype(np.float32)
@@ -509,8 +539,32 @@ def embed(Bd, pts, nrm, solid, side=None):
 
 
 PARTS = []  # dict per part
+def sculpt_corners(Pc, k):
+    """Render-only: near each mouth corner, pull the lip surface toward the slit
+    (where the lips meet) so the junction tapers to a fine crease instead of a
+    thick rounded curve. Full strength within 6 mm of the slit, gone by 12 mm;
+    starts 1.4 cm from the centre line and is full at the corner (2.4 cm)."""
+    x, dy = np.abs(Pc[:, 0]), Pc[:, 1] - slit_y(Pc[:, 0])
+    t = np.clip((x - 1.4) / (2.4 - 1.4), 0, 1); c = t * t * (3 - 2 * t)
+    near = np.clip((1.2 - np.abs(dy)) / 0.6, 0, 1)
+    out = Pc.copy()
+    out[:, 1] = slit_y(Pc[:, 0]) + dy * (1.0 - k * c * near)
+    return out
+
 def add_part(name, mat, used, Fc, body, subdiv, uv_rows=None, inset=0.0):
     Pc = P0[used]
+    if name == "lips" and CORNERS > 0:
+        Pc = sculpt_corners(Pc, CORNERS)
+        log(f"lips: corner sculpt {CORNERS} (render surface only)")
+    if name == "lips" and LIPRATIO:
+        # Vertical scale about the slit, full in the middle of the mouth and
+        # fading out toward the corners and away from the vermilion.
+        x, dy = np.abs(Pc[:, 0]), Pc[:, 1] - slit_y(Pc[:, 0])
+        mid = np.clip(1.0 - (x - 1.2) / 1.2, 0, 1)
+        verm = np.clip(1.0 - (np.abs(dy) - 1.0) / 0.6, 0, 1)          # within ~1 cm of the slit
+        k = np.where(dy > 0, 0.80, 1.02)
+        Pc = Pc.copy(); Pc[:, 1] = slit_y(Pc[:, 0]) + dy * (1.0 + (k - 1.0) * mid * verm)
+        log("lips: lower lip fuller than upper (render surface only)")
     m = trimesh.Trimesh(Pc, Fc, process=False)
     nrm = m.vertex_normals
     if inset:

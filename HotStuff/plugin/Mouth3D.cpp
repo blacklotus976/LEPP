@@ -175,6 +175,7 @@ void main() {
     vec3 Ng = normalize(vNrm), V = normalize(uEye - vPos);
     if (dot(Ng, V) < 0.0) Ng = -Ng;
     int m = int(vMat + 0.5);
+    if (m == 3 && uAsset > 0.5) { oColor = vec4(0.035, 0.02, 0.028, 1.0); return; }   // face around the lips: the background black
     if (false) {                                                // (per-frame lip cut-out removed: geometry hides the teeth)
         vec2 c = vec2(0.5 * (uLipBox.x + uLipBox.y), 0.5 * (uLipBox.z + uLipBox.w));
         vec2 r = vec2(0.5 * (uLipBox.y - uLipBox.x), 0.5 * (uLipBox.w - uLipBox.z));
@@ -191,34 +192,60 @@ void main() {
     // Deeper in the mouth less light reaches: soft falloff, never black.
     if (uAsset > 0.5 && (m == 1 || m == 5)) { float d = clamp(1.0 + (vPos.z + 1.0) * 0.35, 0.0, 1.0); ao = 0.35 + 0.65 * d; }
     float bg = 0.0;
-    if (m == 0) {
+    // Skin (around the lips and the face mask): warm light skin, fine pores,
+    // soft sheen -- the face the lips sit in (lips floating in black read as CG).
+    // Warm skin, a little flushed toward the lips (thin skin over blood), with
+    // blotchy tone variation and fine pores -- even, pale skin reads as porcelain.
+    float flush = 1.0 - smoothstep(0.4, 2.2, length(vRest.xy * vec2(0.55, 1.0)));
+    vec3 skinAlb = mix(vec3(0.56, 0.34, 0.26), vec3(0.56, 0.27, 0.22), 0.45 * flush)
+                 * (0.90 + 0.14 * fbm3(vRest * 4.0)) * (0.96 + 0.06 * vnoise3(vRest * 90.0));
+    if (m == 3) {
+        albedo = skinAlb;
+        Nb = normalize(Ng + 0.006 * bump3(vRest * 90.0, 0.2));
+        rough = 0.48; coat = 0.12; coatRough = 0.25; sss = 0.7; spec = 0.028; ao = 1.0;
+    } else if (m == 0) {
         float lipness = uAsset > 0.5 ? smoothstep(0.3, 0.7, vUV.x) : 1.0;
         // Only the lips: the skin around them fades softly into the dark (~1-4 mm).
         bg = uAsset > 0.5 ? smoothstep(0.08, 0.26, vUV.y) : 1.0 - lipness;
         vec3 R0 = vRest;
-        // Lipstick: deep red, a touch darker toward the corners and the wet inner line.
+        // Natural rose-berry lips: darker toward the corners and the wet inner
+        // line, lighter on the full centre, with fine vertical lip lines.
         float corner = smoothstep(1.6, 2.5, abs(R0.x));
         float inner = 1.0 - smoothstep(0.0, 0.25, abs(R0.y - 0.04));
-        albedo = vec3(0.40, 0.012, 0.022) * (1.0 - 0.30 * corner) * (1.0 - 0.18 * inner);
-        albedo = mix(vec3(0.30, 0.04, 0.05), albedo, lipness);          // lip border -> skin tone in shadow
+        float lines = fbm3(vec3(R0.x * 55.0, R0.y * 4.0, R0.z * 55.0));
+        albedo = vec3(0.30, 0.040, 0.058) * (1.0 - 0.28 * corner) * (1.0 - 0.15 * inner) * (0.80 + 0.36 * lines);
+        albedo = mix(vec3(0.30, 0.04, 0.05), albedo, lipness);              // lip border -> shadow tone (fades into the dark)
         albedo *= 0.93 + 0.14 * fbm3(R0 * 4.0);
         // Fine vertical lip creases: stretched noise (painted at rest, follows the tissue);
         // they only roughen the gloss a little -- no stripes.
         float crease = fbm3(vec3(R0.x * 26.0, R0.y * 3.0, R0.z * 26.0));
         vec3 bmp = bump3(vec3(R0.x * 26.0, R0.y * 3.0, R0.z * 26.0), 0.15);
-        Nb = normalize(Ng + 0.010 * bmp);
-        Nc = normalize(Ng + 0.004 * bmp);
-        rough = 0.40; coat = mix(0.55, 1.0, lipness) * (0.9 + 0.1 * crease); coatRough = 0.035 + 0.03 * crease; sss = 0.55; ao = 1.0; spec = 0.05;
+        Nb = normalize(Ng + mix(0.006, 0.022, lipness) * bmp);
+        Nc = normalize(Ng + mix(0.003, 0.010, lipness) * bmp);
+        rough = mix(0.48, 0.38, lipness); coat = mix(0.12, 1.0, lipness) * (0.85 + 0.15 * crease); coatRough = mix(0.25, 0.018 + 0.03 * crease, lipness);
+        sss = mix(0.7, 0.6, lipness); ao = 1.0; spec = mix(0.028, 0.04, lipness);
     } else if (m == 1) {               // teeth: ivory body, translucent edge, enamel gloss
         float edgeT = uAsset > 0.5 ? 1.0 - smoothstep(0.0, 0.5, abs(vPos.y + 0.12)) : 0.0;
         albedo = vec3(0.90, 0.87, 0.80) * (0.95 + 0.08 * vnoise(vPos.xy * 25.0));
         albedo = mix(albedo, vec3(0.74, 0.79, 0.86), 0.5 * edgeT);
         rough = 0.25; coat = 0.8; coatRough = 0.045; sss = 0.5; spec = 0.05;
+        if (vUV.x > 0.5) {             // sculpted teeth with baked data: clean bright enamel,
+            float shadow = vUV.x - 1.0, tip = vUV.y;   // dark contacts, translucent biting edge
+            albedo = vec3(0.86, 0.83, 0.76) * (0.96 + 0.05 * vnoise(vRest.xy * 30.0)) * mix(0.93, 1.0, smoothstep(0.0, 0.5, tip));   // ivory, a touch warmer at the neck
+            albedo = mix(albedo, vec3(0.80, 0.85, 0.92), 0.55 * smoothstep(0.78, 1.0, tip));
+            albedo *= mix(0.80, 1.0, shadow);              // separations barely visible, as in a perfect smile
+            ao *= mix(0.75, 1.0, shadow);
+            coat = 0.9; coatRough = 0.03;
+        }
     } else if (m == 2) {               // tongue: pink, fine papillae, median groove, wet
         vec3 R0 = vRest;
         float pap = vnoise3(R0 * 30.0), pap2 = vnoise3(R0 * 75.0);
         float mid = exp(-R0.x * R0.x / 0.02);
-        albedo = mix(vec3(0.52, 0.16, 0.18), vec3(0.62, 0.24, 0.26), pap) * (1.0 - 0.15 * mid) * (0.92 + 0.08 * pap2);
+        // Muted rose-red with darker papillae and a faint whitish coat on their
+        // tips (filiform papillae) -- a flat bright pink reads as candy.
+        vec3 base = mix(vec3(0.42, 0.11, 0.12), vec3(0.50, 0.16, 0.17), pap);
+        float tipsCoat = smoothstep(0.62, 0.9, pap2) * (1.0 - 0.6 * mid);
+        albedo = mix(base, vec3(0.62, 0.42, 0.42), 0.35 * tipsCoat) * (1.0 - 0.18 * mid);
         vec3 bmp = bump3(R0 * 75.0, 0.2);
         Nb = normalize(Ng + 0.012 * bmp + 0.006 * bump3(R0 * 30.0, 0.2));
         Nc = normalize(Ng + 0.003 * bmp);
@@ -228,16 +255,38 @@ void main() {
         float front = uAsset > 0.5 ? smoothstep(-1.4, -0.3, vPos.z) : 0.0;
         // Inner lip / cheek lining near the opening: moist pink-red mucosa
         // (lit, slightly wet); deeper in it falls into the dark of the mouth.
-        albedo = mix(vec3(0.08, 0.01, 0.013), vec3(0.50, 0.13, 0.14), front);
-        rough = 0.45; coat = 0.5 * front; coatRough = 0.08; sss = 0.7; spec = 0.02;
-        ao *= mix(0.25, 0.9, front);
+        // Deeper in it is still cheek lining -- dim, wet, reddish-pink tissue,
+        // never a black hole (a black void beside the teeth read as hollow cheeks).
+        albedo = mix(vec3(0.30, 0.08, 0.09), vec3(0.50, 0.13, 0.14), front) * (0.92 + 0.12 * fbm3(vRest * 8.0));
+        rough = 0.42; coat = mix(0.35, 0.5, front); coatRough = 0.08; sss = 0.7; spec = 0.02;
+        ao *= mix(0.55, 0.9, front);
     } else {                           // gums: wet pink
         // Gums: matte coral-pink with the fine stippled texture of attached gingiva.
-        float stip = vnoise(vPos.xy * 55.0) * 0.6 + vnoise(vPos.yz * 23.0) * 0.4;
+        float stip = vnoise3(vRest * 55.0) * 0.6 + vnoise3(vRest * 23.0) * 0.4;
         albedo = vec3(0.86, 0.46, 0.48) * (0.9 + 0.18 * stip);           // healthy light coral pink
-        Nb = normalize(Ng + vec3(stip - 0.5, stip - 0.5, 0.0) * 0.12);
-        rough = 0.5; coat = 0.35; coatRough = 0.1; sss = 1.0; spec = 0.02;
-        ao = max(ao, 0.55);                                                   // thin tissue: light passes through, never black
+        Nb = normalize(Ng + vec3(stip - 0.5, stip - 0.5, 0.0) * 0.06);
+        if (vUV.x > 0.5) {                                                 // sculpted gums: real zones
+            float margin = vUV.x - 1.0, dist = vUV.y;
+            float mucosa = smoothstep(0.35, 0.6, dist);
+            vec3 attached = vec3(0.74, 0.36, 0.36) * (0.88 + 0.22 * stip);   // coral, stippled (orange-peel)
+            vec3 mucosal  = vec3(0.55, 0.14, 0.16) * (0.9 + 0.15 * fbm3(vRest * 18.0));   // redder, smooth, vessels
+            albedo = mix(attached, mucosal, mucosa);
+            albedo = mix(albedo, vec3(0.58, 0.20, 0.21), 0.6 * margin);       // free margin hugging the tooth
+            ao *= mix(0.55, 1.0, smoothstep(0.0, 0.06, dist));                // contact shadow at the tooth
+            // Orange-peel stipple of attached gingiva: tiny dimples that show in
+            // the wet highlights; the mucosa above is smooth and glossy.
+            vec3 pits = bump3(vRest * 140.0, 0.15) + 0.5 * bump3(vRest * 60.0, 0.15);
+            Nb = normalize(Ng + (1.0 - mucosa) * 0.018 * pits);
+        }
+        rough = 0.5; coat = 0.45; coatRough = 0.07; sss = 1.0; spec = 0.02;   // saliva film
+        ao = max(ao, 0.45);                                                   // thin tissue: light passes through, never black
+        // The tongue side of the arch is not gingiva but the floor of the mouth
+        // (and the palate side above): deeper red, wet, and in the mouth's shadow.
+        vec2 toIn = normalize(vec2(0.0, -4.5) - vPos.xz);
+        float lingual = smoothstep(0.1, 0.6, dot(normalize(Ng.xz + 1e-4), toIn));
+        albedo = mix(albedo, vec3(0.50, 0.12, 0.14) * (0.9 + 0.18 * stip), lingual);
+        coat = mix(coat, 0.6, lingual);
+        ao = mix(ao, ao * 0.45, lingual);
     }
     vec3 Ld[3]; vec3 Lc[3];
     Ld[0] = normalize(vec3(-0.65, 0.8, 0.6));  Lc[0] = vec3(1.0, 0.96, 0.92) * 2.6;    // key: high side softbox
@@ -262,7 +311,9 @@ void main() {
     col += albedo * envDiffuse(Nb) * 0.35 * (1.0 + sss * 0.3);
     vec3 R = reflect(-V, Nc);
     float Fv = F_schlick(0.04, max(dot(Nc, V), 0.0));
-    col += envSpec(R, coatRough * 4.0) * coat * min(Fv, 0.25);
+    // Lip gloss: a thick clear film -- strong, sharp reflections of the studio.
+    float gloss = (m == 0) ? smoothstep(0.3, 0.7, vUV.x) : 0.0;
+    col += envSpec(R, coatRough * 4.0) * coat * mix(min(Fv, 0.25), min(0.06 + Fv, 0.32), gloss);
     vec3 Rb = reflect(-V, Nb);
     col += envSpec(Rb, rough) * F_schlick(spec, nv) * 0.12 * (m == 4 ? 0.0 : 1.0);
     // Wet sparkle: tiny, sharp, sparse highlights on lips and tongue.
@@ -475,6 +526,49 @@ void buildMouth(Mesh& M, Mesh& Occ, const MouthShape& m, const Pose& p, float& f
 
 namespace hotstuff_ui {
 
+// Loads teeth/gums for drawing from an HSM1 file (fit_cgt_teeth.py output).
+// All four parts or nothing, so the mouth is never half swapped.
+void Mouth3D::loadDrawTeeth(const std::string& path) {
+    m_drawTeeth.clear();
+    FILE* f = std::fopen(path.c_str(), "rb");
+    if (!f) { std::fprintf(stderr, "[HotStuff] teeth: cannot open %s\n", path.c_str()); return; }
+    auto rd = [&](void* p, size_t n) { return std::fread(p, 1, n, f) == n; };
+    char magic[4]; int32_t nParts = 0, nAct = 0;
+    bool ok = rd(magic, 4) && std::memcmp(magic, "HSM1", 4) == 0 && rd(&nParts, 4) && rd(&nAct, 4) && nAct == 0;
+    std::vector<DrawPart> out;
+    for (int p = 0; ok && p < nParts; ++p) {
+        char nm[33] = {}; int32_t mat = 0, nv = 0, nf = 0, mask = 0;
+        ok = rd(nm, 32) && rd(&mat, 4) && rd(&nv, 4) && rd(&nf, 4) && nv > 0 && nf > 0;
+        if (!ok) break;
+        DrawPart dp; dp.name = nm; dp.material = mat; dp.lower = dp.name.find("bottom") != std::string::npos;
+        dp.rest.resize((size_t)nv * 3); dp.tris.resize((size_t)nf * 3);
+        std::vector<float> uv((size_t)nv * 2);
+        dp.u.resize(nv); dp.v.resize(nv);
+        ok = rd(dp.rest.data(), dp.rest.size() * 4) && rd(uv.data(), uv.size() * 4) && rd(dp.u.data(), dp.u.size() * 4)
+          && rd(dp.tris.data(), dp.tris.size() * 4) && rd(&mask, 4) && mask == 0;
+        for (int i = 0; i < nv; ++i) dp.v[i] = uv[2 * i + 1];     // teeth: u = 1 + contact shadow, v = tip (fit_cgt_teeth.py)
+        if (!ok) break;
+        dp.nrm.assign(dp.rest.size(), 0.f);
+        for (size_t t = 0; t + 2 < dp.tris.size(); t += 3) {
+            const int a = dp.tris[t], b = dp.tris[t + 1], c = dp.tris[t + 2];
+            if (a < 0 || b < 0 || c < 0 || a >= nv || b >= nv || c >= nv) { ok = false; break; }
+            const float* A = &dp.rest[3 * a]; const float* B = &dp.rest[3 * b]; const float* C = &dp.rest[3 * c];
+            const float u[3] = {B[0] - A[0], B[1] - A[1], B[2] - A[2]}, v[3] = {C[0] - A[0], C[1] - A[1], C[2] - A[2]};
+            const float n[3] = {u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]};
+            for (int i : {a, b, c}) for (int k = 0; k < 3; ++k) dp.nrm[3 * i + k] += n[k];
+        }
+        for (size_t i = 0; i + 2 < dp.nrm.size(); i += 3) {
+            const float l = std::sqrt(dp.nrm[i] * dp.nrm[i] + dp.nrm[i + 1] * dp.nrm[i + 1] + dp.nrm[i + 2] * dp.nrm[i + 2]);
+            if (l > 1e-12f) { dp.nrm[i] /= l; dp.nrm[i + 1] /= l; dp.nrm[i + 2] /= l; } else dp.nrm[i + 2] = 1.f;
+        }
+        out.push_back(std::move(dp));
+    }
+    std::fclose(f);
+    if (ok && out.size() == 4) m_drawTeeth = std::move(out);
+    std::fprintf(stderr, "[HotStuff] teeth %s: %s (%zu parts)\n", path.c_str(), m_drawTeeth.empty() ? "NOT loaded" : "loaded", out.size() + m_drawTeeth.size());
+}
+
+
 Mouth3D::~Mouth3D() {
     // GL objects die with the panel's context; nothing safe to do from another thread.
     m_simRun.store(false);
@@ -490,17 +584,46 @@ void Mouth3D::simLoop() {
     if (!std::getenv("OMP_NUM_THREADS")) omp_set_num_threads(std::max(1, physicalCores() - 1));
 #endif
     { std::lock_guard<std::mutex> lk(m_poseMx); pose = m_simPose; }
-    m_asset.settle(pose, 0.3f);
+    // Baked pose space (mouth.hsk next to mouth.hsb): shapes from the accurate
+    // offline simulation, blended by the pose in real time -- the mouth follows
+    // the sound with no lag. HOTSTUFF_LIVE_PHYSICS=1 runs the live solver.
+    bool baked = false;
+    if (!std::getenv("HOTSTUFF_LIVE_PHYSICS")) {
+        std::string hsk = m_assetPath; const size_t dot = hsk.rfind('.');
+        if (dot != std::string::npos) baked = m_asset.loadBake(hsk.substr(0, dot) + ".hsk");
+        std::fprintf(stderr, "[HotStuff] 3D mouth: %s\n", baked ? "baked pose space (real time)" : "live physics");
+    }
+    if (baked) m_asset.applyBaked(pose); else m_asset.settle(pose, 0.3f);
     std::vector<std::vector<float>> pos, nrm;
     auto publish = [&]() {
         const auto& parts = m_asset.parts();
         pos.resize(parts.size()); nrm.resize(parts.size());
         for (size_t i = 0; i < parts.size(); ++i) { pos[i] = parts[i].pos; nrm[i] = parts[i].nrm; }
-        { std::lock_guard<std::mutex> lk(m_snapMx); m_snapPos.swap(pos); m_snapNrm.swap(nrm); }
+        { std::lock_guard<std::mutex> lk(m_snapMx); m_snapPos.swap(pos); m_snapNrm.swap(nrm); m_snapJaw = m_asset.jawAngle(); }
         m_simReady.store(true);
     };
     publish();
     auto last = clk::now();
+    if (baked) {
+        // Each control follows the pose through a 20 ms smoothing (fluid, like
+        // muscle, never steppy), then the baked shapes are blended.
+        hotstuff::Pose shown = pose;
+        while (m_simRun.load()) {
+            const auto t0 = clk::now();
+            const float dt = std::clamp(std::chrono::duration<float>(t0 - last).count(), 1e-4f, 0.1f);
+            last = t0;
+            { std::lock_guard<std::mutex> lk(m_poseMx); pose = m_simPose; }
+            const float k = 1.f - std::exp(-dt / 0.020f);
+            for (int a = 0; a < hotstuff::ART_COUNT; ++a) shown[a] += (pose[a] - shown[a]) * k;
+            m_asset.applyBaked(shown);
+            publish();
+            m_simMs.store(std::chrono::duration<float, std::milli>(clk::now() - t0).count());
+            m_simRate.store(dt);
+            const auto next = t0 + std::chrono::microseconds(8333);           // ~120 updates/s
+            if (clk::now() < next) std::this_thread::sleep_until(next);
+        }
+        return;
+    }
     float perSubMs = 0.f;                   // measured cost of one substep (EMA)
     const bool fullSub = std::getenv("HOTSTUFF_FULL_SUBSTEPS") != nullptr;   // dev: accuracy over real time
     while (m_simRun.load()) {
@@ -517,9 +640,22 @@ void Mouth3D::simLoop() {
         m_asset.step(pose, dt);
         publish();
         const float ms = std::chrono::duration<float, std::milli>(clk::now() - t0).count();
-        const float per = ms / std::max(1, m_asset.lastSubsteps());
+        // Cost of ONE substep, measured on the substeps alone: counting the fixed
+        // per-step work (muscles, surfaces, publishing) as substep cost made the
+        // budget collapse to 2 substeps and the tissue lag far behind the pose.
+        const float per = m_asset.lastSubstepsMs() / std::max(1, m_asset.lastSubsteps());
         perSubMs = perSubMs > 0.f ? perSubMs + 0.2f * (per - perSubMs) : per;
         m_simMs.store(ms);
+        // Dev: HOTSTUFF_SIMSTATS=1 prints once a second how the tissue keeps up.
+        static const bool stats = std::getenv("HOTSTUFF_SIMSTATS") != nullptr;
+        if (stats) {
+            static int nSteps = 0, subUsed = 0, subFull = 0; static float msSum = 0.f; static auto t0s = clk::now();
+            ++nSteps; msSum += ms; subUsed += m_asset.lastSubsteps(); subFull += (int)std::ceil(dt * 60.f * 15.f);
+            if (clk::now() - t0s > std::chrono::seconds(1)) {
+                std::fprintf(stderr, "[sim] %d steps/s, %.1f ms/step (muscles %.1f, substeps %.1f, surfaces %.1f), substeps %d of %d needed (%.0f%%)\n", nSteps, msSum / nSteps, m_asset.lastMuscleMs(), m_asset.lastSubstepsMs(), m_asset.lastSurfaceMs(), subUsed, subFull, 100.f * subUsed / std::max(1, subFull));
+                nSteps = subUsed = subFull = 0; msSum = 0.f; t0s = clk::now();
+            }
+        }
         m_simRate.store(dt);
         // Cap at ~120 steps/s: no need to burn a core when the step is cheap.
         const auto next = t0 + std::chrono::microseconds(8333);
@@ -574,10 +710,46 @@ unsigned Mouth3D::render(int w, int h, const MouthShape& m, const Pose& pose, fl
     static thread_local Mesh M, Occ;
     M.clear(); Occ.clear();
     float frontZ = 0.f;
-    { std::lock_guard<std::mutex> lk(m_poseMx); m_simPose = pose; }
+    {
+        // Expression for the 3D view only (the sound keeps the unmodified pose):
+        // the upper lip lifted to show the upper teeth and fangs, and a touch of
+        // smile at the corners unless the lips are rounding -- the look of the
+        // reference photos. HOTSTUFF_EXPRESSION=0 turns it off.
+        static const float expr = std::getenv("HOTSTUFF_EXPRESSION") ? (float)std::atof(std::getenv("HOTSTUFF_EXPRESSION")) : 1.f;
+        hotstuff::Pose shown = pose;
+        shown[hotstuff::LIP_UPPER] = std::max(shown[hotstuff::LIP_UPPER], 0.55f * expr);
+        const float round_ = std::clamp(shown[hotstuff::LIP_ROUND], 0.f, 1.f);
+        shown[hotstuff::LIP_SPREAD] = std::min(1.f, shown[hotstuff::LIP_SPREAD] + 0.2f * expr * (1.f - round_));
+        // Dev: hold a fixed pose for screenshots, e.g. HOTSTUFF_POSE=jaw=0,lip_spread=1,lip_upper=1
+        if (const char* fp = std::getenv("HOTSTUFF_POSE")) {
+            shown = hotstuff::Pose{};
+            std::string spec(fp); size_t at = 0;
+            while (at < spec.size()) {
+                size_t end = spec.find(',', at); if (end == std::string::npos) end = spec.size();
+                const std::string kv = spec.substr(at, end - at); const size_t eq = kv.find('=');
+                if (eq != std::string::npos) { const int a = hotstuff::artFromName(kv.substr(0, eq).c_str()); if (a >= 0) shown[a] = (float)std::atof(kv.c_str() + eq + 1); }
+                at = end + 1;
+            }
+        }
+        // The anatomy limits again, after the view's own additions: the blended
+        // (baked) shapes only exist for poses a real mouth can make -- a fully
+        // protruded tongue with a near-closed jaw extrapolated into a tongue
+        // folded over the upper lip.
+        shown = hotstuff::applyAnatomy(shown, hotstuff::Body{});
+        std::lock_guard<std::mutex> lk(m_poseMx); m_simPose = shown;
+    }
     if (!m_assetTried) {
         m_assetTried = true;
-        if (!m_assetPath.empty() && m_asset.load(m_assetPath)) { m_simRun.store(true); m_sim = std::thread(&Mouth3D::simLoop, this); }
+        if (!m_assetPath.empty() && m_asset.load(m_assetPath)) {
+            // The sculpted teeth are drawn when present (HOTSTUFF_TEETH=gnm draws the
+            // physics' own coarse ones instead).
+            const char* teeth = std::getenv("HOTSTUFF_TEETH");
+            if (!teeth || std::strcmp(teeth, "gnm") != 0) {
+                std::string p = m_assetPath; const size_t sl = p.find_last_of("\\/");
+                loadDrawTeeth((sl == std::string::npos ? std::string() : p.substr(0, sl + 1)) + "mouth_cgt.hst");
+            }
+            m_simRun.store(true); m_sim = std::thread(&Mouth3D::simLoop, this);
+        }
     }
     // Until the first settle is published, the procedural mouth is drawn.
     const bool useAsset = m_asset.loaded() && m_simReady.load();
@@ -609,6 +781,11 @@ unsigned Mouth3D::render(int w, int h, const MouthShape& m, const Pose& pose, fl
             const std::vector<float>& P = m_snapPos[pi];
             const std::vector<float>& Nn = m_snapNrm[pi];
             if (hide && std::strstr(hide, part.name.c_str())) continue;
+            if (!m_drawTeeth.empty() && (part.material == 1 || part.material == 5)) continue;   // drawn from m_drawTeeth below
+            // With the sculpted gums, the front of the lining (the pocket between
+            // lips and teeth) is skipped: stretched by a raised lip it showed as a
+            // flat pink band where real gums show.
+            const bool skipFrontWall = !m_drawTeeth.empty() && part.material == 4;
             Mesh& dst = part.material == 3 ? Occ : M;
             const uint32_t base = (uint32_t)dst.v.size();
             const size_t nv = std::min(P.size(), Nn.size()) / 3;
@@ -621,17 +798,49 @@ unsigned Mouth3D::render(int w, int h, const MouthShape& m, const Pose& pose, fl
             for (size_t t = 0; t + 2 < part.tris.size(); t += 3) {
                 // Gums behind the last molars can never be seen through the mouth.
                 if (part.material == 5 && part.restF[3 * part.tris[t] + 2] < -6.0f && part.restF[3 * part.tris[t + 1] + 2] < -6.0f) continue;
+                if (skipFrontWall) {                           // only in the gum band: above/below it the lining is what you see
+                    bool front = true;
+                    for (int k = 0; k < 3; ++k) { const float* r = &part.restF[3 * part.tris[t + k]]; front = front && r[2] > -1.6f && r[1] < 1.7f && r[1] > -1.7f && std::fabs(r[0]) < 1.5f; }   // front teeth only: beside them is the cheek
+                    if (front) continue;
+                }
                 for (int k = 0; k < 3; ++k) dst.idx.push_back(base + (uint32_t)part.tris[t + k]);
+            }
+        }
+        if (!m_drawTeeth.empty()) {
+            const float* Hg = m_asset.hinge();
+            const float cj = std::cos(m_snapJaw), sj = std::sin(m_snapJaw);   // same rotation as MouthBody::boneXf
+            for (const DrawPart& dp : m_drawTeeth) {
+                const uint32_t base = (uint32_t)M.v.size();
+                for (size_t i = 0; 3 * i + 2 < dp.rest.size(); ++i) {
+                    float x = dp.rest[3 * i], y = dp.rest[3 * i + 1], z = dp.rest[3 * i + 2];
+                    float nx = dp.nrm[3 * i], ny = dp.nrm[3 * i + 1], nz = dp.nrm[3 * i + 2];
+                    if (dp.lower) {
+                        const float yy = y - Hg[1], zz = z - Hg[2];
+                        y = Hg[1] + yy * cj - zz * sj; z = Hg[2] + yy * sj + zz * cj;
+                        const float n1 = ny * cj - nz * sj, n2 = ny * sj + nz * cj; ny = n1; nz = n2;
+                    }
+                    M.v.push_back({x, y, z, nx, ny, nz, (float)dp.material, dp.u[i], dp.v[i], dp.rest[3 * i], dp.rest[3 * i + 1], dp.rest[3 * i + 2]});
+                }
+                for (size_t t = 0; t + 2 < dp.tris.size(); t += 3) {
+                    if (dp.material == 5 && dp.rest[3 * dp.tris[t] + 2] < -6.0f && dp.rest[3 * dp.tris[t + 1] + 2] < -6.0f) continue;
+                    for (int k = 0; k < 3; ++k) M.idx.push_back(base + (uint32_t)dp.tris[t + k]);
+                }
             }
         }
         snapLock.unlock();
     } else {
-        buildMouth(M, Occ, m, pose, frontZ);
+        // The procedural mouth is only a fallback when the physical one cannot
+        // load. While it is still settling (a few seconds at start-up), draw
+        // nothing rather than flash a different, cruder mouth.
+        if (!m_asset.loaded()) buildMouth(M, Occ, m, pose, frontZ);
     }
 
     p_glBindFramebuffer(kFRAMEBUFFER, m_fboMs);
     glViewport(0, 0, w, h);
-    glClearColor(0.035f, 0.02f, 0.028f, 1.f);
+    // Inside the mouth, anything with no surface behind it (beside the back
+    // teeth, past the cheek lining) is deep shadowed mouth -- dark wet red --
+    // not a hole. The face around the lips is painted the background black.
+    if (useAsset) glClearColor(0.075f, 0.018f, 0.022f, 1.f); else glClearColor(0.035f, 0.02f, 0.028f, 1.f);
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
     glEnable(GL_DEPTH_TEST); glDepthFunc(GL_LEQUAL); glDisable(GL_CULL_FACE); glDisable(GL_BLEND); glDisable(GL_SCISSOR_TEST);
 
@@ -660,10 +869,11 @@ unsigned Mouth3D::render(int w, int h, const MouthShape& m, const Pose& pose, fl
         p_glEnableVertexAttribArray(0); p_glEnableVertexAttribArray(1); p_glEnableVertexAttribArray(2); p_glEnableVertexAttribArray(3); p_glEnableVertexAttribArray(4);
         glDrawElements(GL_TRIANGLES, (GLsizei)mesh.idx.size(), GL_UNSIGNED_INT, nullptr);
     };
-    glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);    // the face mask: depth only
+    glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);    // the face mask: depth first (hides the inside beside the lips)
     draw(Occ);
     glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
     draw(M);
+    if (useAsset) draw(Occ);                                // the face around the lips, in the background colour
 
     // Resolve MSAA into the texture ImGui shows.
     p_glBindFramebuffer(kREAD_FRAMEBUFFER, m_fboMs);

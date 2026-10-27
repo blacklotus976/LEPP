@@ -428,6 +428,7 @@ int main() {
     {
         auto toneThrough = [&](const Event& ev, double hz) {
             Engine e; Settings s; s.autoNext = false; s.wet = 1.f;
+            s.folds = 0.f;               // what the MOUTH does to the note: no fold flutter
             e.setSettings(s); e.prepare(FS);
             auto lib = std::make_shared<EventLibrary>(); lib->events = {ev};
             e.setLibrary(lib); e.selectEvent(0);
@@ -554,8 +555,8 @@ int main() {
     {
         auto lib = loadLibrary(HOTSTUFF_EVENTS_DIR "/band_intro.hot");
         // The FILTER must glide; hiss is a fast signal by nature and would read
-        // as a "kink", so sibilance is off for this check.
-        Engine e; Settings s; s.autoNext = true; s.retrigger = Retrigger::Next; s.sibilance = 0.f; e.setSettings(s); e.prepare(FS);
+        // as a "kink", so sibilance and the consonants' air are off for this check.
+        Engine e; Settings s; s.autoNext = true; s.retrigger = Retrigger::Next; s.sibilance = 0.f; s.consonants = 0.f; e.setSettings(s); e.prepare(FS);
         e.setLibrary(std::make_shared<EventLibrary>(lib));
         // A steady 220 Hz sine: any click shows up as a sample jump far beyond the tone's own.
         std::vector<float> in((size_t)(30 * FS));

@@ -9,12 +9,14 @@
 #include <xmmintrin.h>
 #include "AmpEffect.h"
 #include "WaterEffect.h"
+#include "EqEffect.h"
 #include <nlohmann/json.hpp>
 
 // type string -> ISoundEffect instance (extend here as the effect collection grows)
 static std::unique_ptr<ISoundEffect> makeEffect(const std::string& type) {
     if (type == "amp")   return std::make_unique<AmpEffect>();
     if (type == "water") return std::make_unique<WaterEffect>();
+    if (type == "eq")    return std::make_unique<EqEffect>();
     return nullptr;
 }
 // CoreSynthesisBridge::CoreSynthesisBridge() {}
@@ -380,11 +382,9 @@ bool CoreSynthesisBridge::swapEngine(std::unique_ptr<IMusicEngine> newEngine,
     if (!newEngine) return false;
 
     // Hot-swap without stalling the audio thread. Same ORDER as always (old
-    // shutdown -> new init -> new becomes active), but the slow parts (tsf
-    // file load, VST3 module init, sample loading) no longer run while
-    // holding the lock render() needs: the audio thread only waits for the
-    // O(1) pointer detach/attach, and renders silence in between instead of
-    // missing its deadline. The stream is never touched.
+    // shutdown -> new init -> new becomes active): two engines never run at
+    // once. The slow parts (tsf file load, VST3 module init, sample loading)
+    // run outside the lock render() needs; render() outputs silence meanwhile.
     std::unique_ptr<IMusicEngine> old;
     {
         std::lock_guard<std::mutex> lock(engineMutex);
@@ -404,12 +404,21 @@ bool CoreSynthesisBridge::swapEngine(std::unique_ptr<IMusicEngine> newEngine,
     if (auto it = params.find("sample_rate"); it != params.end()) {
         try { newRate = std::stoi(it->second); } catch (...) {}
     }
-    bool ok = newEngine->init(params);
-
+    if (!newEngine->init(params)) {
+        // A failed engine is NOT installed (it used to be: every note then went
+        // to a dead engine -- silence). The slot stays empty; the Runtime puts
+        // the previous engine back.
+        newEngine->hideUI();
+        newEngine->hideChannelUI();
+        newEngine->shutdown();
+        std::lock_guard<std::mutex> lock(engineMutex);
+        m_sampleRate = newRate;
+        return false;
+    }
     std::lock_guard<std::mutex> lock(engineMutex);
     m_sampleRate = newRate;
-    activeEngine = std::move(newEngine);  // installed even if init failed -- unchanged contract
-    return ok;
+    activeEngine = std::move(newEngine);
+    return true;
 }
 
 void CoreSynthesisBridge::buildEffectChain(const std::map<std::string, std::string>& synth_params) {

@@ -11,6 +11,7 @@
 // delay-line samples, so retuning mid-ring carries energy over for free.
 #pragma once
 #include "IMusicEngine.h"
+#include "GuitarProtocol.h"
 #include <vector>
 #include <string>
 #include <cstdint>
@@ -135,7 +136,8 @@ private:
 
     void  setFreq(GtString& s, double freq);   // resize loop, preserving energy
     void  ensureString(int idx);                // grow the voice bank for panel-added strings (lock held)
-    void  pluck(int idx, double freq);          // inject excitation (+ re-hit damp)
+    void  pluck(const guitar::PlayEvent& ev);   // inject excitation (+ re-hit damp, pinch harmonic)
+    void  keepHarmonic(GtString& s, int n, float amount);   // pinch: thumb at a node of harmonic n
     void  release(int idx);                     // stop charging → natural decay
     void  retune(int idx, double freq);         // live pitch change, energy carries
     float tick(GtString& s);                    // one output sample
@@ -147,6 +149,7 @@ private:
     static double noteNameToFreq(const std::string& name);
 
     std::vector<GtString> strings;
+    std::vector<float> scratch;                 // maxN, preallocated: retune/pinch never allocate on the audio thread
     int    sampleRate = 44100;
     int    maxN       = 2048;
 
@@ -171,7 +174,10 @@ private:
     float softClip    = 0.8f;
     
     // ─── NEW: Physical parameters ─────────────────────────────────────────
-    float pluckPosition = 0.3f;    // 0=bridge, 1=neck (affects timbre)
+    float pluckPosition = 0.22f;   // pick spot: distance from the BRIDGE as a fraction of the
+                                   // full scale. Sets the pluck comb (which partials are missing)
+                                   // and, for pinch harmonics, which harmonic squeals.
+    float pinchAmount   = 0.97f;   // how completely the thumb kills non-node partials (1 = pure harmonic)
     float fretNoiseAmplitude = 0.02f; // Amplitude of fret contact noise
     float stringDamping = 0.001f;  // Frequency-dependent damping factor
     float maxSustainSeconds = 2.0f; // Max sustain time before natural decay

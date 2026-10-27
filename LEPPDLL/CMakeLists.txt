@@ -133,6 +133,8 @@ add_library(lepp_core_objs OBJECT
     src/Engines/GuitarSimulation/GuitarStringEngine.h
     src/Engines/GuitarSimulation/GuitarStringEngine.cpp
     src/Engines/DrumEngine/DrumEngine.h
+    src/Engines/TestTone/TestToneEngine.h
+    src/Engines/TestTone/TestToneEngine.cpp
     src/Engines/DrumEngine/DrumEngine.cpp
     src/Engines/Identity/IdentityForwardEngine.h
     src/Engines/Identity/IdentityForwardEngine.cpp
@@ -152,6 +154,11 @@ add_library(lepp_core_objs OBJECT
     src/SoundEffects/Water/WaterEffect.cpp
     src/SoundEffects/CabinetEffect.h
     src/SoundEffects/CabinetEffect.cpp
+    src/SoundEffects/Eq/EqEffect.h
+    src/SoundEffects/Eq/EqEffect.cpp
+    src/SoundEffects/FxUi/FxUiShared.h
+    src/SoundEffects/FxUi/FxUiHost.h
+    src/SoundEffects/FxUi/FxUiHost.cpp
 
     # --- Input Handlers ---
     src/Inputs/KEYBOARD/NativeKeyboardInputHandler.h
@@ -266,6 +273,8 @@ target_include_directories(lepp_core_objs PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}/src/SoundEffects
     ${CMAKE_CURRENT_SOURCE_DIR}/src/SoundEffects/GuitarAmp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/SoundEffects/Water
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/SoundEffects/Eq
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/SoundEffects/FxUi
     ${CMAKE_CURRENT_SOURCE_DIR}/src/Inputs/KEYBOARD
     ${CMAKE_CURRENT_SOURCE_DIR}/src/Inputs/MIDI
     ${CMAKE_CURRENT_SOURCE_DIR}/src/Inputs/FRETBOARD
@@ -339,6 +348,21 @@ target_link_libraries(lepp_plugin_sdk INTERFACE lepp imgui::imgui glfw OpenGL::G
 
 add_library(lepp_example_sine SHARED examples/sine_plugin/SinePlugin.cpp)
 target_link_libraries(lepp_example_sine PRIVATE lepp_plugin_sdk)
+
+# ==============================================================================
+# --- 5b. lepp_fxui.exe: effect screens (amp, EQ) drawn with raylib. A separate
+#     process per open screen -- raylib allows one window per process and must
+#     not share one with the host's GLFW. lepp.dll starts it from its own folder
+#     and talks to it over shared memory (src/SoundEffects/FxUi/FxUiShared.h).
+#     lepp.dll does NOT link raylib.
+# ==============================================================================
+find_package(raylib CONFIG REQUIRED)
+add_executable(lepp_fxui WIN32 tools/fxui/FxUiMain.cpp tools/fxui/FxUiShm.cpp)
+target_include_directories(lepp_fxui PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src/SoundEffects/FxUi)
+target_link_libraries(lepp_fxui PRIVATE raylib)
+# WIN32 subsystem, but keep a plain main() entry point.
+set_target_properties(lepp_fxui PROPERTIES LINK_FLAGS "/ENTRY:mainCRTStartup")
+add_dependencies(lepp lepp_fxui)
 
 # ==============================================================================
 # --- 6. Package for projects built OUTSIDE this tree (e.g. LEPPF_GAME/):

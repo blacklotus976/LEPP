@@ -64,7 +64,7 @@ static const Ev kScript[] = {
     {400, 62, true}, {420, 62, false},
 };
 
-struct Case { std::string id, engine, layer, effect; bool guitar = false; };
+struct Case { std::string id, engine, layer, effect; bool guitar = false; std::string failingSwap; };   // failingSwap: an engine tried after `engine` that must fail and leave `engine` playing
 
 // GuitarStringEngine is driven by the fretboard input's NamedNote+PlayEvent
 // events (layer "None"), exactly what GuitarFretboardInputHandler emits.
@@ -101,6 +101,11 @@ static bool renderCase(const Case& c, std::vector<float>& out, double& ms) {
     if (!rt.setAudioAPI("Offline").empty()) return false;
     if (!rt.setMusicEngine(c.engine).empty()) return false;
     if (!rt.setLayer(c.layer).empty()) return false;
+    if (!c.failingSwap.empty()) {
+        const std::string err = rt.setMusicEngine(c.failingSwap);
+        if (err.empty()) { std::fprintf(stderr, "%s: swap to %s unexpectedly succeeded\n", c.id.c_str(), c.failingSwap.c_str()); return false; }
+        if (rt.musicEngineName() != c.engine) { std::fprintf(stderr, "%s: current engine is '%s' after a failed swap\n", c.id.c_str(), rt.musicEngineName().c_str()); return false; }
+    }
     rt.flushPendingDestroy();
     auto* api = static_cast<OfflineAudioAPI*>(rt.api());
     if (!c.effect.empty()) {
@@ -701,6 +706,11 @@ int main(int argc, char** argv) {
         {"SoundFontEngine",    "SoundFontEngine",    toSf,     ""},
         {"DrumEngine",         "DrumEngine",         toLeppew, ""},
         {"GuitarStringEngine", "GuitarStringEngine", "None",   "", true},
+        // A failed engine swap (SoundFont with no .sf2) must leave the previous
+        // engine playing -- it used to install the dead engine: silence.
+        {"LEPPEW_after_failed_SoundFont", "LEPPEW", toLeppew, "", false, "SoundFontEngine"},
+        {"TestTone",           "TestTone",           toLeppew, ""},
+        {"GuitarString_after_failed_SoundFont", "GuitarStringEngine", "None", "", true, "SoundFontEngine"},
     };
     for (const auto& fx : ComponentRegistry::soundEffectNames())
         cases.push_back({"SoundFontEngine+" + fx, "SoundFontEngine", toSf, fx});

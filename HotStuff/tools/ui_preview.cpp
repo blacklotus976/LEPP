@@ -4,6 +4,7 @@
 #include "ISoundEffect.h"
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <string>
@@ -42,6 +43,13 @@ int main(int argc, char** argv) {
         for (size_t i = 0; i < F; ++i) { ph += 110.0 / 48000; ph -= std::floor(ph); float s = (float)(0.35 * std::tanh(1.6 * (2 * ph - 1))); buf[2 * i] = buf[2 * i + 1] = s; }
         fx->process(buf.data(), F);
         if (argc > 4 && blk > 0 && (blk - 90) % 110 == 0 && blk >= 90 && (blk - 90) / 110 < 11) { char p[512]; std::snprintf(p, sizeof p, "%s_%d.bmp", argv[4], (blk - 90) / 110); snap(p); }
+        // Dense capture for judging motion: argv[5] = first block, argv[6] = every n blocks, argv[7] = count.
+        if (argc > 7) {
+            const int first = std::atoi(argv[5]), every = std::max(1, std::atoi(argv[6])), count = std::atoi(argv[7]);
+            if (blk >= first && (blk - first) % every == 0 && (blk - first) / every < count) {
+                char p[512]; std::snprintf(p, sizeof p, "%s_m%03d.bmp", argv[4], (blk - first) / every); snap(p);
+            }
+        }
         Sleep(10);
     }
     fx->hideUI();

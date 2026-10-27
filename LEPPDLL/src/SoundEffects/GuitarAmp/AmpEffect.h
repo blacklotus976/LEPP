@@ -36,13 +36,12 @@
 #include <string>
 #include <set>
 #include "IVisualizable.h"
-
-class AmpPanel;   // DJMode-style live window (defined in AmpEffect.cpp)
+#include "FxUiHost.h"
 
 class AmpEffect : public ISoundEffect {   // ISoundEffect already IS-A IVisualizable
 public:
     AmpEffect();
-    ~AmpEffect() override;   // defined in .cpp where AmpPanel is complete
+    ~AmpEffect() override;
     bool init(const std::map<std::string, std::string>& params, int sampleRate) override;
     // IVisualizable's real-init overload (1-arg): AmpEffect's screen is driven
     // through ISoundEffect::init instead, so this just forwards with a sane
@@ -53,7 +52,7 @@ public:
     const char* name() const override { return "amp"; }
     void tapTempo();
 
-    // ── Live-tweak interface used by the AmpPanel ─────────────────────────────
+    // ── Live-tweak interface used by the amp screen (lepp_fxui.exe "amp") ─────
     // iptr (when non-null) marks a discrete int-backed selector (mod_type,
     // tube_type, ...). These must NOT be read/written through `ptr` as a float:
     // that reinterprets the int's raw bytes as an IEEE-754 float bit pattern
@@ -70,7 +69,6 @@ public:
     // ─── IVisualizable ──────────────────────────────────────────────────────
     bool createScreen() override;
     void destroyScreen() override;
-    void onScreenClosed();   // called by AmpPanel::onClose() (on the panel's own thread)
 
 private:
     double sr     = 44100.0;   // host rate
@@ -123,7 +121,6 @@ private:
     std::string toneModel = "american"; // american|british|modern
     Biquad bassFilt, midFilt, scoopFilt, trebleFilt;
     float  eqBypass = 1.0f;         // toggle, 1=on — off skips the whole tone stack (bass/mid/treble/scoop/cut)
-    float  geqBypass = 1.0f;        // toggle, 1=on — off skips the 5-band graphic EQ
 
     // ── Power amp ─────────────────────────────────────────────────────────────
     float  master       = 5.0f;     // 0..10 → power-amp drive
@@ -146,7 +143,7 @@ private:
     float  lowCut = 80.0f, highCut = 5200.0f;
     float  roomAmount = 0.0f;       // 0..1 early-reflection ambience
     float  width = 0.25f;           // stereo spread at the cab
-    Biquad cabResL, cabLowL, cabHighL, cabResR, cabLowR, cabHighR;
+    Biquad cabResL, cabLowL, cabLow2L, cabHighL, cabResR, cabLowR, cabLow2R, cabHighR;   // LP is 4th order
     // Sized in init() from sr (like delayBufL/preL/etc.) — a fixed 2048-sample
     // array was a silent out-of-bounds read/write waiting to happen once sr
     // went past ~46 kHz (roomDelayL/R = 0.011-0.013 * sr with no clamp).
@@ -217,18 +214,18 @@ private:
     float reverbMix    = 0.3f;    // 0..1
     CombBank8 combBankL, combBankR;              // 8 Freeverb combs per side, one AVX2 lane each
     int combSizesL[8] = {}, combSizesR[8] = {};
-    uint32_t m_eqOn = 0x3FFu;                    // tone-stack / graphic-EQ bands that are not 0 dB
+    uint32_t m_eqOn = 0x1Fu;                     // tone-stack bands that are not 0 dB
     std::array<AllpassFV,4> apL,   apR;
     std::vector<float> preL, preR;   // predelay lines
     int   prePosL = 0, prePosR = 0;
     float rvGain = 0.015f;           // fixed input gain into the tank
 
-    // ── Bright cap / cut / GEQ / tube / OD-pedal ──────────────────────────────
+    // ── Bright cap / cut / tube / OD-pedal ────────────────────────────────────
+    // (The 5-band graphic EQ moved out to its own effect, EqEffect "eq", so it
+    // can sit before and/or after the amp.)
     float brightBypass = 1.0f;    // 1=bright cap on
     float cut = 5.0f;             // 0..10 high-cut (Vox-style)
     Biquad cutFilt;
-    float geq80=0, geq240=0, geq750=0, geq2200=0, geq6600=0;   // -12..+12 dB
-    std::array<Biquad,5> geqFilters;
     int   tubeType = 0;           // 0:6L6 1:EL34 2:KT88 3:6V6
     int   boostType = 0;          // 0:Clean 1:TubeScreamer 2:BluesBreaker 3:Distortion
     float boostDrive = 5.0f;      // 0..10
@@ -268,6 +265,7 @@ private:
     void  processReverb(float* buf, size_t n);
     void  applyCabinet(float* buf, size_t n);
 
-    // ── Embedded live panel ─────────────────────────────────────────────────────
-    std::unique_ptr<AmpPanel> m_panel;
+    // ── Screen (separate raylib process, see FxUiShared.h) ──────────────────────
+    FxUiHost m_ui;
+    std::vector<UIParam> m_uiTable;   // uiParams() snapshot, same order as the screen's table
 };

@@ -21,6 +21,18 @@ struct PlayEvent {
     int   string = 0;       // which string index (0-based)
     float value  = 0.0f;    // frequency (Hz) for Pluck/Retune; semitones for Bend
     bool  isDown = true;    // press vs release (also selects noteOn vs noteOff in the wiring)
+    // ── Pluck extras (defaults = a plain full-strength pluck) ──────────────
+    float velocity = 1.0f;  // 0..1 pick strength (louder AND brighter, like a real pick)
+    // Pinch harmonic ("squealie"): the thumb grazes the string right after the
+    // pick, at a node, killing every partial that does not have a node there.
+    //   pinch    = false -> normal pluck
+    //   harmonic = 0     -> the engine works it out from pickSpot (below) and
+    //                       the fretted length, exactly like a real player's
+    //                       hand position; >= 2 forces that harmonic.
+    bool  pinch    = false;
+    int   harmonic = 0;
+    float openHz   = 0.0f;  // the open string's pitch (fretted length = openHz / value of scale)
+    float pickSpot = 0.0f;  // pick distance from the bridge, fraction of the FULL scale (0 = engine default)
 };
 
 } // namespace guitar

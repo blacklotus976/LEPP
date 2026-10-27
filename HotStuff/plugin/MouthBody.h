@@ -40,6 +40,8 @@ struct BodyPart {
     std::vector<float> lipness, edgeDist, restF;           // per rendered vertex
     std::vector<float> pos, nrm;      // posed, rendered (3*nf)
     std::vector<float> ctl;           // posed control vertices (3*nc)
+    std::vector<int> nbrp, nbr;       // control-vertex neighbours (from the subdivision rows; built on first use)
+    std::vector<float> dA, dB;        // scratch: displacement smoothing
 };
 
 class MouthBody {
@@ -67,15 +69,25 @@ public:
         float minJ = 1, maxJ = 1;     // per-tet volume ratio extremes
         int inverted = 0;             // tets turned inside out
         float maxSpeed = 0;           // cm/s (settled ~0)
+        float rmsSpeed = 0;           // cm/s over all free nodes (whole-body wobble)
+        int penTeethBody = -1, penTeethField = -1; float penTeethAt[3] = {};   // deepest point into teeth/gums: body, field (0 skull, 1 jaw), rest position
         float lipGap = 0;             // cm, opening at the centre (tissue)
         float worstJ = 1; int worstBody = -1; float worstAt[3] = {};   // most compressed tet (rest position)
         std::vector<std::array<float, 4>> invAt; std::vector<std::string> invPins;   // every inverted tet: rest centroid + body (diagnostics)
     };
     Stats stats() const;
     float jawAngle() const { return m_jawAngle; }
+    const float* hinge() const { return m_hinge; }
+    // Baked pose space (tools/bake_poses): real-time shapes from offline physics.
+    bool loadBake(const std::string& path);
+    bool baked() const { return !m_bake.empty(); }
+    void applyBaked(const hotstuff::Pose& p);
     // Point probes on the rendered lips (rest-space selection, posed position).
     bool probe(const char* what, float out[3]) const;
     float lastStepMs() const { return m_lastMs; }
+    float lastSubstepsMs() const { return m_lastSubMs; }      // time in the substeps only
+    float lastMuscleMs() const { return m_lastMuscleMs; }
+    float lastSurfaceMs() const { return m_lastSurfMs; }
     // Mesh and parallel-work summary per soft body (nodes, tets, colours, sizes).
     std::string meshSummary() const;
     // Debug: dump soft-body nodes (rest x y z, posed x y z, pinned, jaw weight).
@@ -83,6 +95,7 @@ public:
 
 private:
     int m_lastSub = 0;
+    float m_lastSubMs = 0.f, m_lastMuscleMs = 0.f, m_lastSurfMs = 0.f;
     struct Soft {
         int n = 0, nt = 0;
         std::vector<float> X, x, xp, v, invM, wj, restPhiS, restPhiJ, restPhiLs, restPhiLj;
@@ -102,6 +115,8 @@ private:
     struct Grid { float lo[3] = {}, h = 0.1f; int d[3] = {}; std::vector<float> hardS, linS, hardJ, linJ; };
 
     void substep(float h);
+    void smoothDisplacement(BodyPart& p);
+    void finishSurface(BodyPart& p);
     void boneXf(float wj, const float* X, float* out) const;   // rest point -> posed, given jaw weight
     float sdf(const std::vector<float>& g, const float* p, float* grad) const;
     void applyMuscles(const hotstuff::Pose& p, float dt);
@@ -111,6 +126,14 @@ private:
     void cpPos(const CP& c, float* o) const;
     void cpPush(const CP& c, const float* n, float C, float extraDen, float* lamOut);
     std::vector<CP> m_cp;
+    struct BakeArt { int art = 0; std::vector<float> vals; std::vector<std::vector<std::vector<float>>> d; };   // d[sample][part] = control offsets
+    std::vector<BakeArt> m_bake;
+    std::vector<std::vector<float>> m_bakeRest;
+    hotstuff::Pose m_bakeBase{};
+    struct BakePair { int a = 0, b = 0; std::vector<float> va, vb; std::vector<std::vector<std::vector<float>>> c; };   // c[ia*nb+ib][part]
+    std::vector<BakePair> m_bakePairs;
+    struct Zip { int a, b; float rest; };
+    std::vector<Zip> m_zip;           // commissure pairs (upper/lower lip near each corner)
     std::vector<float> m_cpPos;
     std::vector<uint8_t> m_cpHit;     // contacts: which fields each point may touch this pass
     std::vector<int> m_hHead, m_hNext;
@@ -125,6 +148,7 @@ private:
     Grid m_grid;
     float m_hinge[3] = {0, 1.2f, -9.5f};
     float m_jawAngle = 0, m_jawTarget = 0;
+    float m_cjPrev = 1, m_sjPrev = 0;   // jaw rotation at the start of the current substep (sweep contact test)
     float m_floorOff[3] = {}, m_hyoidOff[3] = {};   // tongue base attachments (jaw frame)
     float m_cj = 1, m_sj = 0;
     std::vector<BodyPart> m_parts;
