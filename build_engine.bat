@@ -15,6 +15,19 @@ set "CC="
 
 cd /d "%~dp0"
 
+REM cmake is not on PATH outside a "Developer Command Prompt": fall back to
+REM the copy Visual Studio 2022 ships (any edition).
+where cmake >nul 2>nul
+if %ERRORLEVEL% NEQ 0 (
+    for %%E in (Community Professional Enterprise BuildTools) do (
+        if exist "C:\Program Files\Microsoft Visual Studio\2022\%%E\Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin\cmake.exe" (
+            set "PATH=C:\Program Files\Microsoft Visual Studio\2022\%%E\Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin;%PATH%"
+        )
+    )
+)
+where cmake >nul 2>nul
+if %ERRORLEVEL% NEQ 0 ( echo [FATAL ERROR] cmake not found. Install CMake or Visual Studio 2022's "C++ CMake tools". & goto :eof )
+
 echo.
 echo --- 1. Cleaning previous build directory (%BUILD_DIR%) ---
 if exist %BUILD_DIR% ( rd /s /q %BUILD_DIR% )
@@ -41,6 +54,7 @@ if exist "%VCPKG_BIN%\portaudio.dll" copy /Y "%VCPKG_BIN%\portaudio.dll" "build\
 if exist "%VCPKG_BIN%\fftw3.dll" copy /Y "%VCPKG_BIN%\fftw3.dll" "build\Release\"
 if exist "%VCPKG_BIN%\fftw3f.dll" copy /Y "%VCPKG_BIN%\fftw3f.dll" "build\Release\"
 if exist "%VCPKG_BIN%\glfw3.dll" copy /Y "%VCPKG_BIN%\glfw3.dll" "build\Release\"
+if exist "%VCPKG_BIN%\raylib.dll" copy /Y "%VCPKG_BIN%\raylib.dll" "build\Release\"
 
 if exist "config.json" copy /Y "config.json" "build\Release\"
 if exist "LEPPDLL\src\apiconfig.json" copy /Y "LEPPDLL\src\apiconfig.json" "build\Release\"

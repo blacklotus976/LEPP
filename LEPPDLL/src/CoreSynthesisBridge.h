@@ -19,6 +19,7 @@
 #include "dr_wav.h"
 #include "Looper.h"
 #include "WavFormat.h"
+#include "Studio.h"
 
 
 // #if USE_SYNTHESIS_ENGINE != 3
@@ -152,6 +153,37 @@ public:
     }
     void stopRecording();
     bool isRecording() const { return m_recording.load(std::memory_order_relaxed); }
+
+    // ── Takes (the Recording screen) ───────────────────────────────────────
+    // Same session WAV as startRecording(format), plus:
+    //   armFrame : nothing is written before this output frame (a count-in);
+    //              -1 = start with the next block. Sample-accurate.
+    //   stems    : every group's own track (pre-fader, post-effects) is
+    //              written next to the mix as <stamp>_stem<N>_<name>.wav.
+    bool startTake(lepp_rec::SampleFormat format, long long armFrame, bool stems);
+    // Frames still to go before the armed take really starts (0 = recording).
+    long long framesUntilTakeStarts() const {
+        const long long a = m_recordArmFrame.load(std::memory_order_relaxed);
+        const long long now = m_globalSampleCounter.load(std::memory_order_relaxed);
+        return (isRecording() && a > now) ? a - now : 0;
+    }
+    const std::string& lastTakeStamp() const { return m_recordStamp; }
+    long long currentFrame() const { return m_globalSampleCounter.load(std::memory_order_relaxed); }
+
+    // ── Engine groups / studio (all OWNED by the Runtime, borrowed here) ───
+    // The main engine (+ its effect chain) is group 0, mixed through
+    // `mainMix`. Each extra group is its own bridge (its own engine, note
+    // queue and effect chain) rendered and mixed in after it. Taking
+    // engineMutex in these setters means: once they return, no block of
+    // THIS bridge still uses the old pointers.
+    struct Group { CoreSynthesisBridge* bridge; lepp_rec::GroupMix* mix; };
+    void setGroups(lepp_rec::GroupMix* mainMix, const std::vector<Group>& groups) {
+        std::lock_guard<std::mutex> lock(engineMutex);
+        m_mainMix = mainMix;
+        m_groups = groups;
+    }
+    void setMetronome(lepp_rec::Metronome* m) { std::lock_guard<std::mutex> lock(engineMutex); m_metronome = m; }
+    void setTakePlayer(lepp_rec::TakePlayer* p) { std::lock_guard<std::mutex> lock(engineMutex); m_takePlayer = p; }
 
     // IAudioAPI::getEngine() forwards here so callers (the control panel, for
     // channel count / mute / pause) can reach the live engine without the
@@ -291,6 +323,18 @@ private:
         std::unique_ptr<ISoundEffect> fx;
     };
     std::vector<EffectEntry> effects;
+
+    // Studio (see setGroups()). m_groupScratch is sized once in the
+    // constructor: the audio thread never allocates for a group.
+    lepp_rec::GroupMix* m_mainMix = nullptr;
+    std::vector<Group> m_groups;
+    lepp_rec::Metronome* m_metronome = nullptr;
+    lepp_rec::TakePlayer* m_takePlayer = nullptr;
+    static constexpr size_t kGroupChunk = 4096;
+    std::vector<float> m_groupScratch = std::vector<float>(kGroupChunk * 2);
+    std::atomic<long long> m_recordArmFrame{-1};
+    bool m_takeStems = false;
+    void mixGroups(float* out, unsigned long frameCount, long long recOffset);
     std::atomic<size_t> m_nextEffectStageId{1};
     int m_sampleRate = SAMPLE_RATE;
     void buildEffectChain(const std::map<std::string, std::string>& synth_params);

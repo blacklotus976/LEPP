@@ -25,6 +25,11 @@
 #include <string>
 #include <vector>
 
+// vcpkg ships raylib 5.0 (int x, int y); this file uses the 5.5 Vector2 form.
+static inline void DrawCircleGradient(Vector2 c, float r, Color inner, Color outer) {
+    DrawCircleGradient((int)c.x, (int)c.y, r, inner, outer);
+}
+
 fxui::Shared* fxuiOpenShared(const char* name);
 bool fxuiParentAlive(unsigned long pid);
 

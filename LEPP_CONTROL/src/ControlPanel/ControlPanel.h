@@ -6,6 +6,7 @@
 #pragma once
 #include <string>
 #include <vector>
+#include <map>
 #include <cstdint>
 #include "lepp_sdk.h"
 
@@ -108,7 +109,11 @@ private:
         std::vector<EffectSlot> slots;
         int parallelSlots = 1;      // user‑controlled parallel count
     };
-    std::vector<EffectStage> m_chain;
+    // One chain per engine group (0 = the main engine). The panel edits the
+    // chain of m_chainGroup; each stage's effects go into THAT group only.
+    std::map<int, std::vector<EffectStage>> m_chains;
+    int m_chainGroup = 0;
+    std::vector<EffectStage>& chain() { return m_chains[m_chainGroup]; }
 
     void addChainStage();
     void removeChainStage(size_t idx);
@@ -146,6 +151,17 @@ private:
     // now been reported + forgotten); false for any ordinary failure.
     bool handleComponentDllFailure(int kind, const std::string& name);
 
+    // ── Engine groups + mixer (ControlPanelGroups.cpp) ──────────────────
+    // Group 0 = the main engine/input rows above; every extra group is one
+    // more engine playing at the same time, with its own input and chain.
+    void drawEngineGroups();
+    void drawMixerStrip(int groupId, bool compact);
+    std::string groupLabel(int groupId);
+    std::string m_newGroupEngine = "SoundFontEngine";
+    std::string m_newGroupInput  = "None";
+    std::map<int, bool> m_showSubChannels;
+    std::map<int, std::vector<bool>> m_channelMuted;   // panel-side state of each sub-channel's mute
+
     // ── Recording screen (ControlPanelRecorder.cpp) ─────────────────────
     // Opened by the START RECORDING button at the end of the panel: the
     // looper (record / play / overdub / undo), its waveform, the session WAV
@@ -161,4 +177,23 @@ private:
     std::vector<std::string> m_pedalDeviceList;
     int  m_pedalDeviceIndex = -1;
     bool m_pedalDrivesLooper = false;
+
+    // Takes (the studio page)
+    void drawStudioTransport();
+    void drawStudioTakes();
+    void refreshTakes();
+    struct TakeFile { std::string path, label; };
+    struct Take {
+        std::string stamp;               // YYYYmmdd_HHMMSS
+        std::string mixPath;             // the full mix
+        double seconds = 0.0;
+        std::vector<TakeFile> stems;     // one per engine group
+        bool keep = false;               // ticked = keep when "Discard unticked" runs
+    };
+    std::vector<Take> m_takes;
+    float m_takesRefreshTimer = 0.0f;
+    int  m_countInBars = 1;
+    bool m_recordStems = true;
+    std::string m_playingTake;          // path being auditioned
+    bool m_wasRecording = false;
 };

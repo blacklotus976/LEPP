@@ -103,8 +103,10 @@ public:
     // Survives sound-API / sample-rate swaps: every effect is re-created in
     // the new API, in order. Ids are stable for the chain's lifetime; 0 =
     // failure (message in the out-param).
-    size_t addEffect(const std::string& name, std::string& err);
-    size_t addEffectVst3(const std::string& vst3Path, const std::string& className, std::string& err);
+    // `group` picks the chain: 0 = the main engine's, otherwise that engine
+    // group's own chain (the amp on the guitar group never touches the piano).
+    size_t addEffect(const std::string& name, std::string& err, int group = 0);
+    size_t addEffectVst3(const std::string& vst3Path, const std::string& className, std::string& err, int group = 0);
     bool   removeEffect(size_t id);
     ISoundEffect* effect(size_t id) const;   // nullptr if unknown
 
@@ -139,6 +141,33 @@ public:
         m_recording = false;
     }
     bool isRecording() const { return m_recording; }
+
+    // ── Takes: count-in on the metronome, mix + one stem per group ───────
+    // countInBars > 0 starts the click (if off) and re-anchors it so the take
+    // begins exactly on a downbeat after that many bars.
+    bool startTake(lepp_rec::SampleFormat fmt, int countInBars, bool stems);
+    long long framesUntilTakeStarts() const { return m_api ? m_api->framesUntilTakeStarts() : 0; }
+    std::string lastTakeStamp() const { return m_api ? m_api->lastTakeStamp() : std::string(); }
+    lepp_rec::Metronome& metronome() { return *m_metronome; }
+    lepp_rec::TakePlayer& takePlayer() { return *m_takePlayer; }
+
+    // ── Engine groups ────────────────────────────────────────────────────
+    // Group 0 is the main engine (setMusicEngine/setInput above). Every other
+    // group is one more engine playing AT THE SAME TIME, with its own input
+    // (an input can only feed one group), its own effect chain, and its own
+    // mixer strip. Ids are stable; 0 = failure (message in err).
+    int  addGroup(const std::string& engineName, const std::string& inputName, std::string& err);
+    bool removeGroup(int id);
+    std::string setGroupEngine(int id, const std::string& engineName);
+    std::string setGroupInput(int id, const std::string& inputName);
+    std::vector<int> groupIds() const;
+    std::string groupEngineName(int id) const;
+    std::string groupInputName(int id) const;
+    IMusicEngine* groupEngine(int id) const;       // id 0 = the main engine
+    IInputHandler* groupInput(int id) const;       // id 0 = the main input
+    lepp_rec::GroupMix* groupMix(int id) const;    // id 0 = the main strip
+    // Which group (0 = main) already uses this input, or -1 if it is free.
+    int groupUsingInput(const std::string& inputName) const;
 
     // ── GraphicsInfo ─────────────────────────────────────────────────────
     // Selection state the GRAPHICSINFO row edits directly (ControlPanel
@@ -214,8 +243,35 @@ private:
     std::vector<std::unique_ptr<IGraphicsInfo>>              m_retiredGraphicsImpls;
     std::vector<std::unique_ptr<SpscQueue<TapRecord, 512>>>  m_retiredGraphicsQueues;
 
+    // Owned here, borrowed by every audio API in turn (like the looper).
+    std::unique_ptr<lepp_rec::GroupMix>   m_mainMix    = std::make_unique<lepp_rec::GroupMix>();
+    std::unique_ptr<lepp_rec::Metronome>  m_metronome  = std::make_unique<lepp_rec::Metronome>();
+    std::unique_ptr<lepp_rec::TakePlayer> m_takePlayer = std::make_unique<lepp_rec::TakePlayer>();
+
+    struct EngineGroup {
+        int id = 0;
+        std::string engineName, inputName;
+        int rate = 0;                                  // the rate its engine/effects were built at
+        std::unique_ptr<CoreSynthesisBridge> bridge;   // engine + note queue + effect chain
+        std::unique_ptr<IInputHandler> input;
+        std::unique_ptr<lepp_rec::GroupMix> mix = std::make_unique<lepp_rec::GroupMix>();
+    };
+    std::vector<std::unique_ptr<EngineGroup>> m_groups;
+    std::vector<std::unique_ptr<EngineGroup>> m_retiredGroups;   // freed in flushPendingDestroy()
+    int m_nextGroupId = 1;
+    EngineGroup* findGroup(int id) const;
+    std::map<std::string, std::string> engineParams(const std::string& engineName, int rate) const;
+    std::string buildGroupEngine(EngineGroup& g, const std::string& engineName);
+    std::string buildGroupInput(EngineGroup& g, const std::string& inputName);
+    void dispatchToGroup(EngineGroup& g, const InputEvent& ev);
+    void attachStudio(IAudioAPI* api);     // hands the borrowed pieces to an API
+    void detachStudio(IAudioAPI* api);     // ... and takes them back before it is retired
+    void pushGroups();                     // the current group list -> the running API
+    void rebuildGroupsForRate();           // after the output rate changed
+
     struct EffectEntry {
         size_t id = 0;
+        int group = 0;                    // 0 = main chain, else that engine group's chain
         std::string name;                 // registry name, or the VST3 class name
         std::string vst3Path;             // non-empty = VST3 effect
         size_t stage = 0;                 // stage id inside the CURRENT api's bridge

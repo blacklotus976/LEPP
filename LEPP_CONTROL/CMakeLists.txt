@@ -14,6 +14,7 @@ add_executable(LEPP_ControlPanel
     src/ControlPanel/ControlPanel.h
     src/ControlPanel/ControlPanel.cpp
     src/ControlPanel/ControlPanelRecorder.cpp
+    src/ControlPanel/ControlPanelGroups.cpp
     src/ControlPanel/ControlConfig.h
 )
 

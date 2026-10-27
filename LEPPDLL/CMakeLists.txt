@@ -143,6 +143,7 @@ add_library(lepp_core_objs OBJECT
     src/Recording/PedalCaptureDevice.h
     src/Recording/PedalCaptureDevice.cpp
     src/Recording/Looper.h
+    src/Recording/Studio.h
     src/Recording/Looper.cpp
 
     # --- Sound-effect chain (ISoundEffect) ---
@@ -310,6 +311,7 @@ set(LEPP_SDK_SOURCES
     src/sdk/lepp_sdk_internal.h
     src/sdk/lepp_sdk_ext.cpp
     src/sdk/lepp_sdk_devices.cpp
+    src/sdk/lepp_sdk_studio.cpp
     # Component-DLL loading (lepp_plugin.h ABI).
     src/sdk/lepp_plugin.h
     src/sdk/PluginLoader.h

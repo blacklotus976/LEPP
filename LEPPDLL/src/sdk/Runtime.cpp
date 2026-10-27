@@ -14,6 +14,7 @@
 #include <nlohmann/json.hpp>
 #include <filesystem>
 #include <fstream>
+#include <algorithm>
 
 namespace lepp {
 
@@ -33,12 +34,17 @@ Runtime::~Runtime() {
     LeppScreensPaused paused;   // no component screen runs a frame while we swap/destroy (ComponentLifetime.h)
     retireGame();
     if (m_input) { m_input->stop(); closeScreens(m_input.get()); }
+    for (auto& g : m_groups) if (g->input) { g->input->stop(); closeScreens(g->input.get()); }
     if (m_layer) closeScreens(m_layer.get());
     // Explicit teardown order (member order would free the graphics queues
     // before the stream that still renders into them stops).
     saveEffectSettings();
-    if (m_api) { m_api->setLooper(nullptr); closeScreens(m_api.get()); }
+    if (m_api) { detachStudio(m_api.get()); closeScreens(m_api.get()); }
     m_api.reset();
+    // No stream renders the groups any more: their engines can go.
+    for (auto& g : m_groups) for (auto& e : m_effects) if (e.group == g->id) e.raw = nullptr;
+    m_groups.clear();
+    m_retiredGroups.clear();
     // The effect instances died with the API; flushPendingDestroy() below
     // would otherwise save settings through those pointers (fuzz seeds 8/9/14).
     for (auto& e : m_effects) e.raw = nullptr;
@@ -173,19 +179,19 @@ std::string Runtime::installAudioAPI(const std::string& name, int rate) {
         const std::string prevName = m_soundApiName;
         const int prevRate = m_universalRate;
         const bool hadApi = (m_api != nullptr);
-        if (m_api) { m_api->setLooper(nullptr); closeScreens(m_api.get()); m_api.reset(); }
+        if (m_api) { detachStudio(m_api.get()); closeScreens(m_api.get()); m_api.reset(); }
         m_retiredApis.clear();
         // Everything borrowed from the old API is gone now: its effect
         // instances and its engine (the game would otherwise keep reading it).
-        for (auto& e : m_effects) e.raw = nullptr;
+        for (auto& e : m_effects) if (e.group == 0) e.raw = nullptr;
         repointGame();
         err = attempt(name, rate, api);
         if (!err.empty()) {
             std::unique_ptr<IAudioAPI> back;
             if (hadApi && attempt(prevName, prevRate, back).empty()) {
                 m_api = std::move(back);
-                m_api->setLooper(m_looper.get());
-                rebuildEffects(); repointGame(); refreshInputRate();
+                attachStudio(m_api.get());
+                rebuildEffects(); rebuildGroupsForRate(); repointGame(); refreshInputRate();
                 return err + " (previous output restored)";
             }
             return err;
@@ -195,9 +201,10 @@ std::string Runtime::installAudioAPI(const std::string& name, int rate) {
 
     // Hand the looper over: detach from the old stream first (it may still
     // be rendering while retired), then attach to the new one.
-    if (m_api) { m_api->setLooper(nullptr); closeScreens(m_api.get()); m_retiredApis.push_back(std::move(m_api)); }
+    if (m_api) { detachStudio(m_api.get()); closeScreens(m_api.get()); m_retiredApis.push_back(std::move(m_api)); }
     m_api = std::move(api);
-    m_api->setLooper(m_looper.get());
+    rebuildGroupsForRate();   // groups re-built at the new rate BEFORE the new stream mixes them
+    attachStudio(m_api.get());
     rebuildEffects();     // the effect chain lives in the Runtime: re-create it in the new API
     repointGame();        // the active game follows the new engine / GraphicsInfo
     refreshInputRate();   // the live-input bus converts to the new output rate
@@ -306,6 +313,9 @@ std::string Runtime::setLayer(const std::string& name) {
 
 std::string Runtime::setInput(const std::string& name) {
     LeppScreensPaused paused;   // no component screen runs a frame while we swap/destroy (ComponentLifetime.h)
+    if (const int g = groupUsingInput(name); g > 0)
+        return "Input '" + name + "' already plays engine group " + std::to_string(g + 1) +
+               " -- an input can only feed one group.";
     auto newInput = ComponentRegistry::createInputHandler(name);
     if (!newInput) return "Unknown input mode '" + name + "'.";
     auto params = ComponentRegistry::defaultParamsFor("INPUT_MODES", name);
@@ -496,6 +506,7 @@ void Runtime::flushPendingDestroy() {
     m_retiredGames.clear();
     m_retiredInputs.clear();
     m_retiredApis.clear();              // stops old streams first...
+    m_retiredGroups.clear();
     m_retiredLayers.clear();
     m_retiredGraphicsImpls.clear();     // ...then the workers that drain the old taps...
     m_retiredGraphicsQueues.clear();    // ...then the queues themselves
@@ -569,28 +580,32 @@ std::unique_ptr<ISoundEffect> Runtime::createEffect(const EffectEntry& e, std::s
     return nullptr;
 }
 
-size_t Runtime::addEffect(const std::string& name, std::string& err) {
+size_t Runtime::addEffect(const std::string& name, std::string& err, int group) {
     LeppScreensPaused paused;
     if (!m_api) { err = "No audio API running."; return 0; }
-    EffectEntry e; e.name = name;
+    EngineGroup* g = group ? findGroup(group) : nullptr;
+    if (group && !g) { err = "No engine group " + std::to_string(group) + "."; return 0; }
+    EffectEntry e; e.name = name; e.group = group;
     auto fx = createEffect(e, err);
     if (!fx) return 0;
     e.id = m_nextEffectId++;
     e.raw = fx.get();
-    e.stage = m_api->addEffectStage(std::move(fx));
+    e.stage = g ? g->bridge->addEffectStage(std::move(fx)).id : m_api->addEffectStage(std::move(fx));
     m_effects.push_back(e);
     return e.id;
 }
 
-size_t Runtime::addEffectVst3(const std::string& vst3Path, const std::string& className, std::string& err) {
+size_t Runtime::addEffectVst3(const std::string& vst3Path, const std::string& className, std::string& err, int group) {
     LeppScreensPaused paused;
     if (!m_api) { err = "No audio API running."; return 0; }
-    EffectEntry e; e.name = className; e.vst3Path = vst3Path;
+    EngineGroup* g = group ? findGroup(group) : nullptr;
+    if (group && !g) { err = "No engine group " + std::to_string(group) + "."; return 0; }
+    EffectEntry e; e.name = className; e.vst3Path = vst3Path; e.group = group;
     auto fx = createEffect(e, err);
     if (!fx) return 0;
     e.id = m_nextEffectId++;
     e.raw = fx.get();
-    e.stage = m_api->addEffectStage(std::move(fx));
+    e.stage = g ? g->bridge->addEffectStage(std::move(fx)).id : m_api->addEffectStage(std::move(fx));
     m_effects.push_back(e);
     return e.id;
 }
@@ -600,7 +615,10 @@ bool Runtime::removeEffect(size_t id) {
     for (auto it = m_effects.begin(); it != m_effects.end(); ++it) {
         if (it->id != id) continue;
         saveEffectSettings();
-        if (m_api && it->stage) m_api->removeEffectStage(it->stage);   // closes its screens, then destroys
+        if (it->stage) {   // closes its screens, then destroys
+            if (it->group == 0) { if (m_api) m_api->removeEffectStage(it->stage); }
+            else if (EngineGroup* g = findGroup(it->group)) g->bridge->removeEffectStage({it->stage});
+        }
         m_effects.erase(it);
         return true;
     }
@@ -673,11 +691,251 @@ void Runtime::rebuildEffects() {
     // The previous API (and every effect instance in it) is retired; fill the
     // new one with fresh instances, same order, same ids.
     for (auto& e : m_effects) {
+        if (e.group != 0) continue;       // group chains live in the group's own bridge
         std::string err;
         auto fx = m_api ? createEffect(e, err) : nullptr;
         e.raw = fx.get();
         e.stage = fx ? m_api->addEffectStage(std::move(fx)) : 0;
         if (!e.stage) std::cerr << "[Runtime] effect '" << e.name << "' could not be re-created: " << err << std::endl;
+    }
+}
+
+// ── Studio pieces (owned here, borrowed by the running API) ──────────────
+void Runtime::attachStudio(IAudioAPI* api) {
+    if (!api) return;
+    api->setLooper(m_looper.get());
+    api->setMetronome(m_metronome.get());
+    api->setTakePlayer(m_takePlayer.get());
+    pushGroups();
+}
+
+void Runtime::detachStudio(IAudioAPI* api) {
+    if (!api) return;
+    api->setLooper(nullptr);
+    api->setMetronome(nullptr);
+    api->setTakePlayer(nullptr);
+    api->setGroups(nullptr, {});
+}
+
+void Runtime::pushGroups() {
+    if (!m_api) return;
+    m_mainMix->name = m_musicEngineName;
+    std::vector<CoreSynthesisBridge::Group> list;
+    for (auto& g : m_groups) {
+        g->mix->name = g->engineName;
+        if (g->bridge) list.push_back({g->bridge.get(), g->mix.get()});
+    }
+    m_api->setGroups(m_mainMix.get(), list);
+}
+
+// ── Takes ────────────────────────────────────────────────────────────────
+bool Runtime::startTake(lepp_rec::SampleFormat fmt, int countInBars, bool stems) {
+    if (!m_api || m_api->isRecording()) return false;
+    pushGroups();   // stem names follow the engines selected right now
+    long long arm = -1;
+    if (countInBars > 0) {
+        const int sr = std::max(1, m_api->getSampleRate());
+        const double bar = m_metronome->framesPerBeat(sr) * std::max(1, m_metronome->beatsPerBar.load());
+        // Small lead so the first click is never already behind the stream.
+        const long long anchor = m_api->currentFrame() + sr / 20;
+        m_metronome->anchorFrame.store(anchor);
+        m_metronome->enabled.store(true);
+        arm = anchor + (long long)std::llround(bar * countInBars);
+    }
+    if (!m_api->startTake(fmt, arm, stems)) return false;
+    m_recording = true;
+    return true;
+}
+
+// ── Engine groups ────────────────────────────────────────────────────────
+Runtime::EngineGroup* Runtime::findGroup(int id) const {
+    for (auto& g : m_groups) if (g->id == id) return g.get();
+    return nullptr;
+}
+
+std::map<std::string, std::string> Runtime::engineParams(const std::string& engineName, int rate) const {
+    auto params = ComponentRegistry::defaultParamsFor("MUSIC_ENGINES", engineName);
+    params["samples_folder"] = SAMPLES_PATH;
+    params["sample_rate"]    = std::to_string(rate > 0 ? rate : SAMPLE_RATE);
+    params["sample_rate_explicit"] = "1";
+    return params;
+}
+
+std::string Runtime::buildGroupEngine(EngineGroup& g, const std::string& engineName) {
+    auto engine = ComponentRegistry::createMusicEngine(engineName);
+    if (!engine) return "Unknown engine '" + engineName + "'.";
+    const int rate = m_api ? m_api->getSampleRate() : SAMPLE_RATE;
+    if (!g.bridge) {
+        auto bridge = std::make_unique<CoreSynthesisBridge>();
+        if (!bridge->init(std::move(engine), engineParams(engineName, rate)))
+            return "Engine '" + engineName + "' failed to init.";
+        g.bridge = std::move(bridge);
+    } else if (!g.bridge->swapEngine(std::move(engine), engineParams(engineName, rate))) {
+        // Put the previous one back, like the main slot does.
+        if (auto back = ComponentRegistry::createMusicEngine(g.engineName))
+            g.bridge->swapEngine(std::move(back), engineParams(g.engineName, rate));
+        return "Engine '" + engineName + "' failed to init — keeping previous.";
+    }
+    g.engineName = engineName;
+    g.rate = rate;
+    return "";
+}
+
+void Runtime::dispatchToGroup(EngineGroup& g, const InputEvent& ev_in) {
+    if (!g.bridge) return;
+    InputEvent ev = ev_in;
+    if (m_layer) {
+        try { m_layer->transform(ev); }
+        catch (...) { return; }
+    }
+    const float vel = ev.velocity127 * (1.0f / 127.0f);
+    if (ev.isDown) g.bridge->noteOn (ev.name, vel, ev.channel, ev.timeToNextNote, ev.extra);
+    else           g.bridge->noteOff(ev.name, ev.channel, ev.extra);
+}
+
+std::string Runtime::buildGroupInput(EngineGroup& g, const std::string& inputName) {
+    if (inputName.empty() || inputName == "None") {
+        if (g.input) { g.input->stop(); closeScreens(g.input.get()); m_retiredInputs.push_back(std::move(g.input)); }
+        g.inputName = "None";
+        return "";
+    }
+    const int owner = groupUsingInput(inputName);
+    if (owner >= 0 && owner != g.id)
+        return "Input '" + inputName + "' already plays " + (owner == 0 ? std::string("the main engine") : "engine group " + std::to_string(owner + 1)) +
+               " -- an input can only feed one group.";
+    auto in = ComponentRegistry::createInputHandler(inputName);
+    if (!in) return "Unknown input mode '" + inputName + "'.";
+    auto params = ComponentRegistry::defaultParamsFor("INPUT_MODES", inputName);
+    if (m_api) params["engine_sample_rate"] = std::to_string(m_api->getSampleRate());
+    if (!in->init(params)) return "Input '" + inputName + "' failed to init.";
+    EngineGroup* gp = &g;   // stable: groups are heap objects, retired (not freed) with their input stopped first
+    in->setNoteOnCallback([this, gp](int midiNote, bool isDown, int vel) {
+        InputEvent ev; ev.kind = InputEvent::Kind::MidiNote;
+        ev.midiNote = midiNote; ev.isDown = isDown; ev.velocity127 = vel;
+        dispatchToGroup(*gp, ev);
+    });
+    in->setEventCallback([this, gp](const std::string& n, bool isDown, std::optional<double> t, const std::any& x) {
+        InputEvent ev; ev.kind = InputEvent::Kind::NamedNote;
+        ev.name = n; ev.isDown = isDown; ev.timeToNextNote = t; ev.extra = x;
+        dispatchToGroup(*gp, ev);
+    });
+    if (g.input) { g.input->stop(); closeScreens(g.input.get()); m_retiredInputs.push_back(std::move(g.input)); }
+    g.input = std::move(in);
+    g.input->start();
+    g.inputName = inputName;
+    return "";
+}
+
+int Runtime::addGroup(const std::string& engineName, const std::string& inputName, std::string& err) {
+    LeppScreensPaused paused;
+    if (!m_api) { err = "No audio API running."; return 0; }
+    if (!inputName.empty() && inputName != "None") {
+        const int owner = groupUsingInput(inputName);
+        if (owner >= 0) {
+            err = "Input '" + inputName + "' already plays " + (owner == 0 ? std::string("the main engine") : "engine group " + std::to_string(owner + 1)) +
+                  " -- pick another input for the new group.";
+            return 0;
+        }
+    }
+    auto g = std::make_unique<EngineGroup>();
+    g->id = m_nextGroupId++;
+    err = buildGroupEngine(*g, engineName);
+    if (!err.empty()) return 0;
+    err = buildGroupInput(*g, inputName);
+    if (!err.empty()) { closeScreens(g->bridge->getActiveEngine()); return 0; }
+    const int id = g->id;
+    m_groups.push_back(std::move(g));
+    pushGroups();
+    return id;
+}
+
+bool Runtime::removeGroup(int id) {
+    LeppScreensPaused paused;
+    for (auto it = m_groups.begin(); it != m_groups.end(); ++it) {
+        if ((*it)->id != id) continue;
+        EngineGroup& g = **it;
+        if (g.input) { g.input->stop(); closeScreens(g.input.get()); }
+        // Its effects: settings saved, then forgotten (they die with the bridge).
+        saveEffectSettings();
+        m_effects.erase(std::remove_if(m_effects.begin(), m_effects.end(),
+                        [&](const EffectEntry& e) { return e.group == id; }), m_effects.end());
+        auto keep = std::move(*it);
+        m_groups.erase(it);
+        pushGroups();   // the stream stops rendering it before it is retired
+        if (keep->bridge) closeScreens(keep->bridge->getActiveEngine());
+        m_retiredGroups.push_back(std::move(keep));
+        return true;
+    }
+    return false;
+}
+
+std::string Runtime::setGroupEngine(int id, const std::string& engineName) {
+    LeppScreensPaused paused;
+    EngineGroup* g = findGroup(id);
+    if (!g) return "No engine group " + std::to_string(id) + ".";
+    closeScreens(g->bridge ? g->bridge->getActiveEngine() : nullptr);
+    std::string err = buildGroupEngine(*g, engineName);
+    pushGroups();   // stem name follows the engine
+    return err;
+}
+
+std::string Runtime::setGroupInput(int id, const std::string& inputName) {
+    LeppScreensPaused paused;
+    EngineGroup* g = findGroup(id);
+    if (!g) return "No engine group " + std::to_string(id) + ".";
+    return buildGroupInput(*g, inputName);
+}
+
+std::vector<int> Runtime::groupIds() const {
+    std::vector<int> ids;
+    for (auto& g : m_groups) ids.push_back(g->id);
+    return ids;
+}
+std::string Runtime::groupEngineName(int id) const {
+    if (id == 0) return m_musicEngineName;
+    EngineGroup* g = findGroup(id); return g ? g->engineName : std::string();
+}
+std::string Runtime::groupInputName(int id) const {
+    if (id == 0) return m_inputName;
+    EngineGroup* g = findGroup(id); return g ? g->inputName : std::string();
+}
+IMusicEngine* Runtime::groupEngine(int id) const {
+    if (id == 0) return engine();
+    EngineGroup* g = findGroup(id); return (g && g->bridge) ? g->bridge->getActiveEngine() : nullptr;
+}
+IInputHandler* Runtime::groupInput(int id) const {
+    if (id == 0) return m_input.get();
+    EngineGroup* g = findGroup(id); return g ? g->input.get() : nullptr;
+}
+lepp_rec::GroupMix* Runtime::groupMix(int id) const {
+    if (id == 0) return m_mainMix.get();
+    EngineGroup* g = findGroup(id); return g ? g->mix.get() : nullptr;
+}
+int Runtime::groupUsingInput(const std::string& inputName) const {
+    if (inputName.empty() || inputName == "None") return -1;
+    if (m_input && m_inputName == inputName) return 0;
+    for (auto& g : m_groups) if (g->input && g->inputName == inputName) return g->id;
+    return -1;
+}
+
+void Runtime::rebuildGroupsForRate() {
+    if (!m_api) return;
+    const int rate = m_api->getSampleRate();
+    for (auto& g : m_groups) {
+        if (g->rate == rate) continue;
+        // Engines and effects size their state from the rate: rebuild both.
+        saveEffectSettings();
+        for (auto& e : m_effects) if (e.group == g->id && e.stage) { g->bridge->removeEffectStage({e.stage}); e.raw = nullptr; e.stage = 0; }
+        const std::string err = buildGroupEngine(*g, g->engineName);
+        if (!err.empty()) std::cerr << "[Runtime] group " << g->id << ": " << err << std::endl;
+        g->rate = rate;
+        for (auto& e : m_effects) {
+            if (e.group != g->id) continue;
+            std::string ferr;
+            auto fx = createEffect(e, ferr);
+            e.raw = fx.get();
+            e.stage = fx ? g->bridge->addEffectStage(std::move(fx)).id : 0;
+        }
     }
 }
 

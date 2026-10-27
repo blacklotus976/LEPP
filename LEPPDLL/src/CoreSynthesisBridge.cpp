@@ -575,7 +575,7 @@ void CoreSynthesisBridge::applyNoteCommand(const NoteCmd& c) {
             std::cerr << "[CoreSynthesisBridge] noteOn(" << c.name << ") DROPPED: activeEngine is null" << std::endl;
         return;
     }
-    if (m_recording.load(std::memory_order_relaxed) && c.kind != NoteCmd::Kind::RawOn && c.kind != NoteCmd::Kind::RawOff)
+    if (m_recording.load(std::memory_order_relaxed) && m_recordStartFrame >= 0 && c.kind != NoteCmd::Kind::RawOn && c.kind != NoteCmd::Kind::RawOff)
         pushNoteLog(c.name, c.kind == NoteCmd::Kind::OnFull || c.kind == NoteCmd::Kind::OnExtra);
     switch (c.kind) {
         case NoteCmd::Kind::OnFull:   activeEngine->noteOn(c.name, c.velocity, c.channel, c.timeToNextNote, c.extra); break;
@@ -607,46 +607,86 @@ void CoreSynthesisBridge::render(float* outputBuffer, unsigned long frameCount) 
     // Only swap/effect edits (O(1) pointer moves) and the full-ring fallback
     // contend on this now; note events arrive through the command ring.
     std::lock_guard<std::mutex> lock(engineMutex);
+    const long long blockStart = m_globalSampleCounter.load(std::memory_order_relaxed);
     const bool recording = m_recording.load(std::memory_order_acquire);
-    if (recording && m_recordStartFrame < 0) {
-        // First block of the take: frame 0 of the WAV. Set before draining so
-        // notes applied in this block are logged at t = 0, not before it.
-        m_recordStartFrame = m_globalSampleCounter.load(std::memory_order_relaxed);
-        m_recordStartFrameShared.store(m_recordStartFrame, std::memory_order_release);
+    // recOffset: first frame of THIS block that belongs to the take, -1 = none
+    // (not recording, or an armed take still counting in).
+    long long recOffset = -1;
+    if (recording) {
+        long long arm = m_recordArmFrame.load(std::memory_order_relaxed);
+        if (arm < 0) { arm = blockStart; m_recordArmFrame.store(arm, std::memory_order_relaxed); }
+        if (blockStart + (long long)frameCount > arm) {
+            recOffset = std::max<long long>(0, arm - blockStart);
+            if (m_recordStartFrame < 0) {
+                // Frame 0 of the WAV. Set before draining so notes applied in
+                // this block are logged at t = 0, not before it.
+                m_recordStartFrame = blockStart + recOffset;
+                m_recordStartFrameShared.store(m_recordStartFrame, std::memory_order_release);
+            }
+        }
     }
     // No engine = a swap is loading the next one: keep its notes queued so
     // they land on the new engine once installed (what the old blocking swap
     // did implicitly), instead of dropping them.
     if (activeEngine) drainNoteCommands();
     if (activeEngine) {
-        activeEngine->renderBuffer(outputBuffer, frameCount, m_globalSampleCounter.load(std::memory_order_relaxed));
+        activeEngine->renderBuffer(outputBuffer, frameCount, blockStart);
         // Post-render insert chain (amp, etc.). Empty == None == no-op.
-        // NOTE: every stage — including ones the control panel tags with a
-        // channelIndex for its per-channel-parallel UI grouping — is applied
-        // here identically, sequentially, to the single already-mixed stereo
-        // buffer. True channel-ISOLATED parallel processing needs the engine
-        // to render each channel into a separate buffer first; see
-        // IMusicEngine::renderChannel()'s comment for why that's a stub today
-        // (no engine implements it) rather than wired end-to-end.
+        // This is group 0's chain: other engine groups have their own (in
+        // their own bridge), so the guitar amp never colours the piano.
         for (auto& entry : effects) entry.fx->process(outputBuffer, frameCount);
     } else {
         std::memset(outputBuffer, 0, frameCount * 2 * sizeof(float));
     }
+    // Group 0's fader + stem, then every other engine group mixed in.
+    mixGroups(outputBuffer, frameCount, recOffset);
+
     // Looper: records what was just played, adds the loop on top. Runs with or
     // without an engine (a swap in progress must not stop a loop).
     if (lepp_rec::Looper* lp = m_looper.load(std::memory_order_acquire))
-        lp->process(outputBuffer, frameCount, m_globalSampleCounter.load(std::memory_order_relaxed), m_sampleRate);
+        lp->process(outputBuffer, frameCount, blockStart, m_sampleRate);
     m_globalSampleCounter.fetch_add(frameCount, std::memory_order_relaxed);
 
-    if (recording) {
+    if (recOffset >= 0) {
         // Lock-free, non-blocking push -- no mutex, no I/O, no possible
         // stall here. See kRecordRingCapacity's comment for why this can't
         // glitch live playback the way the old direct drwav_write_pcm_frames
         // call (blocking disk I/O, right here, holding engineMutex) did.
-        pushRecordSamples(outputBuffer, static_cast<size_t>(frameCount) * 2);
+        pushRecordSamples(outputBuffer + 2 * recOffset, static_cast<size_t>(frameCount - recOffset) * 2);
     }
+    // Monitoring only -- AFTER the recording tap, so neither the click nor an
+    // auditioned take ever ends up inside a recording.
+    if (m_metronome)  m_metronome->process(outputBuffer, frameCount, blockStart, m_sampleRate);
+    if (m_takePlayer) m_takePlayer->process(outputBuffer, frameCount);
 }
 
+void CoreSynthesisBridge::mixGroups(float* out, unsigned long frameCount, long long recOffset) {
+    if (!m_mainMix && m_groups.empty()) return;
+    bool anySolo = m_mainMix && m_mainMix->solo.load(std::memory_order_relaxed);
+    for (const auto& g : m_groups) anySolo = anySolo || g.mix->solo.load(std::memory_order_relaxed);
+    auto audible = [&](lepp_rec::GroupMix* m) {
+        return !m->mute.load(std::memory_order_relaxed) && (!anySolo || m->solo.load(std::memory_order_relaxed));
+    };
+    if (m_mainMix) {
+        if (recOffset >= 0) m_mainMix->stem.push(out + 2 * recOffset, (size_t)(frameCount - recOffset));
+        m_mainMix->applyFader(out, frameCount, audible(m_mainMix));
+    }
+    for (const auto& g : m_groups) {
+        const bool on = audible(g.mix);
+        for (unsigned long c = 0; c < frameCount; c += (unsigned long)kGroupChunk) {
+            const unsigned long n = std::min<unsigned long>((unsigned long)kGroupChunk, frameCount - c);
+            float* buf = m_groupScratch.data();
+            g.bridge->render(buf, n);   // its own engine, queue and effect chain
+            if (recOffset >= 0) {
+                const long long from = std::max<long long>((long long)c, recOffset);
+                if (from < (long long)(c + n))
+                    g.mix->stem.push(buf + 2 * (from - (long long)c), (size_t)((long long)(c + n) - from));
+            }
+            g.mix->applyFader(buf, n, on);
+            for (unsigned long i = 0; i < n * 2; ++i) out[2 * c + i] += buf[i];
+        }
+    }
+}
 
 void CoreSynthesisBridge::pushRecordSamples(const float* interleaved, size_t sampleCount) {
     const size_t cap = m_recordRing.size();
@@ -763,6 +803,10 @@ void CoreSynthesisBridge::closeWavPart(const std::string& suffix) {
 }
 
 bool CoreSynthesisBridge::startRecording(lepp_rec::SampleFormat fmt) {
+    return startTake(fmt, -1, false);
+}
+
+bool CoreSynthesisBridge::startTake(lepp_rec::SampleFormat fmt, long long armFrame, bool stems) {
     std::lock_guard<std::mutex> lock(m_recordMutex);
     if (m_recording.load()) return false;
 
@@ -805,6 +849,24 @@ bool CoreSynthesisBridge::startRecording(lepp_rec::SampleFormat fmt) {
         std::lock_guard<std::mutex> engineLock(engineMutex);
         m_recordStartFrame = -1;
         m_recordStartFrameShared.store(-1, std::memory_order_relaxed);
+        m_recordArmFrame.store(armFrame, std::memory_order_relaxed);
+        // Stems: one file per group, started before m_recording flips so the
+        // first recorded block reaches every file. A stem that cannot be
+        // created is skipped (the mix still records).
+        m_takeStems = stems;
+        if (stems) {
+            int n = 1;
+            auto stemPath = [&](const std::string& name) {
+                std::string clean = name.empty() ? "group" : name;
+                for (char& ch : clean) if (!isalnum((unsigned char)ch) && ch != '-' && ch != '_') ch = '_';
+                return RECORDING_STORING_FOLDER + m_recordStamp + "_stem" + std::to_string(n++) + "_" + clean + ".wav";
+            };
+            if (m_mainMix && !m_mainMix->stem.start(stemPath(m_mainMix->name), fmt, m_sampleRate))
+                std::cerr << "[Bridge] could not create the stem for '" << m_mainMix->name << "'\n";
+            for (auto& g : m_groups)
+                if (!g.mix->stem.start(stemPath(g.mix->name), fmt, m_sampleRate))
+                    std::cerr << "[Bridge] could not create the stem for '" << g.mix->name << "'\n";
+        }
     }
     m_recordWriterRunning.store(true, std::memory_order_relaxed);
     m_recordWriterThread = std::thread(&CoreSynthesisBridge::recordWriterLoop, this);
@@ -829,6 +891,17 @@ void CoreSynthesisBridge::stopRecording() {
     // file" -- the tail of the take is never truncated.
     m_recordWriterRunning.store(false, std::memory_order_release);
     if (m_recordWriterThread.joinable()) m_recordWriterThread.join();
+    if (m_takeStems) {
+        // No block is inside a push any more (engineMutex was taken above).
+        std::vector<lepp_rec::GroupMix*> mixes;
+        {
+            std::lock_guard<std::mutex> engineLock(engineMutex);
+            if (m_mainMix) mixes.push_back(m_mainMix);
+            for (auto& g : m_groups) mixes.push_back(g.mix);
+        }
+        for (auto* m : mixes) m->stem.stop();
+        m_takeStems = false;
+    }
 
     if (uint64_t dropped = m_recordDroppedSamples.load(std::memory_order_relaxed); dropped > 0) {
         std::cout << "[Bridge] recording: " << dropped << " sample(s) dropped "

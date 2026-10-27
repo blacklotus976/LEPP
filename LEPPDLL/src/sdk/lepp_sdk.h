@@ -304,6 +304,68 @@ LEPP_SDK_API int       lepp_looper_peaks(LeppRuntime* rt, int layer, long long s
 // Writes the loop (all audible layers) to `path`. format: LeppSampleFormat.
 LEPP_SDK_API int       lepp_looper_export(LeppRuntime* rt, const char* path, int format);
 
+// ── Engine groups ────────────────────────────────────────────────────────
+// Several engines playing at once, e.g. the guitar (main engine, group 0)
+// with a piano behind it. Each extra group has its own engine, its own input
+// (an input can feed only ONE group), its own effect chain and its own mixer
+// strip. Group 0 is always the main engine/input selected above.
+LEPP_SDK_API int         lepp_group_add(LeppRuntime* rt, const char* engineName, const char* inputName); // id > 0, or 0
+LEPP_SDK_API int         lepp_group_remove(LeppRuntime* rt, int groupId);
+LEPP_SDK_API int         lepp_group_count(LeppRuntime* rt);                 // extra groups (not counting group 0)
+LEPP_SDK_API int         lepp_group_id(LeppRuntime* rt, int index);         // id of the index-th extra group
+LEPP_SDK_API int         lepp_group_set_engine(LeppRuntime* rt, int groupId, const char* engineName);
+LEPP_SDK_API int         lepp_group_set_input(LeppRuntime* rt, int groupId, const char* inputName); // "None" = no input
+LEPP_SDK_API const char* lepp_group_engine(LeppRuntime* rt, int groupId);   // valid until the next call
+LEPP_SDK_API const char* lepp_group_input(LeppRuntime* rt, int groupId);
+LEPP_SDK_API int         lepp_group_input_owner(LeppRuntime* rt, const char* inputName); // group using it, -1 = free
+// Mixer strip (groupId 0 = the main engine). gain: linear 0..2, pan: -1..1.
+LEPP_SDK_API void        lepp_group_set_gain(LeppRuntime* rt, int groupId, float gain);
+LEPP_SDK_API float       lepp_group_gain(LeppRuntime* rt, int groupId);
+LEPP_SDK_API void        lepp_group_set_pan(LeppRuntime* rt, int groupId, float pan);
+LEPP_SDK_API float       lepp_group_pan(LeppRuntime* rt, int groupId);
+LEPP_SDK_API void        lepp_group_set_mute(LeppRuntime* rt, int groupId, int muted);
+LEPP_SDK_API int         lepp_group_mute(LeppRuntime* rt, int groupId);
+LEPP_SDK_API void        lepp_group_set_solo(LeppRuntime* rt, int groupId, int solo);
+LEPP_SDK_API int         lepp_group_solo(LeppRuntime* rt, int groupId);
+LEPP_SDK_API float       lepp_group_peak(LeppRuntime* rt, int groupId, int channel);  // 0 = L, 1 = R; decays per read
+// The group engine's own channels (sub-channels), shown under the group.
+LEPP_SDK_API int         lepp_group_channel_count(LeppRuntime* rt, int groupId);
+LEPP_SDK_API void        lepp_group_set_channel_muted(LeppRuntime* rt, int groupId, int channel, int muted);
+LEPP_SDK_API int         lepp_group_engine_ui(LeppRuntime* rt, int groupId, int action);  // like lepp_component_ui
+LEPP_SDK_API int         lepp_group_input_ui(LeppRuntime* rt, int groupId, int action);
+// Effects into a group's own chain (groupId 0 = same as lepp_effect_add).
+LEPP_SDK_API int         lepp_effect_add_to_group(LeppRuntime* rt, int groupId, const char* effectName);
+LEPP_SDK_API int         lepp_effect_add_vst3_to_group(LeppRuntime* rt, int groupId, const char* vst3Path, const char* className);
+
+// ── Metronome ────────────────────────────────────────────────────────────
+// Heard on the output, never recorded (added after the recording tap).
+LEPP_SDK_API void  lepp_metronome_set_enabled(LeppRuntime* rt, int on);
+LEPP_SDK_API int   lepp_metronome_enabled(LeppRuntime* rt);
+LEPP_SDK_API void  lepp_metronome_set_bpm(LeppRuntime* rt, float bpm);              // 20..400
+LEPP_SDK_API float lepp_metronome_bpm(LeppRuntime* rt);
+LEPP_SDK_API void  lepp_metronome_set_beats_per_bar(LeppRuntime* rt, int beats);    // 1..16
+LEPP_SDK_API int   lepp_metronome_beats_per_bar(LeppRuntime* rt);
+LEPP_SDK_API void  lepp_metronome_set_gain(LeppRuntime* rt, float gain);            // 0..1
+LEPP_SDK_API float lepp_metronome_gain(LeppRuntime* rt);
+LEPP_SDK_API int   lepp_metronome_beat(LeppRuntime* rt);                            // beat in bar now, -1 = off
+
+// ── Takes ────────────────────────────────────────────────────────────────
+// A take = the mix WAV + note log (like lepp_start_recording_format) and,
+// with stems = 1, one WAV per engine group (pre-fader, after its effects),
+// named <stamp>_stem<N>_<engine>.wav next to it in lepp_recording_folder().
+// countInBars > 0 counts in on the metronome; the take starts on the downbeat.
+LEPP_SDK_API int         lepp_take_start(LeppRuntime* rt, int format, int countInBars, int stems);
+LEPP_SDK_API void        lepp_take_stop(LeppRuntime* rt);                    // = lepp_stop_recording
+LEPP_SDK_API long long   lepp_take_frames_until_start(LeppRuntime* rt);      // > 0 while counting in
+LEPP_SDK_API const char* lepp_take_last_stamp(LeppRuntime* rt);              // "YYYYmmdd_HHMMSS" of the last take
+// Audition a WAV through the output (not recorded).
+LEPP_SDK_API int         lepp_take_play(LeppRuntime* rt, const char* wavPath);
+LEPP_SDK_API void        lepp_take_play_stop(LeppRuntime* rt);
+LEPP_SDK_API int         lepp_take_playing(LeppRuntime* rt);
+LEPP_SDK_API long long   lepp_take_play_position(LeppRuntime* rt);           // frames
+LEPP_SDK_API long long   lepp_take_play_length(LeppRuntime* rt);
+LEPP_SDK_API void        lepp_take_play_seek(LeppRuntime* rt, long long frame);
+
 // lepp.dll also exports lepp_plugin.h's five lepp_plugin_* functions for
 // all built-in components -- the main DLL is itself a loadable component DLL.
 

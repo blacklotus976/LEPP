@@ -176,6 +176,17 @@ public:
     void setLooper(lepp_rec::Looper* l) { synth.setLooper(l); }
     void stopRecording()   { synth.stopRecording(); }
     bool isRecording() const { return synth.isRecording(); }
+    bool startTake(lepp_rec::SampleFormat f, long long armFrame, bool stems) { return synth.startTake(f, armFrame, stems); }
+    long long framesUntilTakeStarts() const { return synth.framesUntilTakeStarts(); }
+    const std::string& lastTakeStamp() const { return synth.lastTakeStamp(); }
+    long long currentFrame() const { return synth.currentFrame(); }
+
+    // Engine groups + studio pieces, all owned by the Runtime (see the bridge).
+    void setGroups(lepp_rec::GroupMix* mainMix, const std::vector<CoreSynthesisBridge::Group>& groups) {
+        synth.setGroups(mainMix, groups);
+    }
+    void setMetronome(lepp_rec::Metronome* m) { synth.setMetronome(m); }
+    void setTakePlayer(lepp_rec::TakePlayer* p) { synth.setTakePlayer(p); }
 
     int getSampleRate() const { return synth.sampleRate(); }
     size_t addEffectStage(std::unique_ptr<ISoundEffect> fx,

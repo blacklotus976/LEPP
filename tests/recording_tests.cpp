@@ -19,6 +19,13 @@
 #include "Looper.h"
 #include "WavFormat.h"
 #include "AmpEffect.h"
+#include "CoreSynthesisBridge.h"
+#include "ENGINES_PARAMS.h"
+#include "Studio.h"
+#include "EqEffect.h"
+#include <tlhelp32.h>
+#include <map>
+#include <memory>
 
 using lepp_rec::Looper;
 static int g_fail = 0;
@@ -384,11 +391,162 @@ static void testHalfBand() {
     }
 }
 
+// ── Engine groups, armed takes, stems, metronome, take playback ───────────
+// A constant-output engine makes every expected sample exact.
+class ConstEngine : public IMusicEngine {
+public:
+    explicit ConstEngine(float v) : m_v(v) {}
+    bool init(const std::map<std::string, std::string>&) override { return true; }
+    bool noteOn(const std::string&, std::optional<double>) override { return true; }
+    void noteOff(const std::string&) override {}
+    void renderBuffer(float* out, size_t frames, long long) override { for (size_t i = 0; i < frames * 2; ++i) out[i] = m_v; }
+    void shutdown() override {}
+    int getChannelCount() const override { return 1; }
+    std::string getChannelName(int) const override { return "const"; }
+    void setChannelPreset(int, int) override {}
+    int getChannelPreset(int) const override { return 0; }
+    void setChannelVolume(int, float) override {}
+    float getChannelVolume(int) const override { return 1.0f; }
+    void setChannelMute(int, bool) override {}
+    bool getChannelMute(int) const override { return false; }
+private:
+    float m_v;
+};
+
+static std::vector<float> readWav(const std::string& path, unsigned& ch) {
+    unsigned rate = 0; drwav_uint64 n = 0;
+    float* d = drwav_open_file_and_read_pcm_frames_f32(path.c_str(), &ch, &rate, &n, nullptr);
+    std::vector<float> v;
+    if (d) { v.assign(d, d + n * ch); drwav_free(d, nullptr); }
+    return v;
+}
+
+static void testStudio() {
+    std::printf("\n[studio: engine groups, armed take, stems, metronome, take playback]\n");
+    namespace fs = std::filesystem;
+    const fs::path dir = fs::temp_directory_path() / "lepp_studio_test";
+    fs::remove_all(dir); fs::create_directories(dir);
+    RECORDING_STORING_FOLDER = dir.string() + "\\";
+    NOTES_RECORDING_STORING_FOLDER = dir.string() + "\\";
+
+    const std::map<std::string, std::string> params = {{"sample_rate", std::to_string(SR)}};
+    CoreSynthesisBridge mainB, pianoB;
+    mainB.init(std::make_unique<ConstEngine>(0.1f), params);
+    pianoB.init(std::make_unique<ConstEngine>(0.2f), params);
+    lepp_rec::GroupMix mainMix, pianoMix;
+    mainMix.name = "guitar"; pianoMix.name = "piano";
+    mainB.setGroups(&mainMix, {{&pianoB, &pianoMix}});
+
+    std::vector<float> buf(10000 * 2);
+    auto render = [&](unsigned long frames) { mainB.render(buf.data(), frames); };
+    auto all = [&](unsigned long frames, float v) {
+        for (size_t i = 0; i < frames * 2; ++i) if (std::fabs(buf[i] - v) > 1e-5f) return false;
+        return true;
+    };
+
+    render(BLOCK);
+    CHECK(all(BLOCK, 0.3f), "two groups play together: 0.1 + 0.2 = %.3f", buf[0]);
+    render(10000);
+    CHECK(all(10000, 0.3f), "a block larger than the group chunk (10000 frames) mixes completely");
+    pianoMix.mute.store(true); render(BLOCK);
+    CHECK(all(BLOCK, 0.1f), "mute on the piano group leaves the guitar (%.3f)", buf[0]);
+    pianoMix.mute.store(false); pianoMix.solo.store(true); render(BLOCK);
+    CHECK(all(BLOCK, 0.2f), "solo on the piano group silences the guitar (%.3f)", buf[0]);
+    pianoMix.solo.store(false);
+    mainMix.pan.store(-1.0f); render(BLOCK);
+    CHECK(std::fabs(buf[0] - (0.1f * 1.41421356f + 0.2f)) < 1e-4f && std::fabs(buf[1] - 0.2f) < 1e-4f,
+          "pan hard left: L %.4f R %.4f", buf[0], buf[1]);
+    mainMix.pan.store(0.0f);
+
+    // Armed take: starts 1000 frames into the future, mid-block, with stems
+    // and the metronome running (the click must not reach any file).
+    lepp_rec::Metronome met;
+    met.enabled.store(true); met.bpm.store(240.0f); met.anchorFrame.store(mainB.currentFrame());
+    mainB.setMetronome(&met);
+    const long long arm = mainB.currentFrame() + 1000;
+    CHECK(mainB.startTake(lepp_rec::SampleFormat::Float32, arm, true), "take armed");
+    long long rendered = 0;
+    bool heardClick = false;
+    while (mainB.currentFrame() < arm + 48000) {
+        const long long before = mainB.currentFrame();
+        render(BLOCK);
+        for (int i = 0; i < BLOCK * 2; ++i) if (std::fabs(buf[i] - 0.3f) > 1e-3f) heardClick = true;
+        if (before + BLOCK > arm) rendered += std::min<long long>(BLOCK, before + BLOCK - arm);
+    }
+    const std::string stamp = mainB.lastTakeStamp();
+    mainB.stopRecording();
+    CHECK(heardClick, "the click is heard on the output");
+
+    std::string mixPath, stem1, stem2;
+    for (auto& e : fs::directory_iterator(dir)) {
+        const std::string n = e.path().filename().string();
+        if (n.rfind(stamp + "_recording", 0) == 0 && e.path().extension() == ".wav") mixPath = e.path().string();
+        if (n.rfind(stamp + "_stem1_guitar", 0) == 0) stem1 = e.path().string();
+        if (n.rfind(stamp + "_stem2_piano", 0) == 0) stem2 = e.path().string();
+    }
+    unsigned ch = 0;
+    auto mix = readWav(mixPath, ch);
+    CHECK(!mix.empty() && (long long)mix.size() / 2 == rendered, "mix starts exactly at the armed frame: %lld frames (expected %lld)",
+          (long long)mix.size() / 2, rendered);
+    bool clean = !mix.empty();
+    for (float s : mix) if (std::fabs(s - 0.3f) > 1e-6f) { clean = false; break; }
+    CHECK(clean, "mix holds both groups and NO click");
+    auto s1 = readWav(stem1, ch), s2 = readWav(stem2, ch);
+    bool s1ok = s1.size() == mix.size(), s2ok = s2.size() == mix.size();
+    for (float s : s1) if (std::fabs(s - 0.1f) > 1e-6f) { s1ok = false; break; }
+    for (float s : s2) if (std::fabs(s - 0.2f) > 1e-6f) { s2ok = false; break; }
+    CHECK(s1ok, "stem 1 (guitar) is the guitar alone, same length (%zu samples)", s1.size());
+    CHECK(s2ok, "stem 2 (piano) is the piano alone, same length (%zu samples)", s2.size());
+
+    // Take playback adds the take on top of the live groups (and is not recorded).
+    met.enabled.store(false);
+    lepp_rec::TakePlayer player;
+    std::string err;
+    CHECK(player.load(stem2, SR, err), "take loads for audition");
+    mainB.setTakePlayer(&player);
+    player.play();
+    render(BLOCK); render(BLOCK);
+    CHECK(all(BLOCK, 0.5f), "audition: live 0.3 + take 0.2 = %.3f", buf[0]);
+
+    mainB.setTakePlayer(nullptr);
+    mainB.setMetronome(nullptr);
+    mainB.setGroups(nullptr, {});
+    fs::remove_all(dir);
+}
+
+// Several effect screens open at once: one lepp_fxui.exe per screen.
+// Opens real windows, so it only runs with LEPP_UI_TEST=1.
+static int countFxUi() {
+    int n = 0;
+    HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+    PROCESSENTRY32 pe{}; pe.dwSize = sizeof(pe);
+    for (BOOL ok = Process32First(snap, &pe); ok; ok = Process32Next(snap, &pe))
+        if (_stricmp(pe.szExeFile, "lepp_fxui.exe") == 0) ++n;
+    CloseHandle(snap);
+    return n;
+}
+static void testManyScreens() {
+    if (!std::getenv("LEPP_UI_TEST")) return;
+    std::printf("\n[effect screens: amp + EQ + EQ open together]\n");
+    const int before = countFxUi();
+    AmpEffect amp; EqEffect eq1, eq2;
+    amp.init({}, SR); eq1.init({}, SR); eq2.init({}, SR);
+    amp.showUI(); eq1.showUI(); eq2.showUI();
+    std::this_thread::sleep_for(std::chrono::seconds(3));
+    const int open = countFxUi() - before;
+    CHECK(open == 3, "three screens running at once (%d lepp_fxui.exe)", open);
+    amp.hideUI(); eq1.hideUI(); eq2.hideUI();
+    std::this_thread::sleep_for(std::chrono::milliseconds(500));
+    CHECK(countFxUi() == before, "all three close cleanly");
+}
+
 int main() {
     testHalfBand();
     testLoopLengthAndPlayback();
     testWavFormats();
     testAmpAliasing();
+    testStudio();
+    testManyScreens();
     std::printf(g_fail ? "\n%d check(s) FAILED\n" : "\nall checks passed\n", g_fail);
     return g_fail;
 }

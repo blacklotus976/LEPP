@@ -385,7 +385,7 @@ void ControlPanel::selectSlotEffect(EffectSlot& slot, const std::string& name) {
                         "If the plugin moved, add it again with \"Browse VST3...\".", false);
             return;
         }
-        const int vid = v ? lepp_effect_add_vst3(m_rt, v->path.c_str(), v->cls.c_str()) : 0;
+        const int vid = v ? lepp_effect_add_vst3_to_group(m_rt, m_chainGroup, v->path.c_str(), v->cls.c_str()) : 0;
         if (!vid) {
             slot.effectName.clear();
             notifyMismatch(v ? lastError() : "Unknown VST3 effect '" + cls + "'.");
@@ -397,7 +397,7 @@ void ControlPanel::selectSlotEffect(EffectSlot& slot, const std::string& name) {
         return;
     }
 
-    int id = lepp_effect_add(m_rt, name.c_str());
+    int id = lepp_effect_add_to_group(m_rt, m_chainGroup, name.c_str());
     if (!id) {
         const std::string err = lastError();
         slot.effectName.clear();
@@ -411,28 +411,40 @@ void ControlPanel::addChainStage() {
     EffectStage stage;
     stage.parallelSlots = 1;
     stage.slots.resize(1);
-    m_chain.push_back(std::move(stage));
+    chain().push_back(std::move(stage));
 }
 
 void ControlPanel::removeChainStage(size_t idx) {
-    if (idx >= m_chain.size()) return;
-    for (auto& slot : m_chain[idx].slots) clearSlot(slot);
-    m_chain.erase(m_chain.begin() + (std::ptrdiff_t)idx);
+    if (idx >= chain().size()) return;
+    for (auto& slot : chain()[idx].slots) clearSlot(slot);
+    chain().erase(chain().begin() + (std::ptrdiff_t)idx);
 }
 
 void ControlPanel::adjustParallelSlots(size_t idx, int delta) {
-    if (idx >= m_chain.size()) return;
-    int newVal = m_chain[idx].parallelSlots + delta;
+    if (idx >= chain().size()) return;
+    int newVal = chain()[idx].parallelSlots + delta;
     if (newVal < 1) newVal = 1;
     if (newVal > 16) newVal = 16;
-    m_chain[idx].parallelSlots = newVal;
-    syncStageSlots(m_chain[idx]);
+    chain()[idx].parallelSlots = newVal;
+    syncStageSlots(chain()[idx]);
 }
 
 
 void ControlPanel::drawEffectChain() {
     ImGui::TextColored(ImVec4(0.6f, 0.8f, 1.0f, 1.0f), "SOUND EFFECT CHAIN");
-    ImGui::TextDisabled("Each stage can have multiple parallel slots (one per channel).");
+    ImGui::SameLine();
+    // Which group's chain is being edited ("FX" in ENGINE GROUPS picks it too).
+    ImGui::SetNextItemWidth(320);
+    if (ImGui::BeginCombo("##chainGroup", groupLabel(m_chainGroup).c_str())) {
+        if (ImGui::Selectable(groupLabel(0).c_str(), m_chainGroup == 0)) m_chainGroup = 0;
+        for (int i = 0, n = lepp_group_count(m_rt); i < n; ++i) {
+            const int id = lepp_group_id(m_rt, i);
+            if (ImGui::Selectable(groupLabel(id).c_str(), m_chainGroup == id)) m_chainGroup = id;
+        }
+        ImGui::EndCombo();
+    }
+    ImGui::TextDisabled("Effects here process only this group (e.g. the amp on the guitar, not on the piano). "
+                        "Add stages in the order the sound goes through them -- an EQ before and another after the amp is just three stages.");
     ImGui::Separator();
 
     std::vector<std::string> effectNames = nameList(lepp_sound_effect_count, lepp_sound_effect_name);
@@ -443,12 +455,12 @@ void ControlPanel::drawEffectChain() {
     ImGui::BeginChild("ChainScroll", ImVec2(0, std::max(160.0f, ImGui::GetContentRegionAvail().y - 60.0f)), true,
                       ImGuiWindowFlags_HorizontalScrollbar);
 
-    if (m_chain.empty()) {
+    if (chain().empty()) {
         ImGui::TextDisabled("No stages. Add one below.");
     }
 
-    for (size_t i = 0; i < m_chain.size(); ++i) {
-        auto& stage = m_chain[i];
+    for (size_t i = 0; i < chain().size(); ++i) {
+        auto& stage = chain()[i];
         syncStageSlots(stage);
 
         ImGui::PushID((int)i);
@@ -515,7 +527,7 @@ void ControlPanel::drawEffectChain() {
             break;   // the rest of the list shifted; draw it next frame
         }
 
-        if (i + 1 < m_chain.size()) {
+        if (i + 1 < chain().size()) {
             ImGui::SameLine();
             ImGui::TextUnformatted("->");
             ImGui::SameLine();
@@ -789,6 +801,9 @@ void ControlPanel::drawSignalFlow() {
     drawComponent("IMUSICENGINE", m_musicEngineName, engineOptions,
                   LEPP_SLOT_ENGINE, kKindEngine, true, true, true, true);
 
+    // ── ENGINE GROUPS (more engines at once + the mixer) ─────────────────
+    drawEngineGroups();
+
     // ── GAME ─────────────────────────────────────────────────────────────
     drawComponent("GAME", m_gameName, gameOptions,
                   LEPP_SLOT_GAME, kKindGame, false, true, false, false);
@@ -845,9 +860,11 @@ void ControlPanel::draw() {
     drawMemoryTile();
     ImGui::Separator();
 
-    drawSignalFlow();
+    // The recording studio is its own screen: it replaces the panel until
+    // "< Back" (the audio and every selection keep running underneath).
+    if (m_showRecorder) drawRecorderWindow();
+    else                drawSignalFlow();
     drawSettingsModal();
-    drawRecorderWindow();
     drawComponentDllPopup();
     drawErrorPopup();
     drawNotification();
@@ -1025,8 +1042,8 @@ void ControlPanel::drawComponentDllPopup() {
             p.open = false;
             if (kind == kKindEngine) {
                 swapEngine(kVst3Prefix + name);
-            } else if (p.stageIdx < m_chain.size() && p.slotIdx < m_chain[p.stageIdx].slots.size()) {
-                selectSlotEffect(m_chain[p.stageIdx].slots[p.slotIdx], kVst3Prefix + name);
+            } else if (p.stageIdx < chain().size() && p.slotIdx < chain()[p.stageIdx].slots.size()) {
+                selectSlotEffect(chain()[p.stageIdx].slots[p.slotIdx], kVst3Prefix + name);
             }
             return;
         }
@@ -1045,8 +1062,8 @@ void ControlPanel::drawComponentDllPopup() {
             case kKindEffect:
                 // Into the slot Browse DLL... was opened from; otherwise it is
                 // simply listed in every effect slot's dropdown from now on.
-                if (effectTarget && p.stageIdx < m_chain.size() && p.slotIdx < m_chain[p.stageIdx].slots.size())
-                    selectSlotEffect(m_chain[p.stageIdx].slots[p.slotIdx], name);
+                if (effectTarget && p.stageIdx < chain().size() && p.slotIdx < chain()[p.stageIdx].slots.size())
+                    selectSlotEffect(chain()[p.stageIdx].slots[p.slotIdx], name);
                 else
                     showNotification("Effect '" + name + "' added -- pick it in any effect slot.");
                 break;
