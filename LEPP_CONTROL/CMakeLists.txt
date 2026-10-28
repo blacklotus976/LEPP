@@ -50,3 +50,23 @@ add_custom_command(TARGET LEPP_ControlPanel POST_BUILD
         "${CMAKE_SOURCE_DIR}/config.json"
         "$<TARGET_FILE_DIR:LEPP_ControlPanel>"
 )
+
+# ==============================================================================
+# --- LEPP Studio: the same control panel rewritten on raylib (LEPP_Studio.exe).
+#     Built on lepp.dll's C API only, like LEPP_ControlPanel; both ship.
+# ==============================================================================
+find_package(raylib CONFIG REQUIRED)
+add_executable(LEPP_Studio
+    src/Studio/StudioMain.cpp
+    src/Studio/StudioApp.h
+    src/Studio/StudioApp.cpp
+    src/Studio/Ui.h
+    src/Studio/Ui.cpp
+    src/Studio/WinOs.h
+    src/Studio/WinOs.cpp
+)
+target_link_libraries(LEPP_Studio PRIVATE lepp raylib nlohmann_json::nlohmann_json comdlg32 shell32 ole32 psapi delayimp)
+target_link_options(LEPP_Studio PRIVATE /DELAYLOAD:lepp.dll)
+target_include_directories(LEPP_Studio PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/Studio
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/ControlPanel)
