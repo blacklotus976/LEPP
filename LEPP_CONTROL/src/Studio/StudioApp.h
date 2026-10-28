@@ -34,6 +34,7 @@ private:
     // effects the app added, per group (0 = main)
     struct Fx { int id = 0; std::string name; };
     std::map<int, std::vector<Fx>> m_fx;
+    std::map<int, std::map<int, std::vector<Fx>>> m_chFx;   // per group, per channel
     std::map<int, bool> m_showChannels;
     std::map<int, std::vector<bool>> m_channelMuted;
     std::string m_newEngine = "SoundFontEngine", m_newInput = "None";
@@ -79,6 +80,7 @@ private:
     int fxRows(int groupId, float fxWidth) const;
     float laneHeight(int groupId, float laneWidth) const;
     void drawAddLane(float x, float y, float w);
+    void drawConsole(Rectangle r, const std::vector<int>& groupIds);
     void drawStudio(Rectangle r);
     void drawTransport(Rectangle r);
     void drawTimeline(Rectangle r);

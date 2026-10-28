@@ -372,6 +372,21 @@ public:
         }
     }
 
+    // Per-channel rendering (per-channel effects): every MIDI channel into
+    // its own buffer, with the same soft-pedal volume glide as renderBuffer().
+    bool canRenderChannels() const override { return true; }
+    bool renderChannels(float* const* outs, int n, size_t frameCount, long long) override {
+        std::lock_guard<std::recursive_mutex> lock(engineMutex);
+        if (!synth || n <= 0) { for (int c = 0; c < n; ++c) std::fill(outs[c], outs[c] + frameCount * 2, 0.0f); return true; }
+        tsf_render_float_channels(synth, outs, n, (int)frameCount);
+        const float targetMult = pedalSoft ? softVolumeDrop : 1.0f;
+        for (size_t i = 0; i < frameCount; ++i) {
+            smoothedVolumeMult = (0.999f * smoothedVolumeMult) + (0.001f * targetMult);
+            for (int c = 0; c < n; ++c) { outs[c][i * 2] *= smoothedVolumeMult; outs[c][i * 2 + 1] *= smoothedVolumeMult; }
+        }
+        return true;
+    }
+
     void shutdown() override {
         std::lock_guard<std::recursive_mutex> lock(engineMutex);
         // if (synth) {

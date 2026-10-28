@@ -138,6 +138,15 @@ public:
     // No engine implements this yet.
     virtual bool renderChannel(int /*channel*/, float* /*outputBuffer*/, size_t /*frameCount*/) { return false; }
 
+    // Every channel at once, each into its OWN stereo buffer: outs[c] holds
+    // 2*frameCount interleaved floats for channel c (0..channelCount-1),
+    // overwritten. This is what per-channel effects use: the bridge renders
+    // the channels apart, runs each channel's effects, then sums them.
+    // Engines that cannot split their output keep the defaults.
+    virtual bool canRenderChannels() const { return false; }
+    virtual bool renderChannels(float* const* /*outs*/, int /*channelCount*/, size_t /*frameCount*/,
+                                long long /*globalSampleCounter*/) { return false; }
+
     // ── Raw event path (external/SDK callers) ───────────────────────────────
     // Internal callers (inputs, translation layers, games -- all in this same
     // binary) keep using the typed noteOn/noteOff overloads above; they know

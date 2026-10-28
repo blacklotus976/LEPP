@@ -455,6 +455,7 @@ CoreSynthesisBridge::EffectStageHandle CoreSynthesisBridge::addEffectStage(
     std::lock_guard<std::mutex> lock(engineMutex);
     size_t id = m_nextEffectStageId++;
     effects.push_back({id, channelIndex, std::move(fx)});
+    refreshChannelFx();
     return {id};
 }
 
@@ -468,6 +469,7 @@ void CoreSynthesisBridge::removeEffectStage(EffectStageHandle handle) {
             [&](const EffectEntry& e) { return e.id != handle.id; });
         std::move(it, effects.end(), std::back_inserter(removed));
         effects.erase(it, effects.end());
+        refreshChannelFx();
     }
     for (auto& e : removed) { e.fx->hideUI(); e.fx->hideChannelUI(); }   // screens first, then destroy
 }
@@ -640,11 +642,14 @@ void CoreSynthesisBridge::render(float* outputBuffer, unsigned long frameCount) 
     // did implicitly), instead of dropping them.
     if (activeEngine) drainNoteCommands();
     if (activeEngine) {
-        activeEngine->renderBuffer(outputBuffer, frameCount, blockStart);
+        // Per-channel effects need the channels apart; otherwise one mix.
+        const bool split = m_hasChannelFx && activeEngine->canRenderChannels() && renderSplit(outputBuffer, frameCount, blockStart);
+        if (!split) activeEngine->renderBuffer(outputBuffer, frameCount, blockStart);
         // Post-render insert chain (amp, etc.). Empty == None == no-op.
-        // This is group 0's chain: other engine groups have their own (in
+        // This is this group's chain: other engine groups have their own (in
         // their own bridge), so the guitar amp never colours the piano.
-        for (auto& entry : effects) entry.fx->process(outputBuffer, frameCount);
+        // Per-channel stages already ran inside renderSplit().
+        for (auto& entry : effects) if (!entry.channelIndex) entry.fx->process(outputBuffer, frameCount);
     } else {
         std::memset(outputBuffer, 0, frameCount * 2 * sizeof(float));
     }
@@ -674,6 +679,27 @@ void CoreSynthesisBridge::render(float* outputBuffer, unsigned long frameCount) 
     // auditioned take ever ends up inside a recording.
     if (m_metronome)  m_metronome->process(outputBuffer, frameCount, blockStart, m_sampleRate);
     if (m_takePlayer && !baseIn) m_takePlayer->process(outputBuffer, frameCount, blockStart);
+}
+
+bool CoreSynthesisBridge::renderSplit(float* out, unsigned long frameCount, long long blockStart) {
+    const int n = std::min(kMaxSplitChannels, activeEngine->getChannelCount());
+    if (n <= 0) return false;
+    float* ptrs[kMaxSplitChannels];
+    for (int c = 0; c < n; ++c) ptrs[c] = m_split.data() + (size_t)c * kSplitChunk * 2;
+    for (unsigned long done = 0; done < frameCount; done += (unsigned long)kSplitChunk) {
+        const size_t len = std::min<size_t>(kSplitChunk, frameCount - done);
+        if (!activeEngine->renderChannels(ptrs, n, len, blockStart + (long long)done)) {
+            if (done == 0) return false;   // engine declined: caller renders the plain mix
+            std::memset(out + done * 2, 0, (frameCount - done) * 2 * sizeof(float));
+            return true;
+        }
+        for (auto& e : effects)
+            if (e.channelIndex && *e.channelIndex >= 0 && *e.channelIndex < n) e.fx->process(ptrs[*e.channelIndex], len);
+        float* o = out + done * 2;
+        std::memcpy(o, ptrs[0], len * 2 * sizeof(float));
+        for (int c = 1; c < n; ++c) { const float* p = ptrs[c]; for (size_t i = 0; i < len * 2; ++i) o[i] += p[i]; }
+    }
+    return true;
 }
 
 void CoreSynthesisBridge::mixGroups(float* out, unsigned long frameCount, long long recOffset, long long takeOffset) {

@@ -333,6 +333,19 @@ LEPP_SDK_API int         lepp_group_channel_count(LeppRuntime* rt, int groupId);
 LEPP_SDK_API void        lepp_group_set_channel_muted(LeppRuntime* rt, int groupId, int channel, int muted);
 LEPP_SDK_API int         lepp_group_engine_ui(LeppRuntime* rt, int groupId, int action);  // like lepp_component_ui
 LEPP_SDK_API int         lepp_group_input_ui(LeppRuntime* rt, int groupId, int action);
+// Translation layer between a group's input and its engine ("None" = off).
+LEPP_SDK_API int         lepp_group_set_layer(LeppRuntime* rt, int groupId, const char* layerName);
+LEPP_SDK_API const char* lepp_group_layer(LeppRuntime* rt, int groupId);
+LEPP_SDK_API int         lepp_group_layer_ui(LeppRuntime* rt, int groupId, int action);
+// GraphicsInfo taps one group's engine at a time; picking a group moves it there.
+LEPP_SDK_API int         lepp_set_graphics_group(LeppRuntime* rt, int groupId);
+LEPP_SDK_API int         lepp_graphics_group(LeppRuntime* rt);
+// Per-channel effects: an effect on ONE channel of a group's engine, run on
+// that channel alone before the channels are summed. 1 if the engine can
+// split its channels (e.g. SoundFontEngine); otherwise such effects are idle.
+LEPP_SDK_API int         lepp_group_can_split_channels(LeppRuntime* rt, int groupId);
+LEPP_SDK_API int         lepp_effect_add_to_channel(LeppRuntime* rt, int groupId, int channel, const char* effectName);
+LEPP_SDK_API int         lepp_effect_add_vst3_to_channel(LeppRuntime* rt, int groupId, int channel, const char* vst3Path, const char* className);
 // Effects into a group's own chain (groupId 0 = same as lepp_effect_add).
 LEPP_SDK_API int         lepp_effect_add_to_group(LeppRuntime* rt, int groupId, const char* effectName);
 LEPP_SDK_API int         lepp_effect_add_vst3_to_group(LeppRuntime* rt, int groupId, const char* vst3Path, const char* className);

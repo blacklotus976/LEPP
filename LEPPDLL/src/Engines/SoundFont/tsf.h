@@ -194,6 +194,9 @@ TSFDEF int tsf_active_voice_count(tsf* f);
 //   flag_mixing: if 0 clear the buffer first, otherwise mix into existing data
 TSFDEF void tsf_render_short(tsf* f, short* buffer, int samples, int flag_mixing CPP_DEFAULT0);
 TSFDEF void tsf_render_float(tsf* f, float* buffer, int samples, int flag_mixing CPP_DEFAULT0);
+// LEPP: each MIDI channel into its own buffer (buffers[ch], same layout as
+// tsf_render_float, cleared first). Voices on channels >= numBuffers go to the last one.
+TSFDEF void tsf_render_float_channels(tsf* f, float* const* buffers, int numBuffers, int samples);
 
 // Higher level channel based functions, set up channel parameters
 //   channel: channel number
@@ -1742,6 +1745,22 @@ TSFDEF void tsf_render_float(tsf* f, float* buffer, int samples, int flag_mixing
 	for (; v != vEnd; v++)
 		if (v->playingPreset != -1)
 			tsf_voice_render(f, v, buffer, samples);
+}
+
+TSFDEF void tsf_render_float_channels(tsf* f, float* const* buffers, int numBuffers, int samples)
+{
+	struct tsf_voice *v = f->voices, *vEnd = v + f->voiceNum;
+	int i;
+	if (numBuffers <= 0) return;
+	for (i = 0; i < numBuffers; i++) TSF_MEMSET(buffers[i], 0, (f->outputmode == TSF_MONO ? 1 : 2) * sizeof(float) * samples);
+	for (; v != vEnd; v++)
+		if (v->playingPreset != -1)
+		{
+			int ch = v->playingChannel;
+			if (ch < 0) ch = 0;
+			if (ch >= numBuffers) ch = numBuffers - 1;
+			tsf_voice_render(f, v, buffers[ch], samples);
+		}
 }
 
 static void tsf_channel_setup_voice(tsf* f, struct tsf_voice* v)

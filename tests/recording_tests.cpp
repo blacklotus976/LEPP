@@ -652,6 +652,45 @@ static void testLoopsIntoTake() {
     br.setTakePlayer(nullptr); br.setTakeRecorder(nullptr); br.setGroups(nullptr, {});
 }
 
+// ── Per-channel effects: the channels are rendered apart ──────────────────
+class TwoChannelEngine : public ConstEngine {
+public:
+    TwoChannelEngine() : ConstEngine(0.3f) {}
+    int getChannelCount() const override { return 2; }
+    bool canRenderChannels() const override { return true; }
+    bool renderChannels(float* const* outs, int n, size_t frames, long long) override {
+        for (size_t i = 0; i < frames * 2; ++i) { outs[0][i] = 0.1f; if (n > 1) outs[1][i] = 0.2f; }
+        return true;
+    }
+};
+class GainFx : public ISoundEffect {
+public:
+    explicit GainFx(float g) : m_g(g) {}
+    bool init(const std::map<std::string, std::string>&, int) override { return true; }
+    bool init(const std::map<std::string, std::string>&) override { return true; }
+    void process(float* b, size_t n) override { for (size_t i = 0; i < n * 2; ++i) b[i] *= m_g; }
+    const char* name() const override { return "gain"; }
+private:
+    float m_g;
+};
+static void testChannelFx() {
+    std::printf("\n[per-channel effects: channel 2 x2, then the group chain x0.5]\n");
+    const std::map<std::string, std::string> params = {{"sample_rate", std::to_string(SR)}};
+    CoreSynthesisBridge br;
+    br.init(std::make_unique<TwoChannelEngine>(), params);
+    std::vector<float> buf(2 * 5000);
+    br.render(buf.data(), BLOCK);
+    CHECK(std::fabs(buf[0] - 0.3f) < 1e-6f, "no channel effects: the plain mix (%.3f)", buf[0]);
+    br.addEffectStage(std::make_unique<GainFx>(2.0f), 1);
+    br.render(buf.data(), BLOCK);
+    CHECK(std::fabs(buf[0] - 0.5f) < 1e-6f, "channel 2 doubled alone: 0.1 + 0.4 = %.3f", buf[0]);
+    br.addEffectStage(std::make_unique<GainFx>(0.5f));
+    br.render(buf.data(), 5000);   // > one split chunk
+    bool all = true;
+    for (size_t i = 0; i < 10000; ++i) if (std::fabs(buf[i] - 0.25f) > 1e-6f) all = false;
+    CHECK(all, "then the group chain on the sum: 0.5 x 0.5 = 0.25 over 5000 frames (%.3f)", buf[9999]);
+}
+
 // Several effect screens open at once: one lepp_fxui.exe per screen.
 // Opens real windows, so it only runs with LEPP_UI_TEST=1.
 static int countFxUi() {
@@ -782,6 +821,7 @@ int main() {
     testStudio();
     testClips();
     testLoopsIntoTake();
+    testChannelFx();
     testManyScreens();
     std::printf(g_fail ? "\n%d check(s) FAILED\n" : "\nall checks passed\n", g_fail);
     return g_fail;

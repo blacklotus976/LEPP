@@ -93,7 +93,8 @@ void Runtime::restoreStashedGraphics(StashedGraphics& g) {
 
 std::unique_ptr<IMusicEngine> Runtime::maybeWrapGraphics(std::unique_ptr<IMusicEngine> engine,
                                                           const std::string& engineName,
-                                                          std::string& outMismatchMsg) {
+                                                          std::string& outMismatchMsg, int forGroup) {
+    if (forGroup != m_graphicsGroup) return engine;   // GraphicsInfo taps another group
     bool graphicsOn = m_graphicsInfoEnabled
                    && !m_graphicsInfoImplName.empty()
                    && m_graphicsInfoImplName != "None"
@@ -146,7 +147,7 @@ std::unique_ptr<IMusicEngine> Runtime::maybeWrapGraphics(std::unique_ptr<IMusicE
 // API/rate is reopened so the runtime is never left silent by a rate change.
 std::string Runtime::installAudioAPI(const std::string& name, int rate) {
     saveEffectSettings();   // the current effect instances are about to be retired
-    teardownGraphics();
+    if (graphicsOnMain()) teardownGraphics();   // a group's tap lives on (groups outlive the API)
     auto attempt = [&](const std::string& apiName, int r, std::unique_ptr<IAudioAPI>& out) -> std::string {
         auto api = ComponentRegistry::createAudioAPI(apiName);
         if (!api) return "Unknown audio API '" + apiName + "'.";
@@ -242,10 +243,10 @@ std::string Runtime::setMusicEngine(const std::string& name) {
     std::unique_ptr<IMusicEngine> engine = ComponentRegistry::createMusicEngine(name);
     if (!engine) return "Unknown engine '" + name + "'.";
 
-    StashedGraphics old = stashGraphics();
+    StashedGraphics old = graphicsOnMain() ? stashGraphics() : StashedGraphics{};
     std::string mismatchMsg;
     engine = maybeWrapGraphics(std::move(engine), name, mismatchMsg);
-    if (!engine) { restoreStashedGraphics(old); repointGame(); return mismatchMsg.empty() ? ("Engine '" + name + "' failed.") : mismatchMsg; }
+    if (!engine) { if (graphicsOnMain()) restoreStashedGraphics(old); repointGame(); return mismatchMsg.empty() ? ("Engine '" + name + "' failed.") : mismatchMsg; }
     if (!mismatchMsg.empty()) std::cerr << "[Runtime] " << mismatchMsg << std::endl;
 
     auto musicParams = ComponentRegistry::defaultParamsFor("MUSIC_ENGINES", name);
@@ -257,7 +258,7 @@ std::string Runtime::setMusicEngine(const std::string& name) {
         // The new engine failed and was discarded (the old one had to stop
         // first: two engines never run at once). Rebuild the previous engine.
         retireStashedGraphics(old);
-        teardownGraphics();
+        if (graphicsOnMain()) teardownGraphics();
         const std::string err = "Engine '" + name + "' failed to init — keeping previous.";
         restorePreviousEngine();
         return err;
@@ -281,15 +282,15 @@ std::string Runtime::setMusicEngineVst3(const std::string& path, const LEPP_VST3
     std::unique_ptr<IMusicEngine> engine = ComponentRegistry::createVst3MusicEngine(path, classInfo);
     if (!engine) return "Failed to load VST3 instrument '" + classInfo.name + "'.";
 
-    StashedGraphics old = stashGraphics();
+    StashedGraphics old = graphicsOnMain() ? stashGraphics() : StashedGraphics{};
     std::string mismatchMsg;
     engine = maybeWrapGraphics(std::move(engine), name, mismatchMsg);
-    if (!engine) { restoreStashedGraphics(old); repointGame(); return mismatchMsg.empty() ? ("VST3 engine '" + name + "' failed.") : mismatchMsg; }
+    if (!engine) { if (graphicsOnMain()) restoreStashedGraphics(old); repointGame(); return mismatchMsg.empty() ? ("VST3 engine '" + name + "' failed.") : mismatchMsg; }
     if (!mismatchMsg.empty()) std::cerr << "[Runtime] " << mismatchMsg << std::endl;
 
     if (!m_api->swapEngine(std::move(engine), {})) {
         retireStashedGraphics(old);    // rebuild the previous engine (see setMusicEngine)
-        teardownGraphics();
+        if (graphicsOnMain()) teardownGraphics();
         const std::string err = "VST3 engine '" + name + "' failed to init — keeping previous.";
         restorePreviousEngine();
         return err;
@@ -310,6 +311,7 @@ std::string Runtime::setLayer(const std::string& name) {
     if (!newLayer) return "Unknown translation layer '" + name + "'.";
     if (m_layer) { closeScreens(m_layer.get()); m_retiredLayers.push_back(std::move(m_layer)); }
     m_layer = std::move(newLayer);
+    m_layerName = name;
     return "";
 }
 
@@ -535,8 +537,30 @@ std::string Runtime::setMusicEngineVst3ByName(const std::string& vst3Path, const
 }
 
 std::string Runtime::reapplyGraphics() {
+    if (!graphicsOnMain()) {
+        EngineGroup* g = findGroup(m_graphicsGroup);
+        if (!g) { m_graphicsGroup = 0; return reapplyGraphics(); }
+        closeScreens(g->bridge ? g->bridge->getActiveEngine() : nullptr);
+        const std::string err = buildGroupEngine(*g, g->engineName);   // re-wrapped (or unwrapped) here
+        repointGame();
+        return err;
+    }
     if (m_musicEngineIsVst3) return setMusicEngineVst3(m_vst3EnginePath, m_vst3EngineClass);
     return setMusicEngine(m_musicEngineName);
+}
+
+std::string Runtime::setGraphicsGroup(int id) {
+    if (id != 0 && !findGroup(id)) return "No engine group " + std::to_string(id) + ".";
+    if (id == m_graphicsGroup) return reapplyGraphics();
+    const int prev = m_graphicsGroup;
+    // 1. the old source gives the tap back (rebuilt untapped)
+    m_graphicsGroup = -1;                       // nobody is tapped while switching
+    teardownGraphics();
+    if (prev == 0) { if (m_musicEngineIsVst3) setMusicEngineVst3(m_vst3EnginePath, m_vst3EngineClass); else setMusicEngine(m_musicEngineName); }
+    else if (EngineGroup* g = findGroup(prev)) { closeScreens(g->bridge ? g->bridge->getActiveEngine() : nullptr); buildGroupEngine(*g, g->engineName); }
+    // 2. the new one is rebuilt tapped
+    m_graphicsGroup = id;
+    return reapplyGraphics();
 }
 
 // ── Effect chain ─────────────────────────────────────────────────────────
@@ -582,32 +606,34 @@ std::unique_ptr<ISoundEffect> Runtime::createEffect(const EffectEntry& e, std::s
     return nullptr;
 }
 
-size_t Runtime::addEffect(const std::string& name, std::string& err, int group) {
+size_t Runtime::addEffect(const std::string& name, std::string& err, int group, int channel) {
     LeppScreensPaused paused;
     if (!m_api) { err = "No audio API running."; return 0; }
     EngineGroup* g = group ? findGroup(group) : nullptr;
     if (group && !g) { err = "No engine group " + std::to_string(group) + "."; return 0; }
-    EffectEntry e; e.name = name; e.group = group;
+    EffectEntry e; e.name = name; e.group = group; e.channel = channel;
     auto fx = createEffect(e, err);
     if (!fx) return 0;
     e.id = m_nextEffectId++;
     e.raw = fx.get();
-    e.stage = g ? g->bridge->addEffectStage(std::move(fx)).id : m_api->addEffectStage(std::move(fx));
+    const std::optional<int> ch = channel >= 0 ? std::optional<int>(channel) : std::nullopt;
+    e.stage = g ? g->bridge->addEffectStage(std::move(fx), ch).id : m_api->addEffectStage(std::move(fx), ch);
     m_effects.push_back(e);
     return e.id;
 }
 
-size_t Runtime::addEffectVst3(const std::string& vst3Path, const std::string& className, std::string& err, int group) {
+size_t Runtime::addEffectVst3(const std::string& vst3Path, const std::string& className, std::string& err, int group, int channel) {
     LeppScreensPaused paused;
     if (!m_api) { err = "No audio API running."; return 0; }
     EngineGroup* g = group ? findGroup(group) : nullptr;
     if (group && !g) { err = "No engine group " + std::to_string(group) + "."; return 0; }
-    EffectEntry e; e.name = className; e.vst3Path = vst3Path; e.group = group;
+    EffectEntry e; e.name = className; e.vst3Path = vst3Path; e.group = group; e.channel = channel;
     auto fx = createEffect(e, err);
     if (!fx) return 0;
     e.id = m_nextEffectId++;
     e.raw = fx.get();
-    e.stage = g ? g->bridge->addEffectStage(std::move(fx)).id : m_api->addEffectStage(std::move(fx));
+    const std::optional<int> ch = channel >= 0 ? std::optional<int>(channel) : std::nullopt;
+    e.stage = g ? g->bridge->addEffectStage(std::move(fx), ch).id : m_api->addEffectStage(std::move(fx), ch);
     m_effects.push_back(e);
     return e.id;
 }
@@ -697,7 +723,7 @@ void Runtime::rebuildEffects() {
         std::string err;
         auto fx = m_api ? createEffect(e, err) : nullptr;
         e.raw = fx.get();
-        e.stage = fx ? m_api->addEffectStage(std::move(fx)) : 0;
+        e.stage = fx ? m_api->addEffectStage(std::move(fx), e.channel >= 0 ? std::optional<int>(e.channel) : std::nullopt) : 0;
         if (!e.stage) std::cerr << "[Runtime] effect '" << e.name << "' could not be re-created: " << err << std::endl;
     }
 }
@@ -1015,6 +1041,15 @@ std::map<std::string, std::string> Runtime::engineParams(const std::string& engi
 std::string Runtime::buildGroupEngine(EngineGroup& g, const std::string& engineName) {
     auto engine = ComponentRegistry::createMusicEngine(engineName);
     if (!engine) return "Unknown engine '" + engineName + "'.";
+    if (g.id == m_graphicsGroup && m_graphicsInfoEnabled) {
+        // This group feeds GraphicsInfo: a fresh tap (the old one is retired,
+        // still alive until the old engine is gone -- flushPendingDestroy()).
+        teardownGraphics();
+        std::string msg;
+        engine = maybeWrapGraphics(std::move(engine), engineName, msg, g.id);
+        if (!msg.empty()) std::cerr << "[Runtime] " << msg << std::endl;
+        if (!engine) return "Engine '" + engineName + "' failed (GraphicsInfo).";
+    }
     const int rate = m_api ? m_api->getSampleRate() : SAMPLE_RATE;
     if (!g.bridge) {
         auto bridge = std::make_unique<CoreSynthesisBridge>();
@@ -1036,8 +1071,8 @@ std::string Runtime::buildGroupEngine(EngineGroup& g, const std::string& engineN
 void Runtime::dispatchToGroup(EngineGroup& g, const InputEvent& ev_in) {
     if (!g.bridge) return;
     InputEvent ev = ev_in;
-    if (m_layer) {
-        try { m_layer->transform(ev); }
+    if (g.layer) {   // this group's own translation layer
+        try { g.layer->transform(ev); }
         catch (...) { return; }
     }
     const float vel = ev.velocity127 * (1.0f / 127.0f);
@@ -1107,6 +1142,13 @@ bool Runtime::removeGroup(int id) {
         if ((*it)->id != id) continue;
         EngineGroup& g = **it;
         if (g.input) { g.input->stop(); closeScreens(g.input.get()); }
+        if (g.layer) closeScreens(g.layer.get());
+        if (m_graphicsGroup == id) {   // it fed GraphicsInfo: switch it off (the retired tap outlives its engine)
+            if (m_game) m_game->setGraphicsInfo(nullptr);
+            m_graphicsInfoEnabled = false;
+            m_graphicsGroup = 0;
+            teardownGraphics();
+        }
         // Its effects: settings saved, then forgotten (they die with the bridge).
         saveEffectSettings();
         m_effects.erase(std::remove_if(m_effects.begin(), m_effects.end(),
@@ -1136,6 +1178,35 @@ std::string Runtime::setGroupInput(int id, const std::string& inputName) {
     EngineGroup* g = findGroup(id);
     if (!g) return "No engine group " + std::to_string(id) + ".";
     return buildGroupInput(*g, inputName);
+}
+
+std::string Runtime::setGroupLayer(int id, const std::string& name) {
+    if (id == 0) { std::string err = setLayer(name); return err; }
+    LeppScreensPaused paused;
+    EngineGroup* g = findGroup(id);
+    if (!g) return "No engine group " + std::to_string(id) + ".";
+    std::unique_ptr<ITranslationLayer> l;
+    if (!name.empty() && name != "None") {
+        l = ComponentRegistry::createTranslationLayer(name);
+        if (!l) return "Unknown translation layer '" + name + "'.";
+    }
+    // The input thread may be inside transform() on the old one: retire it, freed later.
+    if (g->layer) { closeScreens(g->layer.get()); m_retiredLayers.push_back(std::move(g->layer)); }
+    g->layer = std::move(l);
+    g->layerName = g->layer ? name : "None";
+    return "";
+}
+std::string Runtime::groupLayerName(int id) const {
+    if (id == 0) return m_layerName.empty() ? std::string("None") : m_layerName;
+    EngineGroup* g = findGroup(id); return g ? g->layerName : std::string();
+}
+ITranslationLayer* Runtime::groupLayer(int id) const {
+    if (id == 0) return m_layer.get();
+    EngineGroup* g = findGroup(id); return g ? g->layer.get() : nullptr;
+}
+bool Runtime::groupCanSplitChannels(int id) const {
+    IMusicEngine* e = groupEngine(id);
+    return e && e->canRenderChannels();
 }
 
 std::vector<int> Runtime::groupIds() const {
@@ -1186,7 +1257,7 @@ void Runtime::rebuildGroupsForRate() {
             std::string ferr;
             auto fx = createEffect(e, ferr);
             e.raw = fx.get();
-            e.stage = fx ? g->bridge->addEffectStage(std::move(fx)).id : 0;
+            e.stage = fx ? g->bridge->addEffectStage(std::move(fx), e.channel >= 0 ? std::optional<int>(e.channel) : std::nullopt).id : 0;
         }
     }
 }

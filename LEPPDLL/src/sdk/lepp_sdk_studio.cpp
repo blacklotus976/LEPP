@@ -25,7 +25,7 @@ int applyUi(IVisualizable* v, int action) {
     return v->isUIVisible() ? 1 : 0;
 }
 
-thread_local std::string t_engine, t_input, t_stamp, t_takeStamp, t_info, t_trackName, t_clipName, t_source;
+thread_local std::string t_layer, t_engine, t_input, t_stamp, t_takeStamp, t_info, t_trackName, t_clipName, t_source;
 } // namespace
 
 // ── Engine groups ────────────────────────────────────────────────────────
@@ -294,3 +294,34 @@ int       lepp_arr_muted(LeppRuntime* rt, int id)                   { auto* c = 
 void      lepp_arr_set_gain(LeppRuntime* rt, int id, float g)       { if (auto* c = clipOf(rt, id)) c->gain.store(std::clamp(g, 0.0f, 2.0f)); }
 float     lepp_arr_gain(LeppRuntime* rt, int id)                    { auto* c = clipOf(rt, id); return c ? c->gain.load() : 0.0f; }
 void      lepp_arr_play(LeppRuntime* rt)                            { if (rt) rt->rt.arrPlay(); }
+
+// ── Per-group layer, GraphicsInfo source, per-channel effects ────────────
+int lepp_group_set_layer(LeppRuntime* rt, int id, const char* name) {
+    if (!rt) return 0;
+    return done(rt, rt->rt.setGroupLayer(id, name ? name : "None"));
+}
+const char* lepp_group_layer(LeppRuntime* rt, int id) { t_layer = rt ? rt->rt.groupLayerName(id) : ""; return t_layer.c_str(); }
+int lepp_group_layer_ui(LeppRuntime* rt, int id, int action) {
+    return rt ? applyUi(dynamic_cast<IVisualizable*>(rt->rt.groupLayer(id)), action) : -1;
+}
+int lepp_set_graphics_group(LeppRuntime* rt, int id) { return rt ? done(rt, rt->rt.setGraphicsGroup(id)) : 0; }
+int lepp_graphics_group(LeppRuntime* rt) { return rt ? rt->rt.graphicsGroup() : 0; }
+int lepp_group_can_split_channels(LeppRuntime* rt, int id) { return (rt && rt->rt.groupCanSplitChannels(id)) ? 1 : 0; }
+int lepp_effect_add_to_channel(LeppRuntime* rt, int id, int channel, const char* name) {
+    if (!rt) return 0;
+    if (!name || channel < 0) return fail(rt, "lepp_effect_add_to_channel: bad effect name or channel.");
+    std::string err;
+    const size_t fx = rt->rt.addEffect(name, err, id, channel);
+    if (!fx) return fail(rt, err);
+    ok(rt);
+    return (int)fx;
+}
+int lepp_effect_add_vst3_to_channel(LeppRuntime* rt, int id, int channel, const char* path, const char* cls) {
+    if (!rt) return 0;
+    if (!path || !cls || channel < 0) return fail(rt, "lepp_effect_add_vst3_to_channel: bad arguments.");
+    std::string err;
+    const size_t fx = rt->rt.addEffectVst3(path, cls, err, id, channel);
+    if (!fx) return fail(rt, err);
+    ok(rt);
+    return (int)fx;
+}

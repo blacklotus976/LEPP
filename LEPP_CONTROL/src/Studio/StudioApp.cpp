@@ -82,7 +82,14 @@ void StudioApp::demoSetup() {
     addEffect(0, "cabinet");
     addEffect(0, "eq");
     const int g = lepp_group_id(m_rt, 0);
-    if (g) addEffect(g, "eq");
+    if (g) {
+        addEffect(g, "eq");
+        m_showChannels[g] = true;
+        const int f = lepp_effect_add_to_channel(m_rt, g, 0, "amp");
+        if (f) m_chFx[g][0].push_back({ f, "amp" }); else fail();
+        const int f2 = lepp_effect_add_to_channel(m_rt, g, 9, "eq");
+        if (f2) m_chFx[g][9].push_back({ f2, "eq" });
+    }
     lepp_metronome_set_enabled(m_rt, 1);
     // a short take so the studio page has something to show
     lepp_take_start_overdub(m_rt, 0, 1, 0);
@@ -172,9 +179,9 @@ void StudioApp::frame() {
     if (const char* in = lepp_current_input(m_rt); in && *in) m_input = in;
 
     const float W = (float)GetScreenWidth(), H = (float)GetScreenHeight();
-    ClearBackground(T.bg);
-    drawSidebar({ 0, 0, 210, H });
-    const Rectangle body{ 210, 0, W - 210, H };
+    ui::room({ 0, 0, W, H });
+    drawSidebar({ 0, 0, 200, H });
+    const Rectangle body{ 200, 0, W - 200, H };
     switch (m_page) {
         case Page::Flow:    drawFlow(body); break;
         case Page::Studio:  drawStudio(body); break;
@@ -184,358 +191,446 @@ void StudioApp::frame() {
 }
 
 void StudioApp::drawSidebar(Rectangle r) {
-    DrawRectangleRec(r, T.side);
-    DrawLine((int)(r.x + r.width), 0, (int)(r.x + r.width), (int)r.height, T.border);
-    ui::text("LEPP", 26, 24, 34, T.text, true);
-    ui::text("STUDIO", 112, 38, 15, T.accent, true);
-    ui::text("modular audio engine", 26, 64, 13, T.faint);
+    ui::woodCheek(r);
+    // the brand plate
+    const Rectangle plate{ 14, 16, r.width - 28, 70 };
+    ui::rackPanel(plate, true);
+    ui::text("LEPP", plate.x + 26, plate.y + 12, 34, Color{ 30, 30, 32, 255 }, true);
+    ui::engrave("studio", plate.x + 28, plate.y + 48, 10, Color{ 40, 40, 44, 255 });
+    ui::led({ plate.x + plate.width - 26, plate.y + 24 }, lepp_get_sample_rate(m_rt) > 0, T.good, 4);
+    ui::engrave("power", plate.x + plate.width - 52, plate.y + 36, 8, Color{ 40, 40, 44, 255 });
 
     struct Item { Page p; const char* label; const char* hint; };
     const Item items[] = {
-        { Page::Flow,    "Flow",    "engines, inputs, effects, mix" },
+        { Page::Flow,    "Rack",    "inputs, engines, effects, mixer" },
         { Page::Studio,  "Studio",  "record, loops, takes" },
         { Page::Library, "Library", "plugins, settings, help" },
     };
     float y = 110;
     for (const auto& it : items) {
-        const Rectangle b{ 12, y, r.width - 24, 54 };
-        const bool on = m_page == it.p, h = ui::hovered(b);
-        if (on || h) ui::card(b, on ? T.card : ui::withAlpha(T.card, 0.5f), 0.2f);
-        if (on) DrawRectangleRounded({ b.x, b.y + 12, 4, b.height - 24 }, 1.0f, 4, T.accent);
-        // icon
-        const Vector2 ic{ b.x + 26, b.y + 27 };
-        const Color icc = on ? T.accent : T.dim;
-        if (it.p == Page::Flow) { for (int k = 0; k < 3; ++k) DrawRectangleRounded({ ic.x - 9, ic.y - 9 + k * 7.0f, 18, 4 }, 1.0f, 4, icc); }
-        else if (it.p == Page::Studio) ui::iconRec(ic, 18, on ? T.rec : T.dim);
-        else { DrawRectangleRounded({ ic.x - 9, ic.y - 9, 8, 8 }, 0.3f, 4, icc); DrawRectangleRounded({ ic.x + 1, ic.y - 9, 8, 8 }, 0.3f, 4, icc);
-               DrawRectangleRounded({ ic.x - 9, ic.y + 1, 8, 8 }, 0.3f, 4, icc); DrawRectangleRounded({ ic.x + 1, ic.y + 1, 8, 8 }, 0.3f, 4, icc); }
-        ui::text(it.label, b.x + 50, b.y + 8, 19, on ? T.text : T.dim, true);
-        ui::text(it.hint, b.x + 50, b.y + 31, 12, T.faint);
-        if (h && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) m_page = it.p;
-        y += 62;
+        const Rectangle b{ 14, y, r.width - 28, 58 };
+        const bool on = m_page == it.p;
+        ui::rackPanel(b);
+        ui::led({ b.x + 24, b.y + 29 }, on, T.accent, 4.5f);
+        ui::engrave(it.label, b.x + 40, b.y + 14, 15, on ? T.text : T.dim);
+        ui::text(it.hint, b.x + 40, b.y + 34, 11, T.faint);
+        if (ui::hovered(b) && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) m_page = it.p;
+        y += 66;
     }
 
-    // status at the bottom
-    const float by = r.height - 150;
-    ui::card({ 12, by, r.width - 24, 136 }, T.panel, 0.1f);
+    // status: a little LCD
+    const Rectangle st{ 14, r.height - 156, r.width - 28, 140 };
+    ui::rackPanel(st);
+    const Rectangle d{ st.x + 12, st.y + 26, st.width - 24, st.height - 38 };
+    ui::lcd(d);
     const bool rec = lepp_is_recording(m_rt) != 0;
     const int sr = lepp_get_sample_rate(m_rt);
-    ui::iconRec({ 30, by + 22 }, 12, rec ? (std::fmod(GetTime(), 1.0) < 0.6 ? T.rec : ui::withAlpha(T.rec, 0.3f)) : T.faint);
-    ui::text(rec ? "RECORDING" : (lepp_take_playing(m_rt) ? "PLAYING" : "idle"), 44, by + 13, 15, rec ? T.rec : T.dim, true);
-    ui::text(sr > 0 ? (std::to_string(sr) + " Hz  -  " + m_api) : "no audio output", 22, by + 40, 14, sr > 0 ? T.dim : T.bad);
-    ui::text(std::to_string(lepp_group_count(m_rt) + 1) + " engine group(s)", 22, by + 62, 14, T.dim);
     char b[64];
-    snprintf(b, sizeof(b), "takes in RAM  %.1f MB", lepp_take_memory_bytes(m_rt) / 1048576.0);
-    ui::text(b, 22, by + 84, 14, T.dim);
-    snprintf(b, sizeof(b), "process  %.0f MB", os::processMemoryBytes() / 1048576.0);
-    ui::text(b, 22, by + 106, 14, T.faint);
+    ui::lcdText(rec ? "* REC" : (lepp_take_playing(m_rt) ? "> PLAY" : "  IDLE"), { d.x + 8, d.y + 4, d.width, 18 }, 15, rec ? T.bad : T.lcdText);
+    ui::lcdText(sr > 0 ? std::to_string(sr) + " Hz" : "NO OUTPUT", { d.x + 8, d.y + 24, d.width, 18 }, 14, T.lcdText);
+    snprintf(b, sizeof(b), "%d GROUP%s", lepp_group_count(m_rt) + 1, lepp_group_count(m_rt) ? "S" : "");
+    ui::lcdText(b, { d.x + 8, d.y + 42, d.width, 18 }, 14, T.lcdText);
+    snprintf(b, sizeof(b), "RAM %.0f MB", lepp_take_memory_bytes(m_rt) / 1048576.0 + 0.5);
+    ui::lcdText(b, { d.x + 8, d.y + 60, d.width, 18 }, 14, T.lcdText);
+    snprintf(b, sizeof(b), "PROC %.0f MB", os::processMemoryBytes() / 1048576.0);
+    ui::lcdText(b, { d.x + 8, d.y + 78, d.width, 18 }, 14, ui::withAlpha(T.lcdText, 0.6f));
 }
 
 void StudioApp::drawHeader(Rectangle r, const char* title, const char* subtitle) {
-    ui::text(title, r.x + 28, r.y + 20, 30, T.text, true);
-    ui::text(subtitle, r.x + 30 + ui::textWidth(title, 30, true) + 16, r.y + 33, 15, T.dim);
+    ui::engrave(title, r.x + 28, r.y + 20, 22, T.text);
+    ui::text(subtitle, r.x + 30 + ui::textWidth(title, 22, true) * 1.35f + 18, r.y + 26, 14, T.dim);
 }
 
 // ═════════════════════════════════════════════════════════════════════════
-// FLOW
-// Lane layout: [INPUT] -> [ENGINE] -> [EFFECTS (wraps into rows)] -> [MIX]
+// RACK (the Flow page): the output unit on top, one rack unit per engine
+// group on the left, the mixing console on the right.
+// ═════════════════════════════════════════════════════════════════════════
 namespace {
-constexpr float kInW = 210, kEngW = 250, kMixW = 280, kGap = 30, kNodeH = 72, kFxRow = 42;
-float fxWidthFor(float laneW) { return std::max(170.0f, laneW - 20 - kInW - kGap - kEngW - kGap - kGap - kMixW - 16); }
-float chipWidth(const std::string& n) { return std::min(170.0f, ui::textWidth(n, 14, true) + 50); }
+constexpr float kRowH = 74;        // the module row (input / layer / engine / graphics)
+constexpr float kPedalW = 104, kPedalH = 92, kPedalGap = 12;
+constexpr float kChanColW = 132, kChanH = 112;
+float chipWidth(const std::string& n) { (void)n; return kPedalW; }
+const Color kPedalColors[] = { { 150, 40, 36, 255 }, { 36, 92, 140, 255 }, { 42, 116, 70, 255 }, { 170, 120, 30, 255 },
+                               { 96, 60, 130, 255 }, { 40, 40, 44, 255 }, { 150, 150, 150, 255 } };
+// (chipWidth: kept for the pedal layout's width rule)
+Color pedalColor(const std::string& n) {
+    if (n == "amp")     return { 150, 38, 34, 255 };    // red
+    if (n == "eq")      return { 52, 86, 120, 255 };    // steel blue
+    if (n == "cabinet") return { 44, 44, 48, 255 };     // black tolex
+    if (n == "water")   return { 36, 110, 112, 255 };   // teal
+    unsigned h = 7;
+    for (char c : n) h = h * 31 + (unsigned char)c;
+    return kPedalColors[h % 7];
+}
 }
 
 int StudioApp::fxRows(int id, float fxW) const {
-    const float avail = fxW - 20;
-    float x = 0;
-    int rows = 1;
+    const int perRow = std::max(1, (int)((fxW - 120) / (kPedalW + kPedalGap)));
     auto it = m_fx.find(id);
-    if (it != m_fx.end())
-        for (const auto& f : it->second) {
-            const float cw = chipWidth(f.name) + 14;
-            if (x > 0 && x + cw > avail) { ++rows; x = 0; }
-            x += cw;
-        }
-    if (x > 0 && x + 110 > avail) ++rows;   // "+ effect" goes on a row of its own
-    return rows;
+    const int n = it == m_fx.end() ? 0 : (int)it->second.size();
+    return std::max(1, (n + perRow) / perRow);   // +1: the "add" slot
 }
 
 float StudioApp::laneHeight(int id, float laneW) const {
+    float h = 44 + kRowH + 14 + fxRows(id, laneW - 60) * (kPedalH + 14) + 16;
     auto ch = m_showChannels.find(id);
-    return 150 + (fxRows(id, fxWidthFor(laneW)) - 1) * kFxRow + ((ch != m_showChannels.end() && ch->second) ? 46.0f : 0.0f);
+    if (ch != m_showChannels.end() && ch->second) {
+        const int chans = std::max(1, lepp_group_channel_count(m_rt, id));
+        const int perRow = std::max(1, (int)((laneW - 60) / (kChanColW + 8)));
+        h += 30 + ((chans + perRow - 1) / perRow) * (kChanH + 10);
+    }
+    return h;
 }
-// ═════════════════════════════════════════════════════════════════════════
+
 void StudioApp::drawFlow(Rectangle r) {
-    drawHeader(r, "Flow", "every engine group is a lane: input -> engine -> effects -> mix -> your speakers");
+    drawHeader(r, "Rack", "each engine group is a rack unit; the console mixes them into your speakers");
 
-    // ── global strip ─────────────────────────────────────────────────────
-    const Rectangle g{ r.x + 24, r.y + 70, r.width - 48, 86 };
-    ui::card(g, T.panel, 0.12f);
-    float x = g.x + 18;
-    auto label = [&](const char* l, float lx) { ui::text(l, lx, g.y + 12, 12, T.faint, true); };
+    // ── the output unit (global) ─────────────────────────────────────────
+    const Rectangle top{ r.x + 20, r.y + 60, r.width - 40, 86 };
+    ui::rackPanel(top, true);
+    const Color ink{ 34, 34, 38, 255 };
+    float x = top.x + 34;
     std::string picked;
+    auto label = [&](const char* l, float lx) { ui::engrave(l, lx, top.y + 12, 10, ink); };
 
-    label("SOUND OUTPUT", x);
-    if (ui::combo("api", { x, g.y + 34, 190, 36 }, m_api, names(lepp_audio_api_count, lepp_audio_api_name), picked)) {
+    label("sound output", x);
+    if (ui::combo("api", { x, top.y + 32, 200, 34 }, m_api, names(lepp_audio_api_count, lepp_audio_api_name), picked)) {
         if (lepp_set_audio_api(m_rt, picked.c_str())) { m_api = picked; ui::toast("Output: " + picked); } else fail();
     }
     if (lepp_component_has_ui(m_rt, LEPP_SLOT_AUDIO_API)) {
-        if (ui::button({ x + 196, g.y + 34, 44, 36 }, "...", ui::Style::Ghost)) lepp_component_ui(m_rt, LEPP_SLOT_AUDIO_API, LEPP_UI_TOGGLE);
-        ui::tooltip("Device settings (buffer size, device)");
+        const bool vis = lepp_component_ui(m_rt, LEPP_SLOT_AUDIO_API, LEPP_UI_QUERY) == 1;
+        if (ui::button({ x + 208, top.y + 32, 70, 34 }, vis ? "hide" : "show", vis ? ui::Style::Accent : ui::Style::Normal, true, 13))
+            lepp_component_ui(m_rt, LEPP_SLOT_AUDIO_API, LEPP_UI_TOGGLE);
+        ui::tooltip("The output device's own screen (device, buffer size)");
     }
-    x += 262;
+    x += 300;
 
-    label("SAMPLE RATE", x);
+    label("sample rate", x);
     const int sr = lepp_get_sample_rate(m_rt);
     const std::vector<std::string> rates = { "44100", "48000", "88200", "96000", "192000" };
-    if (ui::combo("rate", { x, g.y + 34, 120, 36 }, sr > 0 ? std::to_string(sr) : "-", rates, picked)) {
+    if (ui::combo("rate", { x, top.y + 32, 120, 34 }, sr > 0 ? std::to_string(sr) : "-", rates, picked)) {
         if (lepp_set_audio_api_sample_rate(m_rt, std::stoi(picked))) ui::toast("Sample rate: " + picked + " Hz"); else fail();
     }
-    ui::tooltip("The rate of the engines, effects and output.\nA guitar input keeps its own rate and is converted.");
-    x += 142;
+    ui::tooltip("The rate of every engine, effect and the output.\nA guitar input keeps its own rate and is converted.");
+    x += 144;
 
-    label("TRANSLATION LAYER", x);
-    if (ui::combo("layer", { x, g.y + 34, 180, 36 }, m_layer, names(lepp_translation_layer_count, lepp_translation_layer_name), picked)) {
-        if (lepp_set_translation_layer(m_rt, picked.c_str())) m_layer = picked; else fail();
-    }
-    ui::tooltip("Reshapes every input event before it reaches an engine.");
-    x += 202;
-
-    label("GAME", x);
+    label("game", x);
     std::vector<std::string> games = { "None" };
     for (const auto& n : names(lepp_game_count, lepp_game_name)) if (n != "None") games.push_back(n);
-    if (ui::combo("game", { x, g.y + 34, 190, 36 }, m_game, games, picked)) {
+    if (ui::combo("game", { x, top.y + 32, 200, 34 }, m_game, games, picked)) {
         if (lepp_set_game(m_rt, picked.c_str())) m_game = picked; else fail();
     }
-    x += 212;
-
-    if (x + 200 < g.x + g.width) {
-        label("GRAPHICSINFO", x);
-        const std::string impl = lepp_graphics_info_impl(m_rt);
-        if (ui::combo("gfx", { x, g.y + 34, 150, 36 }, impl, names(lepp_graphics_info_impl_count, lepp_graphics_info_impl_name), picked)) {
-            lepp_set_graphics_info_impl(m_rt, picked.c_str());
-            if (lepp_graphics_info_enabled(m_rt) && !lepp_reapply_graphics(m_rt)) fail();
-        }
-        bool on = lepp_graphics_info_enabled(m_rt) != 0;
-        if (ui::toggle({ x + 160, g.y + 34, 60, 36 }, "", on)) { lepp_set_graphics_info_enabled(m_rt, on); if (!lepp_reapply_graphics(m_rt)) fail(); }
-        ui::tooltip("Caches note/audio events of group 1 for games and visualisers.");
+    if (lepp_component_has_ui(m_rt, LEPP_SLOT_GAME)) {
+        const bool vis = lepp_component_ui(m_rt, LEPP_SLOT_GAME, LEPP_UI_QUERY) == 1;
+        if (ui::button({ x + 208, top.y + 32, 70, 34 }, vis ? "hide" : "show", vis ? ui::Style::Accent : ui::Style::Normal, true, 13))
+            lepp_component_ui(m_rt, LEPP_SLOT_GAME, LEPP_UI_TOGGLE);
+    }
+    x += 300;
+    if (x + 120 < top.x + top.width - 40) {
+        label("output", x);
+        const Rectangle d{ x, top.y + 32, std::min(220.0f, top.x + top.width - 40 - x), 34 };
+        ui::lcd(d);
+        ui::lcdText(sr > 0 ? m_api + "  " + std::to_string(sr / 1000) + "k" : "CLOSED", { d.x + 8, d.y, d.width - 16, d.height }, 16, sr > 0 ? T.lcdText : T.bad);
     }
 
-    // ── lanes ────────────────────────────────────────────────────────────
-    const Rectangle view{ r.x + 24, g.y + g.height + 18, r.width - 48, r.height - (g.y + g.height + 18) - 16 };
+    // ── layout: rack on the left, console on the right ───────────────────
     std::vector<int> ids = { 0 };
     for (int i = 0, n = lepp_group_count(m_rt); i < n; ++i) ids.push_back(lepp_group_id(m_rt, i));
-    float contentH = 0;
-    const float outW = 150;
-    const float laneW = view.width - outW - 70;
-    for (int id : ids) contentH += laneHeight(id, laneW) + 16;
-    contentH += 110;
-    const float off = ui::beginScroll("lanes", view, contentH);
-    float y = view.y - off;
-    std::vector<std::pair<Vector2, Color>> anchors;
-    std::vector<float> activity;
-    for (size_t i = 0; i < ids.size(); ++i) {
-        Vector2 a{};
-        y += drawLane(ids[i], view.x, y, laneW, a) + 16;
-        anchors.push_back({ a, ui::groupColor((int)i) });
-        activity.push_back(std::max(lepp_group_peak(m_rt, ids[i], 0), 0.0f));
-    }
-    drawAddLane(view.x, y, laneW);
+    const float area = r.height - (top.y + top.height + 16) - 16;
+    const float consoleW = std::min(r.width * 0.36f, std::max(260.0f, 112.0f * (float)ids.size() + 40));
+    const Rectangle rack{ r.x + 20, top.y + top.height + 16, r.width - 40 - consoleW - 16, area };
+    const Rectangle console{ rack.x + rack.width + 16, rack.y, consoleW, area };
 
-    // OUTPUT node: every lane flows into it
-    const float lanesTop = view.y - off, lanesBottom = y;
-    const Rectangle out{ view.x + view.width - outW - 8, std::max(view.y + 10, (lanesTop + lanesBottom) * 0.5f - 70), outW, 140 };
-    for (size_t i = 0; i < anchors.size(); ++i)
-        flowLine(anchors[i].first, { out.x, out.y + out.height * 0.5f }, anchors[i].second, activity[i]);
-    ui::card(out, T.panel, 0.12f);
-    ui::outline(out, T.border, 0.12f);
-    ui::text("OUTPUT", out.x + 16, out.y + 14, 12, T.faint, true);
-    ui::textBox(m_api, { out.x + 16, out.y + 32, out.width - 32, 24 }, 18, T.text, 0, true);
-    ui::text(sr > 0 ? std::to_string(sr) + " Hz" : "closed", out.x + 16, out.y + 58, 14, sr > 0 ? T.dim : T.bad);
-    // speaker icon
-    const Vector2 sp{ out.x + out.width * 0.5f, out.y + 104 };
-    DrawRectangleRounded({ sp.x - 22, sp.y - 8, 12, 16 }, 0.2f, 4, T.dim);
-    DrawTriangle({ sp.x - 10, sp.y - 8 }, { sp.x - 10, sp.y + 8 }, { sp.x + 4, sp.y + 18 }, T.dim);
-    DrawTriangle({ sp.x - 10, sp.y - 8 }, { sp.x + 4, sp.y + 18 }, { sp.x + 4, sp.y - 18 }, T.dim);
-    for (int k = 1; k <= 2; ++k) DrawRing({ sp.x + 4, sp.y }, 8.0f * k + 2, 8.0f * k + 4, -45, 45, 12, T.dim);
+    ui::rackRails(rack);
+    const Rectangle inner{ rack.x + 18, rack.y, rack.width - 36, rack.height };
+    float contentH = 0;
+    for (int id : ids) contentH += laneHeight(id, inner.width) + 8;
+    contentH += 110;
+    const float off = ui::beginScroll("rack", inner, contentH);
+    float y = inner.y - off;
+    Vector2 dummy{};
+    for (int id : ids) y += drawLane(id, inner.x, y, inner.width, dummy) + 8;
+    drawAddLane(inner.x, y, inner.width);
     ui::endScroll();
+
+    drawConsole(console, ids);
+}
+
+void StudioApp::drawConsole(Rectangle r, const std::vector<int>& ids) {
+    ui::woodCheek({ r.x, r.y, 16, r.height });
+    ui::woodCheek({ r.x + r.width - 16, r.y, 16, r.height });
+    const Rectangle desk{ r.x + 16, r.y, r.width - 32, r.height };
+    ui::rackPanel(desk);
+    ui::engrave("console", desk.x + 26, desk.y + 10, 11, T.dim);
+    const float stripW = 104;
+    const float contentW = stripW * ids.size();
+    const Rectangle view{ desk.x + 8, desk.y + 28, desk.width - 16, desk.height - 36 };
+    const float off = ui::beginHScroll("console", view, contentW);
+    for (size_t i = 0; i < ids.size(); ++i) {
+        const int id = ids[i];
+        const Color gc = ui::groupColor((int)i);
+        const Rectangle s{ view.x + i * stripW - off, view.y, stripW - 6, view.height - 10 };
+        DrawRectangleRec(s, Color{ 30, 31, 34, 255 });
+        DrawRectangleLinesEx(s, 1, Color{ 12, 12, 13, 255 });
+        ui::tape({ s.x + 6, s.y + 6, s.width - 12, 26 }, std::to_string(i + 1) + " " + groupName(id), gc);
+        char sid[32];
+        snprintf(sid, sizeof(sid), "vu%d", id);
+        const float pk = std::max(lepp_group_peak(m_rt, id, 0), lepp_group_peak(m_rt, id, 1));
+        ui::vu(sid, { s.x + 8, s.y + 40, s.width - 16, 54 }, pk);
+        float pan = lepp_group_pan(m_rt, id);
+        snprintf(sid, sizeof(sid), "pan%d", id);
+        if (ui::knob(sid, { s.x + s.width * 0.5f, s.y + 128 }, 16, pan, -1.0f, 1.0f, "pan", "pan %+.2f", 0.0f, gc)) lepp_group_set_pan(m_rt, id, pan);
+        const bool m = lepp_group_mute(m_rt, id) != 0, so = lepp_group_solo(m_rt, id) != 0;
+        if (ui::chip({ s.x + 10, s.y + 172, (s.width - 26) * 0.5f, 26 }, "MUTE", m, T.accent2)) lepp_group_set_mute(m_rt, id, !m);
+        if (ui::chip({ s.x + 16 + (s.width - 26) * 0.5f, s.y + 172, (s.width - 26) * 0.5f, 26 }, "SOLO", so, T.warn)) lepp_group_set_solo(m_rt, id, !so);
+        // fader + LED ladder
+        float db = dbOf(lepp_group_gain(m_rt, id));
+        snprintf(sid, sizeof(sid), "fad%d", id);
+        const float fy = s.y + 210, fh = std::max(120.0f, s.height - 210 - 34);
+        if (ui::fader(sid, { s.x + 10, fy, 50, fh }, db, -60.0f, 6.0f, "%.1f dB", 0.0f)) lepp_group_set_gain(m_rt, id, gainOf(db));
+        ui::meter({ s.x + 68, fy + 8, 8, fh - 16 }, lepp_group_peak(m_rt, id, 0), true);
+        ui::meter({ s.x + 80, fy + 8, 8, fh - 16 }, lepp_group_peak(m_rt, id, 1), true);
+        char lb[16];
+        snprintf(lb, sizeof(lb), db <= -59.9f ? "-INF" : "%+.1f", db);
+        const Rectangle d{ s.x + 10, s.y + s.height - 28, s.width - 20, 22 };
+        ui::lcd(d);
+        ui::lcdText(lb, d, 14, T.lcdText, 1);
+    }
+    ui::endHScroll();
 }
 
 float StudioApp::drawLane(int id, float x, float y, float w, Vector2& anchor) {
+    (void)anchor;
     const int idx = groupIndex(id);
     const Color gc = ui::groupColor(idx);
-    const bool chOpen = m_showChannels[id];
     const float h = laneHeight(id, w);
-    const float fxW = fxWidthFor(w);
-    const int rows = fxRows(id, fxW);
-    const Rectangle lane{ x, y, w, h };
-    ui::card(lane, T.panel, 0.08f);
-    DrawRectangleRounded({ x, y + 10, 5, h - 20 }, 1.0f, 4, gc);
+    const Rectangle unit{ x, y, w, h };
+    ui::rackPanel(unit);
     std::string picked;
 
-    // title
-    ui::text(std::to_string(idx + 1), x + 20, y + 12, 30, gc, true);
-    ui::text(id == 0 ? "MAIN GROUP" : "ENGINE GROUP", x + 50, y + 14, 12, T.faint, true);
-    ui::textBox(groupName(id), { x + 50, y + 28, 170, 22 }, 17, T.text, 0, true);
+    // ── tape label + remove ──────────────────────────────────────────────
+    ui::tape({ x + 30, y + 10, 230, 26 }, std::to_string(idx + 1) + "  " + groupName(id), gc);
+    ui::engrave(id == 0 ? "main group" : "engine group", x + 274, y + 17, 10, T.faint);
     if (id != 0) {
-        if (ui::button({ x + w - 40, y + 10, 28, 28 }, "x", ui::Style::Ghost)) {
+        if (ui::button({ x + w - 120, y + 8, 90, 28 }, "remove", ui::Style::Danger, true, 12)) {
             lepp_group_remove(m_rt, id);
-            m_fx.erase(id); m_channelMuted.erase(id); m_showChannels.erase(id);
+            m_fx.erase(id); m_chFx.erase(id); m_channelMuted.erase(id); m_showChannels.erase(id);
             return h;
         }
-        ui::tooltip("Remove this group (its engine, input and effects)");
+        ui::tooltip("Remove this group (its engine, input, layer and effects)");
     }
 
-    const float cy = y + 62, ch = kNodeH;
-    float cx = x + 20;
-    auto node = [&](float nx, float nw, const char* lbl) {
-        const Rectangle n{ nx, cy, nw, ch };
-        ui::card(n, T.card, 0.12f);
-        ui::text(lbl, nx + 12, cy + 8, 11, T.faint, true);
-        return n;
+    // ── module row: INPUT -> LAYER -> ENGINE -> GRAPHICSINFO ─────────────
+    const float rowY = y + 44;
+    const float modW = (w - 60 - 3 * 28) / 4.0f;
+    float mx = x + 30;
+    auto module = [&](const char* title) {
+        const Rectangle m{ mx, rowY, modW, kRowH };
+        DrawRectangleRec(m, Color{ 0, 0, 0, 60 });
+        DrawRectangleLinesEx(m, 1, Color{ 0, 0, 0, 120 });
+        ui::engrave(title, m.x + 10, m.y + 7, 10, T.dim);
+        return m;
+    };
+    auto arrow = [&](float ax) {   // patch cable between modules
+        const float cy = rowY + kRowH * 0.5f + 8;
+        ui::jack({ ax - 2, cy }, 4);
+        ui::jack({ ax + 26, cy }, 4);
+        DrawSplineSegmentBezierCubic({ ax - 2, cy }, { ax + 8, cy + 14 }, { ax + 16, cy + 14 }, { ax + 26, cy }, 3.0f, ui::mix(gc, Color{ 0, 0, 0, 255 }, 0.25f));
+    };
+    // a selector + show/hide key in a module
+    auto selector = [&](Rectangle m, const std::string& sid, const std::string& cur, const std::vector<std::string>& opts,
+                        const std::vector<std::string>* notes, int vis) {
+        const float kw = vis >= 0 ? 62.0f : 0.0f;
+        bool chosen = ui::combo(sid.c_str(), { m.x + 10, m.y + 28, m.width - 20 - (kw ? kw + 6 : 0), 34 }, cur, opts, picked, notes);
+        int toggled = 0;
+        if (vis >= 0 && ui::button({ m.x + m.width - 10 - kw, m.y + 28, kw, 34 }, vis ? "hide" : "show", vis ? ui::Style::Accent : ui::Style::Normal, true, 13))
+            toggled = 1;
+        return std::make_pair(chosen, toggled);
     };
 
     // INPUT
-    const Rectangle nIn = node(cx, kInW, "INPUT");
     {
+        const Rectangle m = module("input");
         const auto opts = inputOptions();
         std::vector<std::string> notes(opts.size());
         for (size_t i = 0; i < opts.size(); ++i) {
             const int owner = lepp_group_input_owner(m_rt, opts[i].c_str());
-            if (opts[i] != "None" && owner >= 0 && owner != id) notes[i] = "used by group " + std::to_string(groupIndex(owner) + 1);
+            if (opts[i] != "None" && owner >= 0 && owner != id) notes[i] = "group " + std::to_string(groupIndex(owner) + 1);
         }
         const std::string cur = id == 0 ? m_input : std::string(lepp_group_input(m_rt, id));
-        if (ui::combo((std::string("in") + std::to_string(id)).c_str(), { nIn.x + 10, cy + 28, kInW - 64, 34 }, cur.empty() ? "None" : cur, opts, picked, &notes)) {
-            if (id == 0) setInput(picked);
-            else if (!lepp_group_set_input(m_rt, id, picked.c_str())) fail();
-        }
         const int vis = id == 0 ? lepp_component_ui(m_rt, LEPP_SLOT_INPUT, LEPP_UI_QUERY) : lepp_group_input_ui(m_rt, id, LEPP_UI_QUERY);
-        if (vis >= 0 && ui::button({ nIn.x + kInW - 48, cy + 28, 38, 34 }, vis ? "hide" : "...", vis ? ui::Style::Accent : ui::Style::Ghost, true, 13)) {
-            if (id == 0) lepp_component_ui(m_rt, LEPP_SLOT_INPUT, LEPP_UI_TOGGLE); else lepp_group_input_ui(m_rt, id, LEPP_UI_TOGGLE);
-        }
+        auto [chosen, tog] = selector(m, "in" + std::to_string(id), cur.empty() ? "None" : cur, opts, &notes, vis);
+        if (chosen) { if (id == 0) setInput(picked); else if (!lepp_group_set_input(m_rt, id, picked.c_str())) fail(); }
+        if (tog) { if (id == 0) lepp_component_ui(m_rt, LEPP_SLOT_INPUT, LEPP_UI_TOGGLE); else lepp_group_input_ui(m_rt, id, LEPP_UI_TOGGLE); }
+        mx += modW + 28;
+        arrow(mx - 28);
     }
-    cx += kInW + kGap;
-
-    // ENGINE
-    const Rectangle nEng = node(cx, kEngW, "ENGINE");
+    // TRANSLATION LAYER
     {
-        const std::string cur = groupName(id);
-        std::vector<std::string> opts = id == 0 ? engineOptions() : names(lepp_music_engine_count, lepp_music_engine_name);
-        if (ui::combo((std::string("eng") + std::to_string(id)).c_str(), { nEng.x + 10, cy + 28, kEngW - 104, 34 }, cur, opts, picked)) {
-            if (id == 0) setEngine(picked);
-            else if (!lepp_group_set_engine(m_rt, id, picked.c_str())) fail(); else m_channelMuted.erase(id);
-        }
+        const Rectangle m = module("translation layer");
+        std::vector<std::string> opts = names(lepp_translation_layer_count, lepp_translation_layer_name);
+        if (std::find(opts.begin(), opts.end(), "None") == opts.end()) opts.insert(opts.begin(), "None");
+        const std::string cur = lepp_group_layer(m_rt, id);
+        const int vis = lepp_group_layer_ui(m_rt, id, LEPP_UI_QUERY);
+        auto [chosen, tog] = selector(m, "lay" + std::to_string(id), cur.empty() ? "None" : cur, opts, nullptr, vis);
+        if (chosen && !lepp_group_set_layer(m_rt, id, picked.c_str())) fail();
+        if (tog) lepp_group_layer_ui(m_rt, id, LEPP_UI_TOGGLE);
+        ui::tooltipFor(m, "Reshapes this group's input events before its engine sees them.");
+        mx += modW + 28;
+        arrow(mx - 28);
+    }
+    // ENGINE
+    {
+        const Rectangle m = module("engine");
+        const std::vector<std::string> opts = id == 0 ? engineOptions() : names(lepp_music_engine_count, lepp_music_engine_name);
         const int vis = id == 0 ? lepp_component_ui(m_rt, LEPP_SLOT_ENGINE, LEPP_UI_QUERY) : lepp_group_engine_ui(m_rt, id, LEPP_UI_QUERY);
-        if (vis >= 0 && ui::button({ nEng.x + kEngW - 90, cy + 28, 38, 34 }, vis ? "hide" : "...", vis ? ui::Style::Accent : ui::Style::Ghost, true, 13)) {
-            if (id == 0) lepp_component_ui(m_rt, LEPP_SLOT_ENGINE, LEPP_UI_TOGGLE); else lepp_group_engine_ui(m_rt, id, LEPP_UI_TOGGLE);
+        auto [chosen, tog] = selector(m, "eng" + std::to_string(id), groupName(id), opts, nullptr, vis);
+        if (chosen) {
+            if (id == 0) setEngine(picked);
+            else if (!lepp_group_set_engine(m_rt, id, picked.c_str())) fail();
+            m_channelMuted.erase(id); m_chFx.erase(id);
         }
-        ui::tooltip("The engine's own window");
+        if (tog) { if (id == 0) lepp_component_ui(m_rt, LEPP_SLOT_ENGINE, LEPP_UI_TOGGLE); else lepp_group_engine_ui(m_rt, id, LEPP_UI_TOGGLE); }
         const int chans = lepp_group_channel_count(m_rt, id);
         if (chans > 1) {
-            if (ui::button({ nEng.x + kEngW - 48, cy + 28, 40, 34 }, std::to_string(chans), chOpen ? ui::Style::Accent : ui::Style::Ghost, true, 14))
-                m_showChannels[id] = !chOpen;
-            ui::tooltip("Its " + std::to_string(chans) + " channels (mute each one)");
+            const bool open = m_showChannels[id];
+            if (ui::chip({ m.x + m.width - 110, m.y + 4, 100, 20 }, std::to_string(chans) + " channels", open, gc)) m_showChannels[id] = !open;
+            ui::tooltip("Show its channels: mute each one, give each its own effects");
+        }
+        mx += modW + 28;
+        arrow(mx - 28);
+    }
+    // GRAPHICSINFO (the tap games read; one group at a time)
+    {
+        const Rectangle m = module("graphicsinfo");
+        const bool here = lepp_graphics_info_enabled(m_rt) && lepp_graphics_group(m_rt) == id;
+        bool on = here;
+        if (ui::toggle({ m.x + 10, m.y + 30, 64, 30 }, "", on, T.good)) {
+            if (on) {
+                if (std::string(lepp_graphics_info_impl(m_rt)) == "None") {
+                    const auto impls = names(lepp_graphics_info_impl_count, lepp_graphics_info_impl_name);
+                    for (const auto& n : impls) if (n != "None") { lepp_set_graphics_info_impl(m_rt, n.c_str()); break; }
+                }
+                lepp_set_graphics_info_enabled(m_rt, 1);
+                if (!lepp_set_graphics_group(m_rt, id)) fail();
+            } else {
+                lepp_set_graphics_info_enabled(m_rt, 0);
+                if (!lepp_reapply_graphics(m_rt)) fail();
+            }
+        }
+        ui::tooltip("Feed this group's notes/audio to GraphicsInfo (games and visualisers).\nOnly one group at a time: switching it on here moves it.");
+        const std::string impl = lepp_graphics_info_impl(m_rt);
+        if (ui::combo(("gfx" + std::to_string(id)).c_str(), { m.x + 60, m.y + 28, m.width - 70, 34 }, here ? impl : "off",
+                      names(lepp_graphics_info_impl_count, lepp_graphics_info_impl_name), picked)) {
+            lepp_set_graphics_info_impl(m_rt, picked.c_str());
+            lepp_set_graphics_info_enabled(m_rt, picked != "None");
+            if (!lepp_set_graphics_group(m_rt, id)) fail();
         }
     }
-    cx += kEngW + kGap;
 
-    // MIX (fixed at the right of the lane)
-    const Rectangle nMix{ x + w - kMixW - 16, cy, kMixW, ch };
-
-    // EFFECTS: chips in signal order, wrapping into more rows (the lane grows)
-    const Rectangle nFx{ cx, cy, fxW, ch + (rows - 1) * kFxRow };
-    ui::card(nFx, T.card, 0.08f);
-    ui::text("EFFECTS  (in this order)", nFx.x + 12, cy + 8, 11, T.faint, true);
+    // ── pedalboard: this group's effect chain ────────────────────────────
+    const float pbY = rowY + kRowH + 14;
+    const Rectangle board{ x + 30, pbY, w - 60, fxRows(id, w - 60) * (kPedalH + 14) + 4 };
+    DrawRectangleRec(board, Color{ 24, 24, 26, 255 });
+    for (float gy = board.y + 6; gy < board.y + board.height; gy += 10) DrawLineEx({ board.x, gy }, { board.x + board.width, gy }, 1, Color{ 18, 18, 20, 255 });  // carpet
+    ui::engrave("inserts -  signal flows left to right", board.x + 10, board.y + 4, 9, T.faint);
     {
         auto& list = m_fx[id];
-        float fx = nFx.x + 10, fy = cy + 28;
+        const int perRow = std::max(1, (int)((board.width - 120) / (kPedalW + kPedalGap)));
         int removeIdx = -1;
-        for (size_t i = 0; i < list.size(); ++i) {
-            const float cw = chipWidth(list[i].name);
-            if (fx > nFx.x + 10 && fx + cw > nFx.x + nFx.width - 10) { fx = nFx.x + 10; fy += kFxRow; }
-            const Rectangle c{ fx, fy, cw, 34 };
-            const int vis = lepp_effect_ui(m_rt, list[i].id, LEPP_UI_QUERY);
-            if (ui::chip({ c.x, c.y, c.width - 26, c.height }, list[i].name, vis == 1, gc) && vis >= 0) lepp_effect_ui(m_rt, list[i].id, LEPP_UI_TOGGLE);
-            ui::tooltip(vis >= 0 ? "Click: open / close its screen" : "No screen");
-            if (ui::button({ c.x + c.width - 24, c.y + 5, 22, 24 }, "x", ui::Style::Ghost, true, 13)) removeIdx = (int)i;
-            if (i + 1 < list.size()) DrawTriangle({ c.x + c.width + 3, fy + 12 }, { c.x + c.width + 3, fy + 22 }, { c.x + c.width + 10, fy + 17 }, T.faint);
-            fx += cw + 14;
-        }
-        if (fx > nFx.x + 10 && fx + 100 > nFx.x + nFx.width - 10) { fx = nFx.x + 10; fy += kFxRow; }
-        if (removeIdx >= 0) { lepp_effect_remove(m_rt, list[(size_t)removeIdx].id); list.erase(list.begin() + removeIdx); }
-        if (ui::combo((std::string("addfx") + std::to_string(id)).c_str(), { fx, fy, 100, 34 }, "+ effect", effectOptions(), picked))
-            addEffect(id, picked);
-        ui::tooltip("Add an effect at the end of this group's chain.\nOnly this group goes through it.");
-    }
-
-    // MIX node
-    ui::card(nMix, T.card, 0.12f);
-    ui::text("MIX", nMix.x + 12, cy + 8, 11, T.faint, true);
-    {
-        float db = dbOf(lepp_group_gain(m_rt, id));
-        char sid[32];
-        snprintf(sid, sizeof(sid), "gain%d", id);
-        if (ui::slider(sid, { nMix.x + 12, cy + 32, 120, 26 }, db, -60.0f, 6.0f, "%.1f dB", false, gc)) lepp_group_set_gain(m_rt, id, gainOf(db));
-        char lb[16];
-        snprintf(lb, sizeof(lb), db <= -59.9f ? "-inf" : "%+.1f", db);
-        ui::text(lb, nMix.x + 50, cy + 8, 12, T.dim);
-        float pan = lepp_group_pan(m_rt, id);
-        snprintf(sid, sizeof(sid), "pan%d", id);
-        if (ui::knob(sid, { nMix.x + 160, cy + 38 }, 16, pan, -1.0f, 1.0f, "", "pan %.2f", 0.0f)) lepp_group_set_pan(m_rt, id, pan);
-        const bool m = lepp_group_mute(m_rt, id) != 0, s = lepp_group_solo(m_rt, id) != 0;
-        if (ui::chip({ nMix.x + 186, cy + 24, 30, 22 }, "M", m, T.accent2)) lepp_group_set_mute(m_rt, id, !m);
-        if (ui::chip({ nMix.x + 186, cy + 48, 30, 22 }, "S", s, T.warn)) lepp_group_set_solo(m_rt, id, !s);
-        const float pl = lepp_group_peak(m_rt, id, 0), pr = lepp_group_peak(m_rt, id, 1);
-        ui::meter({ nMix.x + 226, cy + 12, 10, ch - 24 }, pl, true);
-        ui::meter({ nMix.x + 240, cy + 12, 10, ch - 24 }, pr, true);
-        const float pk = std::max(pl, pr);
-        ui::text(pk > 1e-5f ? std::to_string((int)std::lround(dbOf(pk))) : "-inf", nMix.x + 256, cy + 28, 13, T.dim);
-    }
-
-    // connectors inside the lane
-    const float midY = cy + ch * 0.5f;
-    const float act = std::max(lepp_group_peak(m_rt, id, 0), 0.0f);
-    flowLine({ nIn.x + nIn.width, midY }, { nEng.x, midY }, gc, act);
-    flowLine({ nEng.x + nEng.width, midY }, { nFx.x, midY }, gc, act);
-    flowLine({ nFx.x + nFx.width, midY }, { nMix.x, midY }, gc, act);
-    anchor = { nMix.x + nMix.width + 16, midY };
-
-    // sub-channels
-    if (chOpen) {
-        const int chans = lepp_group_channel_count(m_rt, id);
-        auto& st = m_channelMuted[id];
-        st.resize((size_t)std::max(0, chans), false);
-        float sx = x + 20;
-        const float sy = y + h - 50;
-        ui::text("channels", sx, sy + 6, 12, T.faint, true);
-        sx += 70;
-        for (int c = 0; c < chans && sx < x + w - 60; ++c) {
-            if (ui::chip({ sx, sy, 44, 26 }, std::to_string(c + 1), !st[(size_t)c], gc)) {
-                st[(size_t)c] = !st[(size_t)c];
-                lepp_group_set_channel_muted(m_rt, id, c, st[(size_t)c] ? 1 : 0);
+        for (size_t i = 0; i <= list.size(); ++i) {
+            const int row = (int)i / perRow, col = (int)i % perRow;
+            const Rectangle p{ board.x + 14 + col * (kPedalW + kPedalGap), board.y + 18 + row * (kPedalH + 14), kPedalW, kPedalH - 8 };
+            if (i == list.size()) {   // the empty slot: add an effect
+                DrawRectangleRoundedLinesEx(p, 0.12f, 6, 1.5f, ui::withAlpha(T.dim, 0.5f));
+                ui::engrave("add", p.x + p.width * 0.5f - 12, p.y + 14, 10, T.faint);
+                if (ui::combo(("addfx" + std::to_string(id)).c_str(), { p.x + 6, p.y + p.height - 36, p.width - 12, 28 }, "+ fx", effectOptions(), picked))
+                    addEffect(id, picked);
+                ui::tooltip("Add an effect at the end of this group's chain (only this group goes through it)");
+                break;
             }
-            sx += 50;
+            const int vis = lepp_effect_ui(m_rt, list[i].id, LEPP_UI_QUERY);
+            const int hit = ui::stomp(p, list[i].name, vis == 1, pedalColor(list[i].name));
+            ui::tooltipFor(p, vis >= 0 ? "Click: show / hide its screen" : "This effect has no screen");
+            if (hit == 1 && vis >= 0) lepp_effect_ui(m_rt, list[i].id, LEPP_UI_TOGGLE);
+            if (hit == 2) removeIdx = (int)i;
+            if (col + 1 < perRow && i + 1 <= list.size()) {   // cable to the next pedal
+                const float cy = p.y + 30;
+                DrawSplineSegmentBezierCubic({ p.x + p.width, cy }, { p.x + p.width + 6, cy + 10 }, { p.x + p.width + kPedalGap - 6, cy + 10 },
+                                             { p.x + p.width + kPedalGap, cy }, 2.5f, Color{ 14, 14, 14, 255 });
+            }
+        }
+        if (removeIdx >= 0) { lepp_effect_remove(m_rt, list[(size_t)removeIdx].id); list.erase(list.begin() + removeIdx); }
+    }
+
+    // ── channels: mute + per-channel inserts ─────────────────────────────
+    if (m_showChannels[id]) {
+        const int chans = lepp_group_channel_count(m_rt, id);
+        const bool split = lepp_group_can_split_channels(m_rt, id) != 0;
+        float cy = board.y + board.height + 12;
+        ui::engrave("channels", x + 30, cy, 10, T.dim);
+        ui::text(split ? "each channel can have its own effects (they run on that channel alone, before the group's inserts)"
+                       : "this engine cannot split its channels: per-channel effects need e.g. SoundFontEngine",
+                 x + 110, cy - 2, 12, split ? T.faint : T.warn);
+        cy += 20;
+        auto& muted = m_channelMuted[id];
+        muted.resize((size_t)std::max(0, chans), false);
+        auto& chFx = m_chFx[id];
+        const int perRow = std::max(1, (int)((w - 60) / (kChanColW + 8)));
+        for (int c = 0; c < chans; ++c) {
+            const Rectangle col{ x + 30 + (c % perRow) * (kChanColW + 8), cy + (c / perRow) * (kChanH + 10), kChanColW, kChanH };
+            DrawRectangleRec(col, Color{ 0, 0, 0, 70 });
+            DrawRectangleLinesEx(col, 1, Color{ 0, 0, 0, 140 });
+            ui::engrave("ch " + std::to_string(c + 1), col.x + 8, col.y + 7, 10, T.dim);
+            const bool on = !muted[(size_t)c];
+            if (ui::chip({ col.x + col.width - 58, col.y + 4, 50, 20 }, on ? "ON" : "MUTE", on, on ? T.good : T.accent2)) {
+                muted[(size_t)c] = on;
+                lepp_group_set_channel_muted(m_rt, id, c, on ? 1 : 0);
+            }
+            auto& list = chFx[c];
+            float py = col.y + 30;
+            int removeIdx = -1;
+            for (size_t i = 0; i < list.size() && py + 26 < col.y + col.height - 34; ++i, py += 28) {
+                const Rectangle pr{ col.x + 6, py, col.width - 12, 24 };
+                const int vis = lepp_effect_ui(m_rt, list[i].id, LEPP_UI_QUERY);
+                if (ui::chip({ pr.x, pr.y, pr.width - 26, pr.height }, list[i].name, vis == 1, pedalColor(list[i].name)) && vis >= 0)
+                    lepp_effect_ui(m_rt, list[i].id, LEPP_UI_TOGGLE);
+                if (ui::button({ pr.x + pr.width - 22, pr.y, 22, 24 }, "x", ui::Style::Normal, true, 11)) removeIdx = (int)i;
+            }
+            if (removeIdx >= 0) { lepp_effect_remove(m_rt, list[(size_t)removeIdx].id); list.erase(list.begin() + removeIdx); }
+            if (!split) continue;
+            if (ui::combo(("chfx" + std::to_string(id) + "_" + std::to_string(c)).c_str(), { col.x + 6, col.y + col.height - 32, col.width - 12, 26 },
+                          "+ fx", effectOptions(), picked)) {
+                int fid;
+                if (picked.rfind(kVst3, 0) == 0) {
+                    const Vst3Entry* v = ControlConfig::instance().findVst3(4, picked.substr(kVst3.size()));
+                    fid = v ? lepp_effect_add_vst3_to_channel(m_rt, id, c, v->path.c_str(), v->cls.c_str()) : 0;
+                } else {
+                    fid = lepp_effect_add_to_channel(m_rt, id, c, picked.c_str());
+                }
+                if (fid) list.push_back({ fid, picked }); else fail();
+            }
         }
     }
     return h;
 }
 
 void StudioApp::drawAddLane(float x, float y, float w) {
-    const Rectangle r{ x, y, w, 86 };
-    ui::card(r, ui::withAlpha(T.panel, 0.6f), 0.12f);
-    ui::outline(r, T.border, 0.12f);
-    ui::text("ADD AN ENGINE GROUP", x + 20, y + 12, 12, T.faint, true);
-    ui::text("another engine playing at the same time (e.g. a piano behind the guitar)", x + 20, y + 30, 14, T.dim);
+    const Rectangle r{ x, y, w, 96 };
+    ui::rackPanel(r);
+    DrawRectangleRec({ x + 30, y + 14, w - 60, 68 }, Color{ 0, 0, 0, 50 });
+    ui::engrave("blank unit - add an engine group", x + 40, y + 20, 11, T.dim);
+    ui::text("another engine playing at the same time (e.g. a piano behind the guitar)", x + 40, y + 38, 13, T.faint);
     std::string picked;
-    if (ui::combo("newEng", { x + 20, y + 48 + 0, 200, 30 }, m_newEngine, names(lepp_music_engine_count, lepp_music_engine_name), picked)) m_newEngine = picked;
+    if (ui::combo("newEng", { x + 40, y + 56, 220, 30 }, m_newEngine, names(lepp_music_engine_count, lepp_music_engine_name), picked)) m_newEngine = picked;
     const auto opts = inputOptions();
     std::vector<std::string> notes(opts.size());
     for (size_t i = 0; i < opts.size(); ++i) {
         const int owner = lepp_group_input_owner(m_rt, opts[i].c_str());
-        if (opts[i] != "None" && owner >= 0) notes[i] = "used by group " + std::to_string(groupIndex(owner) + 1);
+        if (opts[i] != "None" && owner >= 0) notes[i] = "group " + std::to_string(groupIndex(owner) + 1);
     }
-    if (ui::combo("newIn", { x + 230, y + 48, 200, 30 }, m_newInput, opts, picked, &notes)) m_newInput = picked;
-    if (ui::button({ x + 440, y + 48, 120, 30 }, "+ Add group", ui::Style::Accent)) {
+    if (ui::combo("newIn", { x + 270, y + 56, 220, 30 }, m_newInput, opts, picked, &notes)) m_newInput = picked;
+    if (ui::button({ x + 500, y + 56, 150, 30 }, "install unit", ui::Style::Accent, true, 14)) {
         if (lepp_group_add(m_rt, m_newEngine.c_str(), m_newInput.c_str())) { ui::toast("Added " + m_newEngine); m_newInput = "None"; }
         else fail();
     }
@@ -556,58 +651,65 @@ void StudioApp::drawStudio(Rectangle r) {
 }
 
 void StudioApp::drawTransport(Rectangle r) {
-    ui::card(r, T.panel, 0.12f);
+    ui::rackPanel(r);
     const int sr = std::max(1, lepp_get_sample_rate(m_rt));
     const bool rec = lepp_is_recording(m_rt) != 0, playing = lepp_take_playing(m_rt) != 0;
     const long long countIn = lepp_take_frames_until_start(m_rt);
 
     // big round buttons
-    const Vector2 rc{ r.x + 56, r.y + r.height * 0.5f };
-    const Rectangle rb{ rc.x - 34, rc.y - 34, 68, 68 };
-    const bool rh = ui::hovered(rb);
-    DrawCircleV(rc, 34, rec ? ui::mix(T.rec, WHITE, rh ? 0.15f : 0.0f) : (rh ? T.cardHi : T.card));
-    DrawRing(rc, 31, 34, 0, 360, 48, rec ? T.rec : T.border);
-    if (rec) ui::iconStop(rc, 22, WHITE); else ui::iconRec(rc, 30, T.rec);
-    if (rh && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
+    // tape-deck keys: RECORD (red cap) and PLAY
+    auto deckKey = [&](Rectangle k, bool lit, Color lamp, bool enabled) {
+        const bool h = enabled && ui::hovered(k);
+        const bool down = h && IsMouseButtonDown(MOUSE_BUTTON_LEFT);
+        DrawRectangleRec({ k.x, k.y + 4, k.width, k.height }, Color{ 0, 0, 0, 150 });
+        const Rectangle c{ k.x, k.y + (down || lit ? 2.0f : 0.0f), k.width, k.height - 2 };
+        DrawRectangleGradientV((int)c.x, (int)c.y, (int)c.width, (int)c.height, h ? Color{ 236, 234, 228, 255 } : Color{ 220, 218, 212, 255 },
+                               Color{ 170, 168, 162, 255 });
+        DrawRectangleLinesEx(c, 1, Color{ 40, 40, 40, 255 });
+        ui::led({ c.x + c.width * 0.5f, c.y + 10 }, lit, lamp, 3.5f);
+        return h && IsMouseButtonPressed(MOUSE_BUTTON_LEFT);
+    };
+    const Rectangle rb{ r.x + 30, r.y + 16, 70, r.height - 32 };
+    const bool recClick = deckKey(rb, rec, T.bad, true);
+    ui::iconRec({ rb.x + rb.width * 0.5f, rb.y + rb.height * 0.6f + (rec ? 2 : 0) }, 24, T.rec);
+    if (recClick) {
         if (rec) lepp_take_stop(m_rt);
         else { lepp_take_play_stop(m_rt); if (!lepp_take_start_overdub(m_rt, m_countInBars, m_everyGroup, m_overdubMode)) fail(); }
     }
     ui::tooltipFor(rb, rec ? "Stop recording" : "Record (every active stream into RAM)");
-
-    const Vector2 pc{ r.x + 136, r.y + r.height * 0.5f };
-    const Rectangle pb{ pc.x - 28, pc.y - 28, 56, 56 };
-    const bool ph = !rec && ui::hovered(pb);
-    DrawCircleV(pc, 28, ph ? T.cardHi : T.card);
-    DrawRing(pc, 26, 28, 0, 360, 48, playing ? T.good : T.border);
-    if (playing) ui::iconStop(pc, 18, T.good); else ui::iconPlay(pc, 22, rec ? T.faint : T.text);
-    if (ph && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
+    const Rectangle pb{ rb.x + rb.width + 8, rb.y, 70, rb.height };
+    const bool playClick = deckKey(pb, playing, T.good, !rec);
+    if (playing) ui::iconStop({ pb.x + pb.width * 0.5f, pb.y + pb.height * 0.6f + 2 }, 18, Color{ 40, 40, 40, 255 });
+    else ui::iconPlay({ pb.x + pb.width * 0.5f, pb.y + pb.height * 0.6f }, 22, rec ? Color{ 130, 130, 130, 255 } : Color{ 40, 40, 40, 255 });
+    if (playClick) {
         if (playing) lepp_take_play_stop(m_rt);
         else if (lepp_arr_count(m_rt) > 0) lepp_arr_play(m_rt);
         else ui::toast("The loops are empty: add a track from TAKES or load a WAV.", T.warn);
     }
     ui::tooltipFor(pb, "Play the loops");
 
-    // time display
-    float x = r.x + 186;
+    // the counter
+    float x = pb.x + pb.width + 20;
     std::string big, small;
-    Color bc = T.text;
+    Color bc = T.lcdText;
     if (rec && countIn > 0) {
         const double fpb = sr * 60.0 / std::max(20.0f, lepp_metronome_bpm(m_rt));
-        big = "COUNT-IN " + std::to_string(std::max(1, (int)std::ceil(countIn / fpb)));
-        bc = T.warn; small = "beats to the downbeat";
+        big = "IN " + std::to_string(std::max(1, (int)std::ceil(countIn / fpb)));
+        small = "COUNT-IN";
     } else if (rec) {
         const int id = lepp_take_id(m_rt, 0);
-        big = clock((double)lepp_take_track_frames(m_rt, id, 0) / sr); bc = T.rec;
-        small = "recording " + std::to_string(lepp_take_track_count(m_rt, id)) + " streams";
+        big = clock((double)lepp_take_track_frames(m_rt, id, 0) / sr); bc = T.bad;
+        small = "REC " + std::to_string(lepp_take_track_count(m_rt, id)) + " STREAMS";
     } else if (playing) {
-        big = clock((double)lepp_take_play_position(m_rt) / sr); bc = T.good; small = "playing the loops";
+        big = clock((double)lepp_take_play_position(m_rt) / sr); small = "PLAY LOOPS";
     } else {
-        big = "0:00.00"; bc = T.faint; small = "ready";
+        big = "0:00.00"; bc = ui::withAlpha(T.lcdText, 0.55f); small = "READY";
     }
-    ui::card({ x, r.y + 14, 190, r.height - 28 }, Color{ 14, 15, 19, 255 }, 0.15f);
-    ui::text(big, x + 14, r.y + 22, 30, bc, true);
-    ui::text(small, x + 16, r.y + 60, 13, T.dim);
-    x += 210;
+    const Rectangle d{ x, r.y + 16, 200, r.height - 32 };
+    ui::lcd(d);
+    ui::lcdText(big, { d.x + 12, d.y + 4, d.width - 24, 40 }, 32, bc);
+    ui::lcdText(small, { d.x + 14, d.y + d.height - 22, d.width - 24, 18 }, 13, ui::withAlpha(T.lcdText, 0.7f));
+    x += 220;
 
     // options
     if (rec) {
@@ -671,11 +773,11 @@ void StudioApp::drawWave(int take, int track, long long start, long long frames,
 }
 
 void StudioApp::drawTimeline(Rectangle r) {
-    ui::card(r, T.panel, 0.06f);
+    ui::rackPanel(r);
     const int sr = std::max(1, lepp_get_sample_rate(m_rt));
     const int clips = lepp_arr_count(m_rt);
-    ui::text("LOOPS", r.x + 18, r.y + 14, 13, T.faint, true);
-    ui::text("what plays under the next take - drag to move, L loop, M mute", r.x + 76, r.y + 14, 13, T.dim);
+    ui::engrave("loops", r.x + 28, r.y + 14, 12, T.text);
+    ui::text("what plays under the next take - drag to move, L loop, M mute", r.x + 92, r.y + 13, 13, T.dim);
     float bx = r.x + r.width - 18;
     auto rb = [&](float w, const std::string& l, ui::Style st = ui::Style::Ghost, bool en = true) {
         bx -= w; const bool c = ui::button({ bx, r.y + 8, w, 28 }, l, st, en, 14); bx -= 8; return c;
@@ -800,7 +902,7 @@ void StudioApp::drawTimeline(Rectangle r) {
 }
 
 void StudioApp::drawTakes(Rectangle r) {
-    ui::card(r, T.panel, 0.04f);
+    ui::rackPanel(r);
     const int sr = std::max(1, lepp_get_sample_rate(m_rt));
     const bool rec = lepp_is_recording(m_rt) != 0;
     // forget ticks on deleted takes
@@ -809,7 +911,7 @@ void StudioApp::drawTakes(Rectangle r) {
         for (int i = 0, n = lepp_take_count(m_rt); i < n; ++i) ok = ok || lepp_take_id(m_rt, i) == it->first;
         it = ok ? std::next(it) : m_selected.erase(it);
     }
-    ui::text("TAKES IN RAM", r.x + 18, r.y + 14, 13, T.faint, true);
+    ui::engrave("takes in ram", r.x + 28, r.y + 14, 12, T.text);
     char b[96];
     snprintf(b, sizeof(b), "%zu ticked   -   %.1f MB in RAM   -   nothing is on disk until you STORE it", m_selected.size(),
              lepp_take_memory_bytes(m_rt) / 1048576.0);
@@ -1006,8 +1108,8 @@ void StudioApp::drawLibrary(Rectangle r) {
 
     // ── plugins ──────────────────────────────────────────────────────────
     const Rectangle p{ r.x + 24, r.y + 70, colW, r.height - 94 };
-    ui::card(p, T.panel, 0.04f);
-    ui::text("PLUGINS", p.x + 18, p.y + 16, 13, T.faint, true);
+    ui::rackPanel(p);
+    ui::engrave("plugins", p.x + 28, p.y + 16, 12, T.text);
     if (ui::button({ p.x + 18, p.y + 44, 170, 34 }, "+ VST3 instrument", ui::Style::Accent, true, 15) ||
         ui::button({ p.x + 196, p.y + 44, 150, 34 }, "+ VST3 effect", ui::Style::Accent, true, 15)) {
         const int kind = GetMouseX() < p.x + 192 ? 1 : 4;
@@ -1044,7 +1146,7 @@ void StudioApp::drawLibrary(Rectangle r) {
     const float rows = (float)(cfg.vst3Plugins.size() + cfg.componentDlls.size());
     const float off = ui::beginScroll("plugins", lv, rows * 52 + 20);
     float y = lv.y - off;
-    if (rows == 0) ui::text("Nothing added yet. Added plugins appear in the Flow page's dropdowns.", lv.x + 10, y + 10, 14, T.faint);
+    if (rows == 0) ui::text("Nothing added yet. Added plugins appear in the Rack page's selectors.", lv.x + 10, y + 10, 14, T.faint);
     int rmVst = -1, rmDll = -1;
     for (size_t i = 0; i < cfg.vst3Plugins.size(); ++i, y += 52) {
         const auto& v = cfg.vst3Plugins[i];
@@ -1070,12 +1172,12 @@ void StudioApp::drawLibrary(Rectangle r) {
 
     // ── settings + how it works ──────────────────────────────────────────
     const Rectangle s{ p.x + colW + 24, r.y + 70, colW, r.height - 94 };
-    ui::card(s, T.panel, 0.04f);
-    ui::text("RECORDINGS", s.x + 18, s.y + 16, 13, T.faint, true);
+    ui::rackPanel(s);
+    ui::engrave("recordings", s.x + 28, s.y + 16, 12, T.text);
     ui::textBox(lepp_recording_folder(), { s.x + 18, s.y + 40, s.width - 160, 26 }, 14, T.text);
     if (ui::button({ s.x + s.width - 130, s.y + 40, 112, 28 }, "open folder", ui::Style::Ghost, true, 14)) os::openInExplorer(lepp_recording_folder());
 
-    ui::text("HOW THE SOUND FLOWS", s.x + 18, s.y + 96, 13, T.faint, true);
+    ui::engrave("how the sound flows", s.x + 28, s.y + 96, 12, T.text);
     // diagram
     struct Box { const char* t; Color c; };
     const Box chain[] = { { "input", T.accent }, { "engine", T.accent }, { "effects", T.accent }, { "fader", T.accent },

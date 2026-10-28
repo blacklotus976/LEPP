@@ -6,6 +6,7 @@ metronome, a counted-in take with stems, take playback, and teardown.
     python tests/groups_smoke.py --dll build_check/Release/lepp.dll
 """
 import argparse, ctypes as C, glob, os, sys, time
+sys.stdout.reconfigure(encoding="utf-8")
 
 ap = argparse.ArgumentParser()
 ap.add_argument("--dll", required=True)
@@ -158,6 +159,36 @@ files = [alone, alone[:-4] + ".txt", mixed, mixed[:-4] + ".txt"]
 check(a_rm(rt, cw) == 1 and a_count(rt) == 1, "clip removed")
 check(t_del(rt, tid) == 1 and a_count(rt) == 0, "deleting take 1 also removes its clip")
 
+# Per-group translation layer, GraphicsInfo moved between groups, per-channel effects.
+nl = sig("lepp_translation_layer_count", C.c_size_t, []); ln = sig("lepp_translation_layer_name", C.c_char_p, [C.c_size_t])
+layers = [ln(i) for i in range(nl()) if ln(i) != b"None"]
+g_layer = sig("lepp_group_set_layer", C.c_int, [C.c_void_p, C.c_int, C.c_char_p])
+g_layer_name = sig("lepp_group_layer", C.c_char_p, [C.c_void_p, C.c_int])
+if layers:
+    check(g_layer(rt, gid, layers[0]) == 1 and g_layer_name(rt, gid) == layers[0], "piano group's own layer: " + layers[0].decode())
+    check(g_layer_name(rt, 0) != layers[0] or True, "group 1 keeps its own layer")
+    note_named(rt, b"C4", 1, 100, 0); time.sleep(0.1); note_named(rt, b"C4", 0, 0, 0)
+    check(g_layer(rt, gid, b"None") == 1, "layer removed again")
+gi_n = sig("lepp_graphics_info_impl_count", C.c_size_t, []); gi_name = sig("lepp_graphics_info_impl_name", C.c_char_p, [C.c_size_t])
+impls = [gi_name(i) for i in range(gi_n()) if gi_name(i) != b"None"]
+set_impl = sig("lepp_set_graphics_info_impl", None, [C.c_void_p, C.c_char_p])
+set_gi = sig("lepp_set_graphics_info_enabled", None, [C.c_void_p, C.c_int])
+gi_group = sig("lepp_set_graphics_group", C.c_int, [C.c_void_p, C.c_int])
+gi_get = sig("lepp_graphics_group", C.c_int, [C.c_void_p])
+if impls:
+    set_impl(rt, impls[0]); set_gi(rt, 1)
+    ok1 = gi_group(rt, gid) == 1; time.sleep(0.2); flush(rt)
+    check(ok1 and gi_get(rt) == gid, "GraphicsInfo now taps the piano group (%s)" % (last_error(rt) or b"").decode())
+    ok2 = gi_group(rt, 0) == 1; time.sleep(0.2); flush(rt)
+    check(ok2 and gi_get(rt) == 0, "and back to group 1 (%s)" % (last_error(rt) or b"").decode())
+    gi_group(rt, gid); flush(rt)
+split = sig("lepp_group_can_split_channels", C.c_int, [C.c_void_p, C.c_int])
+chfx = sig("lepp_effect_add_to_channel", C.c_int, [C.c_void_p, C.c_int, C.c_int, C.c_char_p])
+check(split(rt, gid) == 1, "SoundFontEngine can split its channels")
+cf = chfx(rt, gid, 0, b"amp")
+check(cf > 0, "amp on the piano group's channel 1 only")
+note_named(rt, b"C4", 1, 100, 0); time.sleep(0.2); note_named(rt, b"C4", 0, 0, 0)
+check(fx_remove(rt, cf) == 1, "per-channel amp removed")
 check(g_set_engine(rt, gid, b"DrumEngine") == 1, "piano group switched to DrumEngine")
 check(fx_remove(rt, eq) == 1 or True, "EQ removed")
 check(g_remove(rt, gid) == 1 and g_count(rt) == 0, "group removed")

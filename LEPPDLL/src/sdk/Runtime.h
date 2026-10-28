@@ -105,8 +105,11 @@ public:
     // failure (message in the out-param).
     // `group` picks the chain: 0 = the main engine's, otherwise that engine
     // group's own chain (the amp on the guitar group never touches the piano).
-    size_t addEffect(const std::string& name, std::string& err, int group = 0);
-    size_t addEffectVst3(const std::string& vst3Path, const std::string& className, std::string& err, int group = 0);
+    // `channel` >= 0 puts the effect on ONE channel of that group's engine
+    // (it runs on that channel alone, before the channels are summed; needs
+    // an engine that can split its channels, e.g. SoundFontEngine).
+    size_t addEffect(const std::string& name, std::string& err, int group = 0, int channel = -1);
+    size_t addEffectVst3(const std::string& vst3Path, const std::string& className, std::string& err, int group = 0, int channel = -1);
     bool   removeEffect(size_t id);
     ISoundEffect* effect(size_t id) const;   // nullptr if unknown
 
@@ -196,6 +199,15 @@ public:
     bool removeGroup(int id);
     std::string setGroupEngine(int id, const std::string& engineName);
     std::string setGroupInput(int id, const std::string& inputName);
+    // Each group has its own translation layer between its input and engine
+    // (group 0's is setLayer()). "None" = events pass unchanged.
+    std::string setGroupLayer(int id, const std::string& layerName);
+    std::string groupLayerName(int id) const;
+    ITranslationLayer* groupLayer(int id) const;
+    bool groupCanSplitChannels(int id) const;
+    // GraphicsInfo taps ONE group's engine at a time (games read that one).
+    std::string setGraphicsGroup(int id);
+    int graphicsGroup() const { return m_graphicsGroup; }
     std::vector<int> groupIds() const;
     std::string groupEngineName(int id) const;
     std::string groupInputName(int id) const;
@@ -241,7 +253,9 @@ private:
     // paths. Returns `engine` unchanged (bare) if graphics are off/mismatched.
     std::unique_ptr<IMusicEngine> maybeWrapGraphics(std::unique_ptr<IMusicEngine> engine,
                                                      const std::string& engineName,
-                                                     std::string& outMismatchMsg);
+                                                     std::string& outMismatchMsg, int forGroup = 0);
+    int m_graphicsGroup = 0;          // which group GraphicsInfo taps
+    bool graphicsOnMain() const { return m_graphicsGroup == 0; }
 
     std::unique_ptr<IInputHandler>     m_input;
     std::string m_inputName;
@@ -255,6 +269,7 @@ private:
     std::unique_ptr<lepp_rec::Looper>  m_looper = std::make_unique<lepp_rec::Looper>();
     std::unique_ptr<IAudioAPI>         m_api;
     std::unique_ptr<ITranslationLayer> m_layer;
+    std::string m_layerName = "None";
 
     std::string m_soundApiName = "PortAudio";
     std::string m_musicEngineName = "LEPPEW";
@@ -298,6 +313,8 @@ private:
         int rate = 0;                                  // the rate its engine/effects were built at
         std::unique_ptr<CoreSynthesisBridge> bridge;   // engine + note queue + effect chain
         std::unique_ptr<IInputHandler> input;
+        std::unique_ptr<ITranslationLayer> layer;   // between its input and its engine
+        std::string layerName = "None";
         std::unique_ptr<lepp_rec::GroupMix> mix = std::make_unique<lepp_rec::GroupMix>();
     };
     std::vector<std::unique_ptr<EngineGroup>> m_groups;
@@ -316,6 +333,7 @@ private:
     struct EffectEntry {
         size_t id = 0;
         int group = 0;                    // 0 = main chain, else that engine group's chain
+        int channel = -1;                 // >= 0: on that engine channel only
         std::string name;                 // registry name, or the VST3 class name
         std::string vst3Path;             // non-empty = VST3 effect
         size_t stage = 0;                 // stage id inside the CURRENT api's bridge

@@ -93,6 +93,19 @@ public:
         r.u5 = static_cast<uint64_t>(globalSampleCounter);
         m_queue->push(r);
     }
+    bool canRenderChannels() const override { return m_inner->canRenderChannels(); }
+    bool renderChannels(float* const* outs, int n, size_t frameCount, long long globalSampleCounter) override {
+        if (!m_inner->renderChannels(outs, n, frameCount, globalSampleCounter)) return false;
+        if (m_queue && n > 0) {   // preview: the channels summed, left side
+            TapRecord r;
+            const size_t k = frameCount < 128 ? frameCount : 128;
+            r.n4 = static_cast<uint32_t>(k);
+            for (size_t i = 0; i < k; ++i) { float s = 0; for (int c = 0; c < n; ++c) s += outs[c][i * 2]; r.buf[i] = s; }
+            r.u5 = static_cast<uint64_t>(globalSampleCounter);
+            m_queue->push(r);
+        }
+        return true;
+    }
     void shutdown() override { m_inner->shutdown(); }
 
     void pause() override { m_inner->pause(); }

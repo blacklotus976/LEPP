@@ -343,6 +343,16 @@ private:
     std::atomic<long long> m_recordArmFrame{-1};
     bool m_takeStems = false;
     void mixGroups(float* out, unsigned long frameCount, long long recOffset, long long takeOffset);
+
+    // Per-channel effects (stages with a channelIndex): the engine renders
+    // its channels apart into m_split, each channel runs its own stages, the
+    // channels are summed, then the group's ordinary stages run on the sum.
+    static constexpr int    kMaxSplitChannels = 16;
+    static constexpr size_t kSplitChunk = 2048;
+    std::vector<float> m_split = std::vector<float>((size_t)kMaxSplitChannels * kSplitChunk * 2);
+    bool m_hasChannelFx = false;            // guarded by engineMutex
+    void refreshChannelFx() { m_hasChannelFx = false; for (auto& e : effects) if (e.channelIndex) m_hasChannelFx = true; }
+    bool renderSplit(float* out, unsigned long frameCount, long long blockStart);
     std::atomic<size_t> m_nextEffectStageId{1};
     int m_sampleRate = SAMPLE_RATE;
     void buildEffectChain(const std::map<std::string, std::string>& synth_params);
