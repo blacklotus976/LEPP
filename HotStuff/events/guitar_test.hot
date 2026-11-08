@@ -1,0 +1,34 @@
+# Mouth tremolos and words over a played guitar line (hotstuff_render --in).
+event tongue_side_6
+  duration 16000
+  clock free
+  pose jaw=0.5 tip_out=1 lip_lower=-0.4 lip_upper=0.3
+  lfo tip_lat sine 6 1.0
+
+event tongue_side_9
+  duration 16000
+  clock free
+  pose jaw=0.35 tip_out=1 lip_lower=-0.4
+  lfo tip_lat sine 9 1.0
+
+event tongue_flap_8
+  duration 16000
+  clock free
+  pose jaw=0.35 tip_out=0.9 lip_lower=-0.3
+  lfo tip_up sine 8 1.0
+
+event jaw_wah_5
+  duration 16000
+  clock free
+  phonemes AA:1
+  lfo jaw sine 5 0.3
+
+event lips_wowo_6
+  duration 16000
+  clock free
+  phonemes AA:1
+  lfo lip_round sine 6 0.6
+
+event speak_line
+  duration 16000
+  phonemes AA:2 IY:1 W:1 AA:3 N:1 T:1 V:1 AE:3 N:1 HH:1 AA:3 L:1 EH:2 N:2 W:1 AH:2 N:1 T:1 UW:3 TH:1 R:1 IY:3 F:1 AO:3 R:1 F:1 AH:2 IY:1 V:1

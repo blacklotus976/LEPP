@@ -26,6 +26,7 @@
 //   * Turbulence: a series pressure source (dipole: +n/2 forward, -n/2 back)
 //     injected just downstream of a constriction (Stevens 1998, ch. 3).
 #pragma once
+#include <cmath>
 #include <vector>
 #include <cstdint>
 
@@ -90,6 +91,7 @@ public:
     // way out -- which is why a clenched-teeth grin still sounds bright.
     // area <= 0 disables it. Indices change rarely (only with geometry).
     void setTeethBypass(int from, int to, float areaCm2, float lengthCm);
+    void snapTeethBypass() { m_teeth.area = m_teeth.areaTgt; }   // measurement tools: skip the 5 ms glide
 
     // Kinetic (Bernoulli) loss at the tightest constriction (Birkholz &
     // Hasner 2024; Scully's orifice equation): air squeezed through area A
@@ -115,7 +117,19 @@ public:
     // Noise sources for the next steps (held until changed).
     //   fricIndex  : section receiving the frication dipole (-1 = none)
     //   fric       : frication sample  (supplied per step through step())
-    struct Drive { float source = 0, fric = 0, asp = 0; int fricIndex = -1; };
+    // gArea >= 0: the folds, not an injected wave, drive the tube (see setGlottis).
+    struct Drive { float source = 0, fric = 0, asp = 0; int fricIndex = -1; float gArea = -1.f, gPs = 0.f; };
+
+    // Mode B with on = true: processSample's `source` is the GLOTTAL AREA (cm^2)
+    // and flow through the folds is solved against the sound in the tube
+    // (Titze 2008, Eq. 5). Closed folds reflect fully, open ones damp the
+    // formants, and the tract's inertance skews the flow pulse: the voice's
+    // harmonics come from the folds closing, whatever waveform moves them.
+    // lungs: subglottal pressure in units of 0.8 kPa.
+    void setGlottis(bool on, float lungs) { m_glottisOn = on; m_lungs = lungs; }
+    // For tubes whose areas are relative (made from a recording, not anatomy): the folds meet a
+    // fixed entry area, and feel the tube only by this much (1 = fully, as in a real throat).
+    void setGlottisLoad(float areaCm2, float coupling) { m_gArea = areaCm2; m_gCoupling = coupling; }
 
     // One step at oversample*fs. Returns radiated pressure (lips + nostrils).
     float step(const Drive& d);
@@ -128,6 +142,11 @@ public:
     // 0 = guitar character (no radiation tilt: the guitar's own tone, formants
     // moved by the mouth), 1 = voice (+6 dB/oct lip radiation of a human).
     void setRadiation(float amount) { m_radAmt = amount; }
+    // Where the listener is. Sound from a small source is pressure ~ dU/dt far
+    // away, but near it the flow itself counts: |p| ~ sqrt(1 + (fc/f)^2) with
+    // fc = c / (2 pi r). A close microphone is why a sung voice has body.
+    // cm <= 0: the far field, as before.
+    void setListener(float cm) { m_radZero = cm > 0.f ? (float)std::exp(-m_cfg.soundSpeed / (cm * m_cfg.sampleRate)) : 0.97f; }
 
     // Current (ramped) areas, for analysis and visuals.
     const std::vector<float>& areas() const { return m_A; }
@@ -145,7 +164,7 @@ private:
     std::vector<float> m_nR, m_nL, m_njR, m_njL, m_noseA, m_nk;
     float m_velTgt = 0, m_dVel = 0, m_noseRest0 = 0;
     int   m_rampLeft = 0;
-    float m_radPrev = 0, m_radState = 0, m_radAmt = 1.f;
+    float m_radPrev = 0, m_radState = 0, m_radAmt = 1.f, m_radZero = 0.97f;
     // Lip end: radiation reflection filter (first order) + fractional delay.
     double m_frac = 0.0;                     // fractional end section, in sections
     float  m_lb0 = -0.85f, m_lb1 = 0.f, m_la1 = 0.f, m_lx1 = 0.f, m_ly1 = 0.f;
@@ -175,6 +194,7 @@ private:
     float branchArrivingAt(const Branch& b, bool atStart) const;
     void  branchAdvance(Branch& b);
     float m_kinFlow = 0.f, m_kinDrive = 0.f;
+    bool  m_glottisOn = false; float m_lungs = 0.f, m_gArea = 0.f, m_gCoupling = 1.f;
     float m_whistle = 0.f;
     std::vector<float> m_jetBuf = std::vector<float>(512, 0.f);
     int   m_jetPos = 0;

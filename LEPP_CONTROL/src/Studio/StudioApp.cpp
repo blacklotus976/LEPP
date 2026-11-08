@@ -48,6 +48,9 @@ std::string uniqueName(const std::string& folder, const std::string& name) {
 }
 float dbOf(float g) { return g > 1e-4f ? 20.0f * std::log10(g) : -60.0f; }
 float gainOf(float db) { return db <= -59.9f ? 0.0f : std::pow(10.0f, db / 20.0f); }
+// Rate for drawing time. With no audio running the engine reports 0; a fallback
+// of 1 would make a loaded WAV millions of "seconds" long and freeze the timeline.
+int displayRate(LeppRuntime* rt) { const int sr = lepp_get_sample_rate(rt); return sr > 0 ? sr : 48000; }
 
 // Signal line between two points: a soft curve with dots flowing along it
 // while the source is active.
@@ -101,6 +104,8 @@ void StudioApp::demoSetup() {
     lepp_arr_set_offset(m_rt, c2, lepp_get_sample_rate(m_rt) / 2);
     lepp_arr_set_loop(m_rt, c2, 1);
     m_selected.insert({ t, 1 });
+    lepp_arr_set_into_take(m_rt, c2, 1);
+    lepp_fx_slot_add(m_rt, c2, "eq");
     const std::string wav = os::exeDir() + "/../../HotStuff/hotstuff_reference.wav";
     if (os::fileExists(wav) && !lepp_arr_import_wav(m_rt, wav.c_str())) fail();
 }
@@ -171,7 +176,7 @@ void StudioApp::addEffect(int group, const std::string& name) {
 void StudioApp::frame() {
     if (!m_booted) {
         m_booted = true;
-        if (!lepp_set_audio_api(m_rt, m_api.c_str())) fail("No audio output could be opened.");
+        if (!lepp_set_audio_api(m_rt, m_api.c_str()) && !lepp_set_audio_api(m_rt, (m_api = "PortAudio").c_str())) fail("No audio output could be opened.");
         if (const char* e = lepp_current_music_engine(m_rt); e && *e) m_engine = e;
     }
     lepp_game_tick(m_rt);
@@ -188,6 +193,8 @@ void StudioApp::frame() {
         case Page::Library: drawLibrary(body); break;
     }
     drawStoreModal();
+    drawFxModal();
+    drawExportModal();
 }
 
 void StudioApp::drawSidebar(Rectangle r) {
@@ -219,7 +226,7 @@ void StudioApp::drawSidebar(Rectangle r) {
     }
 
     // status: a little LCD
-    const Rectangle st{ 14, r.height - 156, r.width - 28, 140 };
+    const Rectangle st{ 14, r.height - 192, r.width - 28, 176 };
     ui::rackPanel(st);
     const Rectangle d{ st.x + 12, st.y + 26, st.width - 24, st.height - 38 };
     ui::lcd(d);
@@ -232,8 +239,15 @@ void StudioApp::drawSidebar(Rectangle r) {
     ui::lcdText(b, { d.x + 8, d.y + 42, d.width, 18 }, 14, T.lcdText);
     snprintf(b, sizeof(b), "RAM %.0f MB", lepp_take_memory_bytes(m_rt) / 1048576.0 + 0.5);
     ui::lcdText(b, { d.x + 8, d.y + 60, d.width, 18 }, 14, T.lcdText);
-    snprintf(b, sizeof(b), "PROC %.0f MB", os::processMemoryBytes() / 1048576.0);
-    ui::lcdText(b, { d.x + 8, d.y + 78, d.width, 18 }, 14, ui::withAlpha(T.lcdText, 0.6f));
+    float loadAvg = 0, loadPeak = 0, limDb = 0; unsigned long long overruns = 0, misses = 0;
+    lepp_audio_stats(m_rt, &loadAvg, &loadPeak, &overruns, &misses, &limDb);
+    static float shownPeak = 0, shownLim = 0;
+    shownPeak = std::max(loadPeak, shownPeak * 0.97f); shownLim = std::min(limDb, shownLim * 0.97f);
+    snprintf(b, sizeof(b), "DSP %.0f%% / %.0f%%", loadAvg * 100.0f, shownPeak * 100.0f);
+    ui::lcdText(b, { d.x + 8, d.y + 78, d.width, 18 }, 14, shownPeak > 0.8f ? T.bad : T.lcdText);
+    snprintf(b, sizeof(b), "DROPS %llu", overruns + misses);
+    ui::lcdText(b, { d.x + 8, d.y + 96, d.width, 18 }, 14, overruns + misses ? T.bad : ui::withAlpha(T.lcdText, 0.6f));
+    if (shownLim < -0.1f) { snprintf(b, sizeof(b), "LIMIT %.1f dB", shownLim); ui::lcdText(b, { d.x + 8, d.y + 114, d.width, 18 }, 14, T.warn); }
 }
 
 void StudioApp::drawHeader(Rectangle r, const char* title, const char* subtitle) {
@@ -640,20 +654,158 @@ void StudioApp::drawAddLane(float x, float y, float w) {
 // STUDIO
 // ═════════════════════════════════════════════════════════════════════════
 void StudioApp::drawStudio(Rectangle r) {
-    drawHeader(r, "Studio", "record every stream into RAM, build loops, store what you like");
+    drawHeader(r, "Studio", "record the sound card and the engines, edit the clips, add effects, export");
     const Rectangle tr{ r.x + 24, r.y + 70, r.width - 48, 96 };
     drawTransport(tr);
-    const float tlH = std::min(330.0f, std::max(170.0f, 70.0f + 54.0f * (float)std::max(1, lepp_arr_count(m_rt))));
-    const Rectangle tl{ r.x + 24, tr.y + tr.height + 16, r.width - 48, tlH };
+    const Rectangle in{ r.x + 24, tr.y + tr.height + 10, r.width - 48, 58 };
+    drawInputStrip(in);
+    const float tlH = std::min(320.0f, std::max(170.0f, 74.0f + 58.0f * (float)std::max(1, lepp_arr_count(m_rt))));
+    const Rectangle tl{ r.x + 24, in.y + in.height + 10, r.width - 48, tlH };
     drawTimeline(tl);
-    const Rectangle tk{ r.x + 24, tl.y + tl.height + 16, r.width - 48, r.height - (tl.y + tl.height + 16) - 16 };
+    const Rectangle tk{ r.x + 24, tl.y + tl.height + 10, r.width - 48, r.height - (tl.y + tl.height + 10) - 12 };
     drawTakes(tk);
+}
+
+// The sound card: pick what comes in, watch it, hear it or not, put effects on it.
+void StudioApp::drawInputStrip(Rectangle r) {
+    ui::rackPanel(r);
+    ui::engrave("input", r.x + 28, r.y + 22, 12, T.text);
+    const bool rec = lepp_is_recording(m_rt) != 0;
+    std::vector<std::string> opts = { "Off" };
+    for (int i = 0, n = lepp_card_device_count(m_rt); i < n; ++i) opts.push_back(lepp_card_device_name(m_rt, i));
+    const std::string now = lepp_card_current(m_rt);
+    std::string picked;
+    if (ui::combo("cardin", { r.x + 84, r.y + 12, 260, 34 }, now.empty() ? "Off" : now, opts, picked) && !rec) {
+        const int k = (int)(std::find(opts.begin(), opts.end(), picked) - opts.begin()) - 1;
+        if (lepp_card_open(m_rt, k)) { if (k >= 0) ui::toast("Recording from: " + picked); } else fail();
+    }
+    ui::tooltip("What the record button captures from your sound card, as its own track.");
+    if (ui::button({ r.x + 70, r.y + 46, 14, 10 }, "", ui::Style::Ghost, !rec, 8)) lepp_card_refresh(m_rt);
+    ui::tooltip("Look for inputs again (a card was plugged in)");
+    const bool open = !now.empty();
+    float x = r.x + 356;
+    const float pl = lepp_card_peak(m_rt, 0), pr = lepp_card_peak(m_rt, 1);
+    if (pl >= 0.999f || pr >= 0.999f) m_clipUntil = GetTime() + 2.0;
+    if (GetTime() < m_clipUntil) { DrawRectangleRec({ x - 3, r.y + 11, 96, 36 }, T.bad); ui::tooltipFor({ x - 3, r.y + 11, 96, 36 }, "Clipping: the input is too loud, it will distort. Lower it on the card."); }
+    ui::meter({ x, r.y + 14, 90, 12 }, pl, false);
+    ui::meter({ x, r.y + 32, 90, 12 }, pr, false);
+    x += 102;
+    float db = dbOf(lepp_card_gain(m_rt));
+    if (ui::slider("cardg", { x, r.y + 18, 140, 22 }, db, -40.0f, 12.0f, "in %.1f dB", false, T.accent)) lepp_card_set_gain(m_rt, gainOf(db));
+    x += 152;
+    bool mon = lepp_card_monitor(m_rt) != 0;
+    if (ui::toggle({ x, r.y + 14, 96, 30 }, "Hear it", mon, T.warn)) lepp_card_set_monitor(m_rt, mon);
+    ui::tooltip("Play the input through the speakers.\nLeave off with a microphone near speakers: it howls.");
+    x += 106;
+    const int nfx = lepp_fx_slot_count(m_rt, 0);
+    if (ui::button({ x, r.y + 14, 96, 30 }, nfx ? "Effects: " + std::to_string(nfx) : "Effects", nfx ? ui::Style::Accent : ui::Style::Ghost, true, 13)) m_fxClip = 0;
+    ui::tooltip("Effects on the input. They are recorded into the take.");
+    x += 106;
+    bool keep = lepp_metronome_in_take(m_rt) != 0;
+    if (ui::toggle({ x, r.y + 14, 140, 30 }, "Click in take", keep, T.warn)) lepp_metronome_set_in_take(m_rt, keep);
+    ui::tooltip("On: the BPM click is recorded into the take's Mix.\nOff: only you hear it.");
+    x += 150;
+    if (!rec && x + 190 < r.x + r.width) {
+        ui::toggle({ x, r.y + 14, 190, 30 }, "Play clips on record", m_playWhileRec, T.good);
+        ui::tooltip("Clips play while you record. Each clip's REC box says if it also goes into the take.");
+    }
+}
+
+void StudioApp::addSlotEffect(int clip, const std::string& name) {
+    int id;
+    if (name.rfind(kVst3, 0) == 0) {
+        const Vst3Entry* v = ControlConfig::instance().findVst3(4, name.substr(kVst3.size()));
+        id = v ? lepp_fx_slot_add_vst3(m_rt, clip, v->path.c_str(), v->cls.c_str()) : 0;
+    } else {
+        id = lepp_fx_slot_add(m_rt, clip, name.c_str());
+    }
+    if (!id) fail("Effect '" + name + "' failed.");
+}
+
+void StudioApp::drawFxModal() {
+    if (m_fxClip < 0) return;
+    if (m_fxClip > 0) {   // its clip may be gone
+        bool there = false;
+        for (int i = 0, n = lepp_arr_count(m_rt); i < n; ++i) there = there || lepp_arr_clip_id(m_rt, i) == m_fxClip;
+        if (!there) { m_fxClip = -1; return; }
+    }
+    const int n = lepp_fx_slot_count(m_rt, m_fxClip);
+    const std::string title = m_fxClip == 0 ? std::string("Effects on the input") : "Effects on " + std::string(lepp_arr_clip_name(m_rt, m_fxClip));
+    const Rectangle r = ui::beginModal(title.c_str(), 620, std::min((float)GetScreenHeight() - 80, 210.0f + 44.0f * n));
+    float y = r.y + 54;
+    ui::text(m_fxClip == 0 ? "Recorded into the take as you play." : "The recording stays as it is: these run on playback, and are printed on merge and export.", r.x + 24, y, 13, T.dim);
+    y += 28;
+    int removeId = 0;
+    for (int i = 0; i < n; ++i, y += 44) {
+        const int id = lepp_fx_slot_id(m_rt, m_fxClip, i);
+        ui::card({ r.x + 20, y, r.width - 40, 38 }, T.card, 0.15f);
+        ui::textBox(std::to_string(i + 1) + "   " + lepp_fx_slot_name(m_rt, id), { r.x + 34, y + 8, 300, 22 }, 15, T.text, 0, true);
+        const int vis = lepp_effect_ui(m_rt, id, LEPP_UI_QUERY);
+        if (vis >= 0 && ui::button({ r.x + r.width - 170, y + 5, 70, 28 }, vis ? "hide" : "show", vis ? ui::Style::Accent : ui::Style::Normal, true, 13))
+            lepp_effect_ui(m_rt, id, LEPP_UI_TOGGLE);
+        if (ui::button({ r.x + r.width - 92, y + 5, 62, 28 }, "remove", ui::Style::Ghost, true, 12)) removeId = id;
+    }
+    std::string picked;
+    if (ui::combo("slotfx", { r.x + 20, y + 4, 240, 34 }, "+ add effect", effectOptions(), picked)) addSlotEffect(m_fxClip, picked);
+    if (ui::button({ r.x + r.width - 120, r.y + r.height - 50, 100, 34 }, "Done", ui::Style::Accent) || IsKeyPressed(KEY_ESCAPE)) m_fxClip = -1;
+    ui::endModal();
+    if (removeId) lepp_effect_remove(m_rt, removeId);
+}
+
+void StudioApp::drawExportModal() {
+    if (m_exportWaiting) {
+        const int st = lepp_arr_export_state(m_rt);
+        if (st != 1) {
+            m_exportWaiting = false;
+            if (st == 2) ui::toast(std::string("Exported: ") + lepp_arr_export_message(m_rt)); else ui::toast(lepp_arr_export_message(m_rt), T.bad);
+        }
+    }
+    if (!m_exportOpen) return;
+    const Rectangle r = ui::beginModal("Export", 560, 300);
+    std::string picked;
+    float y = r.y + 58;
+    const std::vector<std::string> fmts = { "MP3 (320 kbps)", "WAV 16-bit", "WAV 24-bit", "WAV 32-bit float" };
+    const int fi = m_exportFormat == 5 ? 0 : m_exportFormat == 0 ? 1 : m_exportFormat == 1 ? 2 : 3;
+    ui::text("Format", r.x + 24, y + 8, 14, T.faint, true);
+    if (ui::combo("xfmt", { r.x + 120, y, 240, 32 }, fmts[(size_t)fi], fmts, picked)) {
+        const int k = (int)(std::find(fmts.begin(), fmts.end(), picked) - fmts.begin());
+        m_exportFormat = k == 0 ? 5 : k == 1 ? 0 : k == 2 ? 1 : 3;
+    }
+    y += 46;
+    const std::vector<std::string> rates = { "As recorded", "44100", "48000", "96000" };
+    const std::string curRate = m_exportRate ? std::to_string(m_exportRate) : rates[0];
+    ui::text("Rate", r.x + 24, y + 8, 14, T.faint, true);
+    if (ui::combo("xrate", { r.x + 120, y, 240, 32 }, curRate, rates, picked)) m_exportRate = picked == rates[0] ? 0 : std::stoi(picked);
+    y += 46;
+    const bool anyTicks = !m_clipTicks.empty();
+    if (anyTicks) ui::toggle({ r.x + 24, y, 300, 30 }, "Only the ticked clips", m_exportTicked);
+    else ui::text("Every clip that is not muted, with its fader, cuts and effects.", r.x + 24, y + 6, 13, T.dim);
+    if (ui::button({ r.x + r.width - 250, r.y + r.height - 54, 110, 38 }, "Cancel", ui::Style::Ghost) || IsKeyPressed(KEY_ESCAPE)) m_exportOpen = false;
+    if (ui::button({ r.x + r.width - 130, r.y + r.height - 54, 110, 38 }, "Export...", ui::Style::Accent)) {
+        const bool mp3 = m_exportFormat == 5;
+        const std::string path = os::saveFile(os::timestamp() + (mp3 ? "_mix.mp3" : "_mix.wav"),
+            mp3 ? "MP3 audio (*.mp3)\0*.mp3\0" : "WAV audio (*.wav)\0*.wav\0", mp3 ? "mp3" : "wav", "Export the clips");
+        if (!path.empty()) {
+            std::vector<int> list;
+            if (m_exportTicked && anyTicks) list.assign(m_clipTicks.begin(), m_clipTicks.end());
+            if (lepp_arr_export(m_rt, list.empty() ? nullptr : list.data(), (int)list.size(), path.c_str(), m_exportRate, m_exportFormat)) { m_exportWaiting = true; m_exportOpen = false; }
+            else fail();
+        }
+    }
+    ui::endModal();
 }
 
 void StudioApp::drawTransport(Rectangle r) {
     ui::rackPanel(r);
-    const int sr = std::max(1, lepp_get_sample_rate(m_rt));
+    const int sr = displayRate(m_rt);
     const bool rec = lepp_is_recording(m_rt) != 0, playing = lepp_take_playing(m_rt) != 0;
+    // A finished take is at once a clip, ready to play under the next one (REC box off).
+    if (m_wasRecording && !rec) {
+        const int id = lepp_take_id(m_rt, 0);
+        const int cardTrack = std::string(lepp_take_track_name(m_rt, id, 1)).rfind("Sound card", 0) == 0 ? 1 : 0;
+        if (id && !lepp_arr_add_track(m_rt, id, cardTrack)) fail();
+    }
+    m_wasRecording = rec;
     const long long countIn = lepp_take_frames_until_start(m_rt);
 
     // big round buttons
@@ -674,7 +826,7 @@ void StudioApp::drawTransport(Rectangle r) {
     ui::iconRec({ rb.x + rb.width * 0.5f, rb.y + rb.height * 0.6f + (rec ? 2 : 0) }, 24, T.rec);
     if (recClick) {
         if (rec) lepp_take_stop(m_rt);
-        else { lepp_take_play_stop(m_rt); if (!lepp_take_start_overdub(m_rt, m_countInBars, m_everyGroup, m_overdubMode)) fail(); }
+        else { lepp_take_play_stop(m_rt); if (!lepp_take_start_overdub(m_rt, m_countInBars, m_everyGroup, m_playWhileRec ? 3 : 0)) fail(); }
     }
     ui::tooltipFor(rb, rec ? "Stop recording" : "Record (every active stream into RAM)");
     const Rectangle pb{ rb.x + rb.width + 8, rb.y, 70, rb.height };
@@ -684,9 +836,9 @@ void StudioApp::drawTransport(Rectangle r) {
     if (playClick) {
         if (playing) lepp_take_play_stop(m_rt);
         else if (lepp_arr_count(m_rt) > 0) lepp_arr_play(m_rt);
-        else ui::toast("The loops are empty: add a track from TAKES or load a WAV.", T.warn);
+        else ui::toast("No clips yet: add a track from TAKES or load a WAV.", T.warn);
     }
-    ui::tooltipFor(pb, "Play the loops");
+    ui::tooltipFor(pb, "Play the clips");
 
     // the counter
     float x = pb.x + pb.width + 20;
@@ -701,7 +853,7 @@ void StudioApp::drawTransport(Rectangle r) {
         big = clock((double)lepp_take_track_frames(m_rt, id, 0) / sr); bc = T.bad;
         small = "REC " + std::to_string(lepp_take_track_count(m_rt, id)) + " STREAMS";
     } else if (playing) {
-        big = clock((double)lepp_take_play_position(m_rt) / sr); small = "PLAY LOOPS";
+        big = clock((double)lepp_take_play_position(m_rt) / sr); small = "PLAY CLIPS";
     } else {
         big = "0:00.00"; bc = ui::withAlpha(T.lcdText, 0.55f); small = "READY";
     }
@@ -713,25 +865,22 @@ void StudioApp::drawTransport(Rectangle r) {
 
     // options
     if (rec) {
-        ui::text("MODE / COUNT-IN locked while recording", x, r.y + 40, 13, T.faint);
+        ui::text("COUNT-IN locked while recording", x, r.y + 40, 13, T.faint);
     } else {
         std::string picked;
-        const std::vector<std::string> modes = { "Record alone", "Record over the loops", "Record WITH the loops" };
-        ui::text("MODE", x, r.y + 14, 11, T.faint, true);
-        if (ui::combo("mode", { x, r.y + 32, 220, 34 }, modes[(size_t)m_overdubMode], modes, picked))
-            m_overdubMode = (int)(std::find(modes.begin(), modes.end(), picked) - modes.begin());
-        ui::tooltip("Alone: nothing plays.\nOver the loops: you hear them, the new take does not contain them.\n"
-                    "WITH the loops: they are in the new take's Mix (group tracks stay clean).\n"
-                    "The loops start exactly on the take's downbeat.");
-        ui::text("COUNT-IN", x + 236, r.y + 14, 11, T.faint, true);
+        ui::text("COUNT-IN", x, r.y + 14, 11, T.faint, true);
         const std::vector<std::string> cis = { "none", "1 bar", "2 bars", "4 bars" };
         const int ci = m_countInBars == 0 ? 0 : m_countInBars == 1 ? 1 : m_countInBars == 2 ? 2 : 3;
-        if (ui::combo("countin", { x + 236, r.y + 32, 110, 34 }, cis[(size_t)ci], cis, picked)) {
+        if (ui::combo("countin", { x, r.y + 32, 110, 34 }, cis[(size_t)ci], cis, picked)) {
             const int k = (int)(std::find(cis.begin(), cis.end(), picked) - cis.begin());
             m_countInBars = k == 3 ? 4 : k;
         }
-        ui::toggle({ x + 362, r.y + 32, 140, 34 }, "every group", m_everyGroup);
+        ui::toggle({ x + 126, r.y + 32, 140, 34 }, "every group", m_everyGroup);
         ui::tooltip("Capture each engine group as its own track besides the Mix.");
+        ui::text("INPUT LATE " + std::to_string((int)lepp_card_latency_ms(m_rt)) + " MS", x + 280, r.y + 14, 11, T.faint, true);
+        float lat = lepp_card_latency_ms(m_rt);
+        if (ui::slider("cardlat", { x + 280, r.y + 38, 180, 22 }, lat, 0.0f, 400.0f, "input late %.0f ms", false, T.accent)) lepp_card_set_latency_ms(m_rt, lat);
+        ui::tooltip("If a new take lands behind the clips you played along to,\nset how many ms late it is. Takes are then put back in time.");
     }
 
     // click
@@ -774,24 +923,48 @@ void StudioApp::drawWave(int take, int track, long long start, long long frames,
 
 void StudioApp::drawTimeline(Rectangle r) {
     ui::rackPanel(r);
-    const int sr = std::max(1, lepp_get_sample_rate(m_rt));
+    const int sr = displayRate(m_rt);
     const int clips = lepp_arr_count(m_rt);
-    ui::engrave("loops", r.x + 28, r.y + 14, 12, T.text);
-    ui::text("what plays under the next take - drag to move, L loop, M mute", r.x + 92, r.y + 13, 13, T.dim);
+    ui::engrave("clips", r.x + 28, r.y + 14, 12, T.text);
     float bx = r.x + r.width - 18;
     auto rb = [&](float w, const std::string& l, ui::Style st = ui::Style::Ghost, bool en = true) {
         bx -= w; const bool c = ui::button({ bx, r.y + 8, w, 28 }, l, st, en, 14); bx -= 8; return c;
     };
-    if (rb(150, "Clear loops", ui::Style::Ghost, clips > 0)) for (int i = clips - 1; i >= 0; --i) lepp_arr_remove(m_rt, lepp_arr_clip_id(m_rt, i));
-    if (rb(130, "+ Load WAV...", ui::Style::Accent)) {
+    if (rb(90, "Export...", ui::Style::Good, clips > 0)) { m_exportOpen = true; m_exportTicked = !m_clipTicks.empty(); }
+    if (rb(70, "Clear", ui::Style::Ghost, clips > 0)) { for (int i = clips - 1; i >= 0; --i) lepp_arr_remove(m_rt, lepp_arr_clip_id(m_rt, i)); m_selClip = 0; }
+    if (rb(110, "+ Load WAV", ui::Style::Accent)) {
         const std::string p = os::openFile("WAV audio (*.wav)\0*.wav\0", "Load a WAV as a loop");
         if (!p.empty() && !lepp_arr_import_wav(m_rt, p.c_str())) fail();
     }
-    if (ui::chip({ bx - 110, r.y + 10, 110, 24 }, "snap to beat", m_snap, T.accent)) m_snap = !m_snap;
-    bx -= 120;
-    ui::slider("zoom", { bx - 140, r.y + 12, 130, 20 }, m_pxPerSec, 10.0f, 400.0f, "zoom %.0f px/s", true);
+    if (ui::chip({ bx - 60, r.y + 10, 60, 24 }, "snap", m_snap, T.accent)) m_snap = !m_snap;
+    bx -= 68;
+    ui::slider("zoom", { bx - 100, r.y + 12, 92, 20 }, m_pxPerSec, 10.0f, 400.0f, "%.0f px/s", true);
+    bx -= 108;
+    // the tool, and what it can do to a dragged range
+    {
+        float tx = r.x + 92;
+        if (ui::chip({ tx, r.y + 10, 54, 24 }, "Move", m_toolSelect == 0, T.accent)) m_toolSelect = 0;
+        if (ui::chip({ tx + 58, r.y + 10, 58, 24 }, "Select", m_toolSelect == 1, T.accent)) m_toolSelect = 1;
+        ui::tooltip("Select: drag across a clip to mark a part of it.");
+        tx += 128;
+        const bool sel = m_selClip != 0 && m_selB > m_selA;
+        const long long a = std::min(m_selA, m_selB), b = std::max(m_selA, m_selB);
+        std::string err;
+        if (ui::button({ tx, r.y + 8, 56, 28 }, "Crop", ui::Style::Ghost, sel, 13)) { if (lepp_arr_crop(m_rt, m_selClip, a, b)) m_selClip = 0; else fail(); }
+        ui::tooltip("Keep only the marked part");
+        if (ui::button({ tx + 60, r.y + 8, 52, 28 }, "Cut", ui::Style::Ghost, sel, 13)) { if (lepp_arr_cut(m_rt, m_selClip, a, b)) m_selClip = 0; else fail(); }
+        ui::tooltip("Take the marked part out");
+        if (ui::button({ tx + 116, r.y + 8, 56, 28 }, "Split", ui::Style::Ghost, sel, 13)) { if (lepp_arr_split(m_rt, m_selClip, a)) m_selClip = 0; else fail(); }
+        ui::tooltip("Two clips, at the start of the marked part");
+        const bool canMerge = m_clipTicks.size() >= 2;
+        if (ui::button({ tx + 176, r.y + 8, 62, 28 }, "Merge", ui::Style::Ghost, canMerge, 13)) {
+            std::vector<int> list(m_clipTicks.begin(), m_clipTicks.end());
+            if (lepp_arr_merge(m_rt, list.data(), (int)list.size())) m_clipTicks.clear(); else fail();
+        }
+        ui::tooltip("One new clip from the ticked ones, with gains and effects printed in");
+    }
 
-    const float headW = 230, laneH = 46;
+    const float headW = 300, laneH = 52;
     const Rectangle area{ r.x + 12, r.y + 44, r.width - 24, r.height - 56 };
     const double fpb = (double)sr * 60.0 / std::max(20.0f, lepp_metronome_bpm(m_rt));
     const int bpb = std::max(1, lepp_metronome_beats_per_bar(m_rt));
@@ -823,7 +996,7 @@ void StudioApp::drawTimeline(Rectangle r) {
     ui::popClip();
 
     if (clips == 0)
-        ui::text("No loops yet. Use  -> loops  on a take's track, or  + Load WAV.", lanes.x + 16, area.y + 40, 15, T.faint);
+        ui::text("No clips yet. Use  -> clips  on a take's track, or  + Load WAV.", lanes.x + 16, area.y + 40, 15, T.faint);
 
     int removeId = 0;
     for (int i = 0; i < clips; ++i) {
@@ -838,16 +1011,26 @@ void StudioApp::drawTimeline(Rectangle r) {
         ui::card(hd, T.card, 0.15f);
         DrawRectangleRounded({ hd.x, hd.y + 8, 4, laneH - 16 }, 1.0f, 4, muted ? T.faint : gc);
         ui::textBox(lepp_arr_clip_name(m_rt, id), { hd.x + 12, hd.y + 2, hd.width - 20, 20 }, 14, muted ? T.faint : T.text, 0, true);
-        if (ui::chip({ hd.x + 12, hd.y + 22, 24, 20 }, "L", loop, T.good)) lepp_arr_set_loop(m_rt, id, !loop);
+        const bool ticked = m_clipTicks.count(id) != 0;
+        if (ui::chip({ hd.x + 8, hd.y + 26, 22, 22 }, ticked ? "x" : "", ticked, T.accent)) { if (ticked) m_clipTicks.erase(id); else m_clipTicks.insert(id); }
+        ui::tooltip("Tick for Merge, or for exporting only some clips");
+        if (ui::chip({ hd.x + 34, hd.y + 26, 22, 22 }, "L", loop, T.good)) lepp_arr_set_loop(m_rt, id, !loop);
         ui::tooltip("Loop: repeats for ever from where it starts");
-        if (ui::chip({ hd.x + 40, hd.y + 22, 24, 20 }, "M", muted, T.accent2)) lepp_arr_set_muted(m_rt, id, !muted);
+        if (ui::chip({ hd.x + 60, hd.y + 26, 22, 22 }, "M", muted, T.accent2)) lepp_arr_set_muted(m_rt, id, !muted);
+        ui::tooltip("Mute: not heard, not exported");
+        const bool into = lepp_arr_into_take(m_rt, id) != 0;
+        if (ui::chip({ hd.x + 86, hd.y + 26, 38, 22 }, "REC", into, T.rec)) lepp_arr_set_into_take(m_rt, id, !into);
+        ui::tooltip("On: goes into the new take while recording.\nOff: only played back while you record.");
+        const int nfx = lepp_fx_slot_count(m_rt, id);
+        if (ui::chip({ hd.x + 128, hd.y + 26, 38, 22 }, nfx ? "FX" + std::to_string(nfx) : "FX", nfx > 0, T.accent)) m_fxClip = id;
+        ui::tooltip("This clip's own effects, on what is already recorded");
         float db = dbOf(lepp_arr_gain(m_rt, id));
         char sid[24];
         snprintf(sid, sizeof(sid), "cg%d", id);
-        if (ui::slider(sid, { hd.x + 72, hd.y + 22, 80, 20 }, db, -60.0f, 6.0f, "%.1f dB", false, gc)) lepp_arr_set_gain(m_rt, id, gainOf(db));
-        ui::text(clock((double)off / sr), hd.x + 158, hd.y + 25, 12, T.dim);
+        if (ui::slider(sid, { hd.x + 172, hd.y + 27, 82, 20 }, db, -60.0f, 6.0f, "%.1f dB", false, gc)) lepp_arr_set_gain(m_rt, id, gainOf(db));
+        ui::text(clock((double)off / sr), hd.x + 256, hd.y + 30, 11, T.dim);
         if (ui::button({ hd.x + hd.width - 26, hd.y + 4, 22, 20 }, "x", ui::Style::Ghost, true, 13)) removeId = id;
-        ui::tooltip("Remove from the loops (the take stays in RAM)");
+        ui::tooltip("Remove this clip (the take stays in RAM)");
 
         // lane
         ui::pushClip(lanes);
@@ -857,14 +1040,23 @@ void StudioApp::drawTimeline(Rectangle r) {
             const Rectangle cr{ bx0, y0 + 3, cw, laneH - 6 };
             if (cr.x > lanes.x + lanes.width || cr.x + cr.width < lanes.x) return;
             ui::card(cr, ghost ? Color{ 40, 42, 52, 140 } : (muted ? Color{ 38, 40, 46, 255 } : ui::withAlpha(ui::mix(gc, T.bg, 0.78f), 1.0f)), 0.15f);
-            drawWave(lepp_arr_clip_take(m_rt, id), lepp_arr_clip_track(m_rt, id), 0, frames, cr, ghost || muted ? Color{ 110, 112, 125, 150 } : gc);
+            drawWave(lepp_arr_clip_take(m_rt, id), lepp_arr_clip_track(m_rt, id), lepp_arr_trim_in(m_rt, id), frames, cr, ghost || muted ? Color{ 110, 112, 125, 150 } : gc);
             ui::outline(cr, ghost ? Color{ 80, 84, 96, 160 } : gc, 0.15f);
         };
         box(cx0, false);
         if (loop) for (float bx0 = cx0 + cw; bx0 < lanes.x + lanes.width; bx0 += cw) box(bx0, true);
         // drag
         const Rectangle grab{ cx0, y0 + 3, cw, laneH - 6 };
-        if (ui::hovered(grab)) {
+        if (m_selClip == id && m_selB != m_selA) {
+            const float sx0 = cx0 + (float)((double)std::min(m_selA, m_selB) / sr * m_pxPerSec), sx1 = cx0 + (float)((double)std::max(m_selA, m_selB) / sr * m_pxPerSec);
+            DrawRectangleRec({ sx0, y0 + 3, sx1 - sx0, laneH - 6 }, Color{ 255, 255, 255, 60 });
+            DrawRectangleLinesEx({ sx0, y0 + 3, sx1 - sx0, laneH - 6 }, 1, WHITE);
+        }
+        if (m_toolSelect == 1) {
+            const auto frameAt = [&] { return std::clamp((long long)((double)(GetMouseX() - cx0) / m_pxPerSec * sr), 0LL, frames); };
+            if (ui::hovered(grab) && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) { m_selClip = id; m_selA = m_selB = frameAt(); m_selDragging = true; }
+            if (m_selDragging && m_selClip == id) { if (IsMouseButtonDown(MOUSE_BUTTON_LEFT)) m_selB = frameAt(); else m_selDragging = false; }
+        } else if (ui::hovered(grab)) {
             SetMouseCursor(MOUSE_CURSOR_RESIZE_EW);
             if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
                 static double lastClick = 0; static int lastId = 0;
@@ -903,7 +1095,7 @@ void StudioApp::drawTimeline(Rectangle r) {
 
 void StudioApp::drawTakes(Rectangle r) {
     ui::rackPanel(r);
-    const int sr = std::max(1, lepp_get_sample_rate(m_rt));
+    const int sr = displayRate(m_rt);
     const bool rec = lepp_is_recording(m_rt) != 0;
     // forget ticks on deleted takes
     for (auto it = m_selected.begin(); it != m_selected.end();) {
@@ -920,8 +1112,8 @@ void StudioApp::drawTakes(Rectangle r) {
     float bx = r.x + r.width - 18;
     auto rb = [&](float w, const std::string& l, ui::Style st, bool en) { bx -= w; const bool c = ui::button({ bx, r.y + 8, w, 28 }, l, st, en, 14); bx -= 8; return c; };
     if (rb(90, "Untick", ui::Style::Ghost, any)) m_selected.clear();
-    if (rb(110, "-> loops", ui::Style::Ghost, any)) { for (auto& [id, t] : m_selected) if (!lepp_arr_add_track(m_rt, id, t)) fail(); m_selected.clear(); }
-    ui::tooltip("Put the ticked tracks into the loops");
+    if (rb(110, "-> clips", ui::Style::Ghost, any)) { for (auto& [id, t] : m_selected) if (!lepp_arr_add_track(m_rt, id, t)) fail(); m_selected.clear(); }
+    ui::tooltip("Put the ticked tracks on the timeline as clips");
     if (rb(150, "STORE ticked...", ui::Style::Accent, any)) openStore();
 
     const Rectangle view{ r.x + 8, r.y + 44, r.width - 16, r.height - 52 };
@@ -980,7 +1172,7 @@ void StudioApp::drawTakes(Rectangle r) {
                         if (me) lepp_take_play_stop(m_rt);
                         else { const int a[1] = { id }, k[1] = { t }; if (lepp_take_select_playback(m_rt, a, k, 1)) { lepp_take_play_selected(m_rt); m_listening = { id, t }; } }
                     }
-                    if (ui::button({ ax + 70, ty + 6, 76, 28 }, "-> loops", ui::Style::Ghost, true, 13) && !lepp_arr_add_track(m_rt, id, t)) fail();
+                    if (ui::button({ ax + 70, ty + 6, 76, 28 }, "-> clips", ui::Style::Ghost, true, 13) && !lepp_arr_add_track(m_rt, id, t)) fail();
                     if (ui::button({ ax + 152, ty + 6, 66, 28 }, "store", ui::Style::Ghost, true, 13)) { m_selected = { { id, t } }; openStore(); }
                 }
             }
@@ -1052,7 +1244,7 @@ void StudioApp::drawStoreModal() {
         ly += 44;
         for (const auto& s : m_storeRows) {
             ui::text("-  " + pretty(lepp_take_stamp(m_rt, s.take)) + "   " + lepp_take_track_name(m_rt, s.take, s.track) +
-                     "   at " + clock((double)s.offset / std::max(1, lepp_get_sample_rate(m_rt))), list.x + 12, ly, 14, T.dim);
+                     "   at " + clock((double)s.offset / displayRate(m_rt)), list.x + 12, ly, 14, T.dim);
             ly += 24;
         }
     } else {

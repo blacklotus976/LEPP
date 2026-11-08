@@ -65,8 +65,18 @@
 #include "IChannel.h"
 #include "IVisualizable.h"
 
+class MidiDeck;   // Recording/MidiDeck.h
+
 class IMusicEngine : public IChannel, public IVisualizable {
 public:
+    // The inside controller on this engine's screen. The bridge sets it; the engine never reads it.
+    std::shared_ptr<MidiDeck> midiDeck;
+    // A short note for the user when this engine cannot sound as it is ("" = all fine).
+    virtual std::string statusNote() const { return ""; }
+    // The highest rate this engine really runs at; 0 = whatever it is asked for.
+    virtual int maxSampleRate() const { return 0; }
+    // Built around one rate at compile time: anything else plays out of tune. 0 = it follows the rate.
+    virtual int fixedSampleRate() const { return 0; }
     virtual ~IMusicEngine() = default;
 
     // ─── Engines implement init(folder, params) – the REAL init ──────────

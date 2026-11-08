@@ -17,6 +17,7 @@
 // Nothing re-syncs automatically: what you set is what runs.
 #pragma once
 #include "IInputHandler.h"
+#include "FxPanel.h"
 #include <atomic>
 #include <string>
 #include <vector>
@@ -81,6 +82,10 @@ public:
     // ── IVisualizable ────────────────────────────────────────────────────────
     bool createScreen() override;
     void destroyScreen() override;
+    bool hasRaylibScreen() const override { return true; }
+    bool createRaylibScreen() override;
+    void destroyRaylibScreen() override { m_ui.close(); }
+    FxUiHost m_ui;
 
     double engineTargetSr() const { return m_engineTargetSr; }
 

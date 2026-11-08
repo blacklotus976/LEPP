@@ -32,8 +32,10 @@ public:
     const char* name() const override { return "eq"; }
     std::map<std::string, std::string> currentSettings() const override;
 
-    bool createScreen() override;
-    void destroyScreen() override { m_ui.close(); }
+    bool hasRaylibScreen() const override { return true; }
+    bool createRaylibScreen() override;
+    void destroyRaylibScreen() override { m_ui.close(); }
+    void drawCustomUI() override;
 
     // Magnitude response in dB at `hz` for the current settings (UI curve).
     float responseDb(double hz) const;

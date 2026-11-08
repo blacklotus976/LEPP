@@ -12,6 +12,7 @@
 #pragma once
 #include "IMusicEngine.h"
 #include "GuitarProtocol.h"
+#include "FxPanel.h"
 #include <vector>
 #include <string>
 #include <cstdint>
@@ -26,6 +27,8 @@ struct GuitarStringGraphicsState {
     double freqHz = 0.0;
     bool engaged = false; // key/fret currently held
     bool active = false;  // still audibly ringing (may be true after release, during decay)
+    double openHz = 0.0;  // the open string this pitch is fretted from (0 = not known yet)
+    float level = 0.0f;   // current amplitude
 };
 
 
@@ -44,6 +47,7 @@ private:
 
 class GuitarStringEngine : public IMusicEngine {
 public:
+    int maxSampleRate() const override { return 48000; }   // measured: above this the strings ring on too long
     // Plain public accessor (not gated by any on/off flag here -- enabling/
     // disabling whether anyone reads this lives entirely in
     // gi::GraphicsInformationsWrapper, which is what actually polls it; see
@@ -105,6 +109,11 @@ protected:
     bool createScreen() override;
     void destroyScreen() override;
 
+    bool hasRaylibScreen() const override { return true; }
+    bool createRaylibScreen() override;
+    void destroyRaylibScreen() override { m_ui.close(); }
+    FxUiHost m_ui;
+
     // ─── Channel screen (not supported) ──────────────────────────────────
     void drawCustomChannelUI() override;
     friend class GuitarStringPanel;
@@ -123,6 +132,7 @@ private:
         bool   engaged  = false;         // string key held → swell/charge active
         bool   active   = false;         // currently producing sound
         float  env      = 0.0f;          // cheap amplitude envelope (for auto-deactivate)
+        float  openHz   = 0.0f;          // open pitch of the last pluck (for the screen)
         
         // ─── NEW: Smooth gain transition ──────────────────────────────────
         float  currentGain = 0.997f;     // Current applied gain (smoothly transitions)
@@ -150,6 +160,7 @@ private:
 
     std::vector<GtString> strings;
     std::vector<float> scratch;                 // maxN, preallocated: retune/pinch never allocate on the audio thread
+    std::string m_plainNote[6];                 // the plain note each string plays
     int    sampleRate = 44100;
     int    maxN       = 2048;
 

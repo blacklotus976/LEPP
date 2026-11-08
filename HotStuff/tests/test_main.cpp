@@ -606,6 +606,137 @@ int main() {
         const double ms = (closedTo - closedFrom) * 1000.0 / FS;
         CHECK(closedFrom > 0 && ms > 60 && ms < 160, "T held %.0f ms naturally (written: 400 ms)", ms);
     }
+    // ─────────────────────────────────────────────────────────────────────
+    section("19. Physical throat: your playing moves the vocal folds");
+    {
+        const char* nlc = "\n";
+        const std::string txt = std::string("event a") + nlc + " duration 1800" + nlc + " clock free" + nlc + " phonemes AH:1" + nlc;
+        auto lib = std::make_shared<EventLibrary>(parseLibrary(txt));
+        auto renderIt = [&](const std::vector<float>& in) {
+            Engine e; Settings s; s.autoNext = false; s.wet = 1.f; s.glottis = true; s.folds = 0.f; s.character = 1.f; s.topHz = 12000.f;
+            e.setSettings(s); e.prepare(FS); e.setLibrary(lib); e.selectEvent(0);
+            return run(e, in, [&](size_t i) { if (i == 0) e.pedal(); });
+        };
+        auto pw = [&](const std::vector<float>& y, double f) {
+            size_t a = (size_t)(0.7 * FS), n = (size_t)(0.5 * FS); double re = 0, im = 0;
+            for (size_t i = 0; i < n; ++i) { const double w = 0.5 - 0.5 * std::cos(2 * M_PI * i / (n - 1)); re += w * y[a + i] * std::cos(2 * M_PI * f * i / FS); im -= w * y[a + i] * std::sin(2 * M_PI * f * i / FS); }
+            return re * re + im * im + 1e-20;
+        };
+        std::vector<float> sine((size_t)(1.5 * FS));
+        for (size_t i = 0; i < sine.size(); ++i) sine[i] = (float)(0.3 * std::sin(2 * M_PI * 220.0 * i / FS));
+        auto y = renderIt(sine);
+        // a pure tone in: the folds still close each cycle, so a full voice comes out
+        const double h1 = pw(y, 220), h3 = pw(y, 660), h5 = pw(y, 1100), h7 = pw(y, 1540);
+        std::printf("         sine in: harmonics 3, 5, 7 at %.0f, %.0f, %.0f dB against the note\n", 10 * std::log10(h3 / h1), 10 * std::log10(h5 / h1), 10 * std::log10(h7 / h1));
+        CHECK(10 * std::log10(h3 / h1) > -30 && 10 * std::log10(h5 / h1) > -40, "a pure tone becomes a full voice: the folds make the harmonics");
+        // the pitch is exactly the note: energy off the harmonic series stays far down
+        const double off = pw(y, 330) + pw(y, 550);
+        std::printf("         between harmonics: %.0f dB\n", 10 * std::log10(off / h1));
+        CHECK(10 * std::log10(off / h1) < -40, "the note's pitch is kept: nothing between its harmonics");
+        // no input, no sound: no breath of its own
+        std::vector<float> none((size_t)(1.5 * FS), 0.f);
+        auto z = renderIt(none); double pk = 0; for (float v : z) pk = std::max(pk, (double)std::fabs(v));
+        CHECK(pk < 1e-4, "silence in, silence out (peak %.6f)", pk);
+        double pk2 = 0; for (float v : y) pk2 = std::max(pk2, (double)std::fabs(v));
+        CHECK(pk2 < 1.0 && pk2 > 0.05, "a normal level (peak %.2f)", pk2);
+    }
+    section("21. Words from shape tracks: the ready set plays");
+    {
+        auto lib = std::make_shared<EventLibrary>(loadLibrary(HOTSTUFF_EVENTS_DIR "/sing.hot"));
+        CHECK(lib->errors.empty(), "the set loads without errors (%d)", (int)lib->errors.size());
+        const int idx = lib->find("love");
+        CHECK(idx >= 0 && !lib->events[(size_t)idx].shapes.empty() && !lib->events[(size_t)idx].track.empty(), "a line has its tube shapes and its mouth movement");
+        if (idx >= 0) {
+            Engine e; Settings s; s.autoNext = false; s.glottis = true; s.wet = 1.f; s.character = 1.f; s.topHz = 12000.f;
+            e.setSettings(s); e.prepare(FS); e.setLibrary(lib); e.selectEvent(idx);
+            std::vector<float> in((size_t)(2.0 * FS)); for (size_t i = 0; i < in.size(); ++i) in[i] = (float)(0.3 * std::sin(2 * M_PI * 220.0 * i / FS));
+            auto y = run(e, in, [&](size_t i) { if (i == 0) e.pedal(); });
+            double pk = 0, en = 0; bool finite = true; for (float v : y) { pk = std::max(pk, (double)std::fabs(v)); en += v * v; finite = finite && std::isfinite(v); }
+            CHECK(finite && pk > 0.05 && pk < 1.0, "a pure tone speaks the line, at a sane level (peak %.2f)", pk);
+            std::vector<float> none((size_t)(2.0 * FS), 0.f);
+            Engine e2; e2.setSettings(s); e2.prepare(FS); e2.setLibrary(lib); e2.selectEvent(idx);
+            auto z = run(e2, none, [&](size_t i) { if (i == 0) e2.pedal(); }); double pz = 0; for (float v : z) pz = std::max(pz, (double)std::fabs(v));
+            CHECK(pz < 1e-4, "no playing, no words: the air comes only from your note (peak %.6f)", pz);
+        }
+    }
+    section("22. The words' tube: an exact all-pole filter, and it never jumps when it moves");
+    {
+        std::array<float, WordTube::kSections> A{}, B{};
+        float a = 3.f, b = 3.f; uint32_t r = 12345u;
+        for (size_t i = 0; i < A.size(); ++i) {
+            r = r * 1664525u + 1013904223u; a *= std::exp(0.9f * (((r >> 16) & 0xffffu) / 65535.f - 0.5f)); A[i] = a;
+            r = r * 1664525u + 1013904223u; b *= std::exp(0.9f * (((r >> 16) & 0xffffu) / 65535.f - 0.5f)); B[i] = b;
+        }
+        // The same filter written out: one section is a round trip of 2 samples at 48 kHz.
+        std::vector<double> den(1, 1.0); double g = 1.0;
+        for (int j = 0; j < WordTube::kJunctions; ++j) {
+            const double k = (A[(size_t)j + 1] - A[(size_t)j]) / (double)(A[(size_t)j + 1] + A[(size_t)j]);
+            std::vector<double> nd(den.size() + 1, 0.0);
+            for (size_t i = 0; i < den.size(); ++i) { nd[i] += den[i]; nd[den.size() - i] += k * den[i]; }
+            den = nd; g *= std::sqrt(1.0 - k * k);
+        }
+        WordTube t; t.prepare(48000.0); t.setAreas(A.data(), 1);
+        const int N = 4000; std::vector<double> y((size_t)N, 0.0); double worst = 0.0, top = 0.0;
+        for (int n = 0; n < N; ++n) {
+            double v = n == 0 ? g : 0.0;
+            for (size_t m = 1; m < den.size(); ++m) if (n >= (int)(2 * m)) v -= den[m] * y[(size_t)(n - 2 * (int)m)];
+            y[(size_t)n] = v;
+            const float o = t.process(n == 0 ? 1.f : 0.f);
+            worst = std::max(worst, std::fabs(v - o)); top = std::max(top, std::fabs(v));
+        }
+        CHECK(worst < 1e-3 * top + 1e-5, "its impulse response is the filter's (off by %.5f of a peak of %.3f)", worst, top);
+        // Same input, the shape flipping every 5 ms: no louder than the louder of the two held still.
+        auto peakOf = [&](bool flip, const float* one) {
+            WordTube w; w.prepare(48000.0); w.setAreas(one, 1); double pk = 0.0;
+            for (int n = 0; n < 48000; ++n) {
+                if (flip && n % 240 == 0) w.setAreas((n / 240) % 2 ? A.data() : B.data(), 32);
+                const float in = (n % 218) == 0 ? 1.f : 0.f;
+                const float o = w.process(in); if (n > 4800) pk = std::max(pk, (double)std::fabs(o));
+            }
+            return pk;
+        };
+        const double held = std::max(peakOf(false, A.data()), peakOf(false, B.data())), moving = peakOf(true, A.data());
+        CHECK(moving < 1.3 * held, "moving fast keeps its level (peak %.2f moving, %.2f held)", moving, held);
+    }
+    section("23. The larynx: a real pulse, in her range, on your note");
+    {
+        const std::string txt = "event a\n duration 1800\n";
+        auto lib = std::make_shared<EventLibrary>(parseLibrary(txt));
+        ShapeFrame fr{}; fr.gain = 1.f; fr.voiced = 1.f; for (float& v : fr.area) v = 3.f;
+        lib->events[0].shapes.assign(360, fr); lib->events[0].shapeStepMs = 5.f;
+        auto say = [&](double hz, float low) {
+            Engine e; Settings s; s.autoNext = false; s.wet = 1.f; s.glottis = true; s.character = 1.f; s.topHz = 12000.f; s.foldLowHz = low; s.wordBreath = 0.f; s.folds = 0.f;
+            e.setSettings(s); e.prepare(FS); e.setLibrary(lib); e.selectEvent(0);
+            std::vector<float> in((size_t)(1.5 * FS)); for (size_t i = 0; i < in.size(); ++i) in[i] = (float)(0.3 * std::sin(2 * M_PI * hz * i / FS));
+            return run(e, in, [&](size_t i) { if (i == 0) e.pedal(); });
+        };
+        auto pw = [&](const std::vector<float>& y, double f) {
+            size_t a = (size_t)(0.7 * FS), n = (size_t)(0.5 * FS); double re = 0, im = 0;
+            for (size_t i = 0; i < n; ++i) { const double w = 0.5 - 0.5 * std::cos(2 * M_PI * i / (n - 1)); re += w * y[a + i] * std::cos(2 * M_PI * f * i / FS); im -= w * y[a + i] * std::sin(2 * M_PI * f * i / FS); }
+            return 10 * std::log10(re * re + im * im + 1e-20);
+        };
+        auto y = say(220.0, 155.f);
+        double h[9]; for (int k = 1; k <= 8; ++k) h[k] = pw(y, 220.0 * k);
+        std::printf("         harmonics 1-8 against the first: %.0f %.0f %.0f %.0f %.0f %.0f %.0f %.0f dB\n", 0.0, h[2] - h[1], h[3] - h[1], h[4] - h[1], h[5] - h[1], h[6] - h[1], h[7] - h[1], h[8] - h[1]);
+        CHECK(h[2] > h[3] - 2.0 && h[3] > h[4] - 2.0 && h[4] > h[5] - 2.0, "the harmonics fall evenly: a real pulse, not a hollow square wave");
+        CHECK(h[1] - h[2] < 15.0, "the second harmonic is there (%.0f dB under the first)", h[1] - h[2]);
+        auto lowNote = say(110.0, 155.f); const double up = pw(lowNote, 220.0), sub = pw(lowNote, 110.0);
+        CHECK(up - sub > 20.0, "a note under her range rings an octave up (%.0f dB over the note itself)", up - sub);
+        auto keep = say(110.0, 0.f); CHECK(pw(keep, 110.0) - pw(keep, 165.0) > 20.0, "with the range off, the note stays where it is");
+        auto high = say(330.0, 155.f); CHECK(pw(high, 330.0) - pw(high, 165.0) > 25.0, "a note in her range keeps its pitch exactly");
+    }
+    section("20. Voice profile: anatomy and shapes load and are used");
+    {
+        const std::string path = std::string(HOTSTUFF_EVENTS_DIR) + "/../assets/voices/mean_w.voice";
+        std::string err; auto v = loadVoiceProfile(path, &err);
+        CHECK((bool)v, "the woman's profile loads %s", err.c_str());
+        if (v) {
+            CHECK(v->poses.size() == 12 && v->body.lengthCm > 10.f && v->body.lengthCm < 20.f, "12 vowel shapes, a body length of %.1f cm", v->body.lengthCm);
+            CHECK(v->find(phonemeIndex("AA")) != nullptr, "the vowels are there");
+        }
+        CHECK(!loadVoiceProfile(std::string(HOTSTUFF_EVENTS_DIR) + "/no_such.voice"), "a missing file gives no voice, not a crash");
+    }
+
     std::printf("\n%d passed, %d failed\n", g_pass, g_fail);
     return g_fail ? 1 : 0;
 }

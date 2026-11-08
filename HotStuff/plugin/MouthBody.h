@@ -18,6 +18,7 @@
 //     tissue and follows it.
 // Units: cm, mouth centre = origin, x right, y up, z toward the viewer.
 #pragma once
+#include <algorithm>
 #include <string>
 #include <cstdint>
 #include <array>
@@ -25,6 +26,17 @@
 #include "hotstuff/Geometry.h"
 
 namespace hotstuff_ui {
+
+// The 3D view's expression: the upper lip lifted to show the teeth and a touch of smile, the
+// look of the reference photos. It gives way when the lips must close or round: M, B, P, a kiss.
+inline hotstuff::Pose viewExpression(hotstuff::Pose p, float amount = 1.f) {
+    const float closing = std::clamp((p[hotstuff::LIP_LOWER] - 0.25f) / 0.45f, 0.f, 1.f);
+    const float round_ = std::clamp(p[hotstuff::LIP_ROUND], 0.f, 1.f), protrude = std::clamp(p[hotstuff::LIP_PROTRUDE] - 0.6f, 0.f, 0.4f) / 0.4f;
+    const float k = amount * (1.f - closing) * (1.f - round_ * protrude);
+    p[hotstuff::LIP_UPPER] = std::max(p[hotstuff::LIP_UPPER], 0.55f * k);
+    p[hotstuff::LIP_SPREAD] = std::min(1.f, p[hotstuff::LIP_SPREAD] + 0.2f * k * (1.f - round_));
+    return p;
+}
 
 struct BodyPart {
     std::string name;
@@ -42,6 +54,8 @@ struct BodyPart {
     std::vector<float> ctl;           // posed control vertices (3*nc)
     std::vector<int> nbrp, nbr;       // control-vertex neighbours (from the subdivision rows; built on first use)
     std::vector<float> dA, dB;        // scratch: displacement smoothing
+    std::vector<int> vfp, vf;         // faces around each surface vertex
+    std::vector<float> fn;            // scratch: face normals
 };
 
 class MouthBody {
@@ -82,6 +96,22 @@ public:
     bool loadBake(const std::string& path);
     bool baked() const { return !m_bake.empty(); }
     void applyBaked(const hotstuff::Pose& p);
+    // Pose-space correction (Lewis, Cordner & Fong 2000): the exact simulated shape at the
+    // poses that matter. Muscles don't add up: the sum of each control's own change can be far
+    // from the real mouth (a lower lip dragged into a V). What the sum got wrong at those
+    // poses is stored and spread by radial basis weights, so the blend is exact there.
+    bool loadCorrections(const std::string& path);
+    void writeCorrection(std::ofstream& out, const hotstuff::Pose& p, const std::vector<std::vector<float>>& exactCtl);   // bake tool
+    size_t correctionCount() const { return m_psdPoses.size(); }
+    bool useCorrections = true;
+    // The coarse physics teeth and gums are not drawn when the sculpted ones are: don't pose them.
+    bool hideCoarseTeeth = false;
+    // Blended shapes keep out of the bones (teeth, gums, jaw, palate): on by default.
+    bool resolveBakedContacts = true;
+    float lastBlendMs = 0, lastResolveMs = 0, lastFinishMs = 0;
+    long lastBakedPushes = 0, lastBakedDeep = 0; float lastBakedDepth = 0.f;
+    void resolveBaked();
+    void scanBones();       // measure only: lastBakedDeep, lastBakedDepth
     // Point probes on the rendered lips (rest-space selection, posed position).
     bool probe(const char* what, float out[3]) const;
     float lastStepMs() const { return m_lastMs; }
@@ -126,11 +156,33 @@ private:
     void cpPos(const CP& c, float* o) const;
     void cpPush(const CP& c, const float* n, float C, float extraDen, float* lamOut);
     std::vector<CP> m_cp;
-    struct BakeArt { int art = 0; std::vector<float> vals; std::vector<std::vector<std::vector<float>>> d; };   // d[sample][part] = control offsets
+    // Most control vertices do not move for most controls: only those that do are stored.
+    struct Sparse { std::vector<int> at; std::vector<float> xyz; };
+    static Sparse sparsify(const std::vector<float>& d);
+    static void addSparse(std::vector<float>& c, const Sparse& s, float w) {
+        const int* at = s.at.data(); const float* v = s.xyz.data(); float* o = c.data();
+        for (size_t k = 0, n = s.at.size(); k < n; ++k, v += 3) { float* q = o + at[k]; q[0] += w * v[0]; q[1] += w * v[1]; q[2] += w * v[2]; }
+    }
+    struct BakeArt { int art = 0; std::vector<float> vals; std::vector<std::vector<Sparse>> d; };   // d[sample][part] = control offsets
     std::vector<BakeArt> m_bake;
     std::vector<std::vector<float>> m_bakeRest;
+    std::vector<std::vector<float>> m_bakeLim;           // per part, 4 per control vertex: how close each field may come
+    void buildBakeLimits();
+    std::vector<hotstuff::Pose> m_psdPoses;
+    std::vector<std::vector<Sparse>> m_psd;             // [sample][part]
+    std::vector<float> m_psdInv;                        // inverse of the kernel matrix
+    std::vector<float> m_psdPhi, m_psdW;
+    void applyCorrections(const hotstuff::Pose& p);
+    // Soft against soft in the blended mouth: the lips give way around the tongue.
+    void resolveTongueLips();
+    void fineTongueLips();      // last word, on the drawn surfaces
+    void buildSoftContact();
+    int m_iTongue = -1, m_iLips = -1;
+    std::vector<int> m_tongueFine;          // tongue control vertex -> nearest surface vertex (for its normal)
+    std::vector<int> m_softHead, m_softNext;
+    std::vector<float> m_softPush;
     hotstuff::Pose m_bakeBase{};
-    struct BakePair { int a = 0, b = 0; std::vector<float> va, vb; std::vector<std::vector<std::vector<float>>> c; };   // c[ia*nb+ib][part]
+    struct BakePair { int a = 0, b = 0; std::vector<float> va, vb; std::vector<std::vector<Sparse>> c; };   // c[ia*nb+ib][part]
     std::vector<BakePair> m_bakePairs;
     struct Zip { int a, b; float rest; };
     std::vector<Zip> m_zip;           // commissure pairs (upper/lower lip near each corner)

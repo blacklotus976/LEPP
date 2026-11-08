@@ -1,0 +1,31 @@
+event one_two
+ duration 2600
+ phonemes W:1 AH:2 N:1 T:1 UW:3 TH:1 R:1 IY:3 F:1 AO:3 R:1 F:1 AH:2 IY:1 V:1
+
+event van_halen
+ duration 2200
+ phonemes AA:2 IY:1 W:1 AA:3 N:1 T:1 V:1 AE:3 N:1 HH:1 AA:3 L:1 EH:2 N:2
+
+event hello
+ duration 2000
+ phonemes HH:1 EH:2 L:1 OW:3 HH:1 AA:2 UW:1 AA:2 R:1 Y:1 UW:3
+
+event good_morning
+ duration 2000
+ phonemes G:1 UH:2 D:1 M:2 AO:3 R:1 N:1 IH:2 NG:1
+
+event vAA
+ duration 1500
+ clock free
+ phonemes AA:1
+
+event vIY
+ duration 1500
+ clock free
+ phonemes IY:1
+
+event vUW
+ duration 1500
+ clock free
+ phonemes UW:1
+

@@ -189,6 +189,7 @@ public:
     void setTakePlayer(lepp_rec::TakePlayer* p) { synth.setTakePlayer(p); }
     void setTakeRecorder(lepp_rec::TakeRecorder* r) { synth.setTakeRecorder(r); }
     void syncWithAudio() { synth.syncWithAudio(); }
+    CoreSynthesisBridge& bridge() { return synth; }
 
     int getSampleRate() const { return synth.sampleRate(); }
     size_t addEffectStage(std::unique_ptr<ISoundEffect> fx,

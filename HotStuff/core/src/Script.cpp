@@ -84,7 +84,7 @@ std::vector<WeightedPhoneme> spellToPhonemes(const std::string& textIn, std::str
             case 'n': push(out, "N", w); break;
             case 'p': push(out, "P", w); break;
             case 'q': push(out, "K", w); break;
-            case 'r': push(out, "RR", w); break;          // rolled r: more r's = a longer trill
+            case 'r': push(out, n >= 2 ? "RR" : "R", w); break;   // one r: the English r; rr: a rolled trill, longer with more r's
             case 's': push(out, "S", w); break;
             case 't': push(out, "T", w); break;
             case 'v': push(out, "V", w); break;
@@ -156,6 +156,8 @@ static bool parseAssignments(std::istringstream& in, uint32_t& mask, Pose& pose,
     return true;
 }
 
+static thread_local std::string g_scriptDir;    // files named in a library are next to it
+
 EventLibrary parseLibrary(const std::string& text) {
     EventLibrary lib;
     std::istringstream all(text);
@@ -198,6 +200,27 @@ EventLibrary parseLibrary(const std::string& text) {
             std::string e; pending = parsePhonemeList(rest, &e); havePending = true;
             cur->sourceText = "phonemes " + rest;
             if (!e.empty()) error(e);
+        } else if (cmd == "shapes") {
+            std::ifstream tf(g_scriptDir + rest);
+            if (!tf) { error("cannot open shapes " + rest); continue; }
+            cur->shapes.clear(); tf >> cur->shapeStepMs;
+            std::string row; bool bad = false;
+            while (std::getline(tf, row)) {
+                std::istringstream rs(row); ShapeFrame fr{}; int have = 0; float val;
+                while (rs >> val) { if (have == 0) fr.gain = val; else if (have == 1) fr.voiced = val; else if (have - 2 < kShapeSections) fr.area[have - 2] = val; ++have; }
+                if (have == 0) continue;
+                if (have != 2 + kShapeSections) { bad = true; break; }
+                cur->shapes.push_back(fr);
+            }
+            if (bad) { cur->shapes.clear(); error("shapes " + rest + " is from an older tube: run tools/make_phrase.py again"); }
+        } else if (cmd == "track") {
+            std::istringstream tl(rest); std::string tpath, tmode; tl >> tpath >> tmode;
+            std::ifstream tf(g_scriptDir + tpath);
+            if (!tf) { error("cannot open track " + tpath); continue; }
+            cur->trackLevelOnly = lower(tmode) == "level";
+            cur->track.clear(); tf >> cur->trackStepMs;
+            TrackFrame fr{};
+            while (tf >> fr.levelDb) { for (int a = 0; a < ART_COUNT; ++a) tf >> fr.pose[a]; if (tf) cur->track.push_back(fr); }
         } else if (cmd == "clock") {
             cur->clockWhilePlaying = lower(rest) == "playing";
         } else if (cmd == "loop") {
@@ -233,6 +256,7 @@ EventLibrary parseLibrary(const std::string& text) {
 }
 
 EventLibrary loadLibrary(const std::string& path) {
+    { const size_t sl = path.find_last_of("\\/"); g_scriptDir = sl == std::string::npos ? std::string() : path.substr(0, sl + 1); }
     std::ifstream f(path, std::ios::binary);
     if (!f) { EventLibrary lib; lib.errors.push_back("cannot open " + path); return lib; }
     std::stringstream ss; ss << f.rdbuf();

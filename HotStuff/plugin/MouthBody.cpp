@@ -919,26 +919,39 @@ void MouthBody::updateSurfaces() {
 
 // Control vertices -> rendered surface (Loop subdivision matrix) + normals.
 void MouthBody::finishSurface(BodyPart& p) {
+    const int nt = (int)p.tris.size() / 3;
+    if (p.vfp.empty()) {                         // once: which faces touch each vertex
+        p.vfp.assign((size_t)p.nf + 1, 0);
+        for (int v : p.tris) ++p.vfp[(size_t)v + 1];
+        for (int i = 0; i < p.nf; ++i) p.vfp[(size_t)i + 1] += p.vfp[(size_t)i];
+        p.vf.resize(p.tris.size());
+        std::vector<int> at(p.vfp.begin(), p.vfp.end() - 1);
+        for (int t = 0; t < nt; ++t) for (int k = 0; k < 3; ++k) p.vf[(size_t)at[(size_t)p.tris[3 * (size_t)t + k]]++] = t;
+        p.fn.resize(3 * (size_t)nt);
+    }
+    const bool big = p.nf > 4000;
+    const float* C = p.ctl.data(); const float* val = p.val.data(); const int* col = p.col.data(); const int* rowp = p.rowp.data(); float* P = p.pos.data();
+#pragma omp parallel if (big)
     {
-        std::fill(p.pos.begin(), p.pos.end(), 0.f);
-        for (int r = 0; r < p.nf; ++r)
-            for (int k = p.rowp[r]; k < p.rowp[r + 1]; ++k) {
-                const float v = p.val[k]; const float* c = &p.ctl[3 * p.col[k]];
-                p.pos[3 * r] += v * c[0]; p.pos[3 * r + 1] += v * c[1]; p.pos[3 * r + 2] += v * c[2];
-            }
-        std::fill(p.nrm.begin(), p.nrm.end(), 0.f);
-        const float* P = p.pos.data();
-        for (size_t t = 0; t + 2 < p.tris.size(); t += 3) {
-            const int a = p.tris[t], b = p.tris[t + 1], c = p.tris[t + 2];
-            float ux = P[3 * b] - P[3 * a], uy = P[3 * b + 1] - P[3 * a + 1], uz = P[3 * b + 2] - P[3 * a + 2];
-            float vx = P[3 * c] - P[3 * a], vy = P[3 * c + 1] - P[3 * a + 1], vz = P[3 * c + 2] - P[3 * a + 2];
-            float nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
-            for (int v : {a, b, c}) { p.nrm[3 * v] += nx; p.nrm[3 * v + 1] += ny; p.nrm[3 * v + 2] += nz; }
+#pragma omp for schedule(static)
+        for (int r = 0; r < p.nf; ++r) {
+            float x = 0.f, y = 0.f, z = 0.f;
+            for (int k = rowp[r]; k < rowp[r + 1]; ++k) { const float v = val[k]; const float* c = C + 3 * (size_t)col[k]; x += v * c[0]; y += v * c[1]; z += v * c[2]; }
+            float* o = P + 3 * (size_t)r; o[0] = x; o[1] = y; o[2] = z;
         }
+#pragma omp for schedule(static)
+        for (int t = 0; t < nt; ++t) {
+            const int* f = &p.tris[3 * (size_t)t];
+            const float* A = P + 3 * (size_t)f[0]; const float* B = P + 3 * (size_t)f[1]; const float* D = P + 3 * (size_t)f[2];
+            const float ux = B[0] - A[0], uy = B[1] - A[1], uz = B[2] - A[2], vx = D[0] - A[0], vy = D[1] - A[1], vz = D[2] - A[2];
+            float* n = &p.fn[3 * (size_t)t]; n[0] = uy * vz - uz * vy; n[1] = uz * vx - ux * vz; n[2] = ux * vy - uy * vx;
+        }
+#pragma omp for schedule(static)
         for (int i = 0; i < p.nf; ++i) {
-            float* q = &p.nrm[3 * i];
-            const float l = std::sqrt(q[0] * q[0] + q[1] * q[1] + q[2] * q[2]);
-            if (l > 1e-12f) { q[0] /= l; q[1] /= l; q[2] /= l; } else q[2] = 1.f;
+            float x = 0.f, y = 0.f, z = 0.f;
+            for (int k = p.vfp[(size_t)i]; k < p.vfp[(size_t)i + 1]; ++k) { const float* n = &p.fn[3 * (size_t)p.vf[(size_t)k]]; x += n[0]; y += n[1]; z += n[2]; }
+            const float l = std::sqrt(x * x + y * y + z * z); float* q = &p.nrm[3 * (size_t)i];
+            if (l > 1e-12f) { q[0] = x / l; q[1] = y / l; q[2] = z / l; } else { q[0] = q[1] = 0.f; q[2] = 1.f; }
         }
     }
 }
@@ -1065,6 +1078,82 @@ bool MouthBody::probe(const char* what, float out[3]) const {
 // runs the accurate simulation offline, settling each control alone at several
 // levels; here the stored control-vertex offsets are blended by the current
 // pose (piecewise linear per control). Microseconds per frame, no lag.
+// Distance between poses, per control normalised by its range: lips and jaw decide the look.
+static float poseKernel(const Pose& a, const Pose& b) {
+    float d = 0.f;
+    for (int k = 0; k < hotstuff::ART_COUNT; ++k) { const float r = (a[k] - b[k]) / std::max(artMax(k) - artMin(k), 1e-3f); d += r * r; }
+    constexpr float kWidth = 0.28f;                     // a shape's influence: a quarter of the range or so
+    return std::exp(-d / (kWidth * kWidth));
+}
+
+void MouthBody::writeCorrection(std::ofstream& out, const Pose& p, const std::vector<std::vector<float>>& exactCtl) {
+    // Whatever the blend gives without any correction, against the simulation.
+    const bool was = useCorrections, wasC = resolveBakedContacts; useCorrections = false; resolveBakedContacts = false;
+    applyBaked(p);
+    useCorrections = was; resolveBakedContacts = wasC;
+    out.write((const char*)p.data(), sizeof(float) * hotstuff::ART_COUNT);
+    for (size_t i = 0; i < m_parts.size(); ++i) {
+        std::vector<float> d(m_parts[i].ctl.size());
+        for (size_t j = 0; j < d.size(); ++j) d[j] = exactCtl[i][j] - m_parts[i].ctl[j];
+        out.write((const char*)d.data(), d.size() * sizeof(float));
+    }
+}
+
+bool MouthBody::loadCorrections(const std::string& path) {
+    m_psdPoses.clear(); m_psd.clear(); m_psdInv.clear();
+    std::ifstream f(path, std::ios::binary);
+    if (!f) return false;
+    char magic[4]; f.read(magic, 4);
+    if (std::memcmp(magic, "HSP1", 4) != 0) return false;
+    const int n = rd1<int32_t>(f);
+    for (int s = 0; s < n && f; ++s) {
+        Pose p{}; rd(f, p.data(), hotstuff::ART_COUNT);
+        std::vector<Sparse> one(m_parts.size());
+        for (size_t i = 0; i < m_parts.size(); ++i) { std::vector<float> d(m_parts[i].ctl.size()); rd(f, d.data(), d.size()); one[i] = sparsify(d); }
+        m_psdPoses.push_back(p); m_psd.push_back(std::move(one));
+    }
+    if (!f || m_psdPoses.empty()) { m_psdPoses.clear(); m_psd.clear(); return false; }
+    // Exact at every sample: invert the kernel matrix (Gauss-Jordan; a small matrix, once).
+    const int N = (int)m_psdPoses.size();
+    std::vector<double> A((size_t)N * 2 * N, 0.0);
+    for (int a = 0; a < N; ++a) {
+        for (int b = 0; b < N; ++b) A[(size_t)a * 2 * N + b] = poseKernel(m_psdPoses[(size_t)a], m_psdPoses[(size_t)b]) + (a == b ? 1e-3 : 0.0);
+        A[(size_t)a * 2 * N + N + a] = 1.0;
+    }
+    for (int c = 0; c < N; ++c) {
+        int piv = c; for (int r = c + 1; r < N; ++r) if (std::fabs(A[(size_t)r * 2 * N + c]) > std::fabs(A[(size_t)piv * 2 * N + c])) piv = r;
+        if (piv != c) for (int k = 0; k < 2 * N; ++k) std::swap(A[(size_t)piv * 2 * N + k], A[(size_t)c * 2 * N + k]);
+        const double d = A[(size_t)c * 2 * N + c]; if (std::fabs(d) < 1e-12) { m_psdPoses.clear(); m_psd.clear(); return false; }
+        for (int k = 0; k < 2 * N; ++k) A[(size_t)c * 2 * N + k] /= d;
+        for (int r = 0; r < N; ++r) if (r != c) { const double m = A[(size_t)r * 2 * N + c]; if (m != 0.0) for (int k = 0; k < 2 * N; ++k) A[(size_t)r * 2 * N + k] -= m * A[(size_t)c * 2 * N + k]; }
+    }
+    m_psdInv.resize((size_t)N * N);
+    for (int a = 0; a < N; ++a) for (int b = 0; b < N; ++b) m_psdInv[(size_t)a * N + b] = (float)A[(size_t)a * 2 * N + N + b];
+    m_psdPhi.resize((size_t)N); m_psdW.resize((size_t)N);
+    return true;
+}
+
+void MouthBody::applyCorrections(const Pose& p) {
+    const int N = (int)m_psdPoses.size();
+    for (int a = 0; a < N; ++a) m_psdPhi[(size_t)a] = poseKernel(p, m_psdPoses[(size_t)a]);
+    for (int a = 0; a < N; ++a) { float w = 0.f; const float* row = &m_psdInv[(size_t)a * N]; for (int b = 0; b < N; ++b) w += row[b] * m_psdPhi[(size_t)b]; m_psdW[(size_t)a] = w; }
+    for (int a = 0; a < N; ++a) {
+        const float w = m_psdW[(size_t)a]; if (std::fabs(w) < 0.01f) continue;
+        for (size_t i = 0; i < m_parts.size(); ++i) {
+            if (hideCoarseTeeth && (m_parts[i].material == 1 || m_parts[i].material == 5)) continue;
+            addSparse(m_parts[i].ctl, m_psd[(size_t)a][i], w);
+        }
+    }
+}
+
+MouthBody::Sparse MouthBody::sparsify(const std::vector<float>& d) {
+    constexpr float kMove = 2e-4f;       // 2 microns: nothing you could see
+    Sparse s;
+    for (size_t j = 0; j + 2 < d.size(); j += 3)
+        if (std::fabs(d[j]) > kMove || std::fabs(d[j + 1]) > kMove || std::fabs(d[j + 2]) > kMove) { s.at.push_back((int)j); s.xyz.insert(s.xyz.end(), {d[j], d[j + 1], d[j + 2]}); }
+    return s;
+}
+
 bool MouthBody::loadBake(const std::string& path) {
     m_bake.clear(); m_bakeRest.clear();
     std::ifstream f(path, std::ios::binary);
@@ -1086,7 +1175,7 @@ bool MouthBody::loadBake(const std::string& path) {
         B.d.resize(ns);
         for (int k = 0; k < ns; ++k) {
             B.d[k].resize(np);
-            for (int i = 0; i < np; ++i) { B.d[k][i].resize(3 * (size_t)nc[i]); rd(f, B.d[k][i].data(), B.d[k][i].size()); }
+            for (int i = 0; i < np; ++i) { std::vector<float> full(3 * (size_t)nc[i]); rd(f, full.data(), full.size()); B.d[k][i] = sparsify(full); }
         }
         m_bake.push_back(std::move(B));
     }
@@ -1100,7 +1189,7 @@ bool MouthBody::loadBake(const std::string& path) {
         P.c.resize((size_t)na2 * nb2);
         for (auto& cell : P.c) {
             cell.resize(np);
-            for (int i = 0; i < np; ++i) { cell[i].resize(3 * (size_t)nc[i]); rd(f, cell[i].data(), cell[i].size()); }
+            for (int i = 0; i < np; ++i) { std::vector<float> full(3 * (size_t)nc[i]); rd(f, full.data(), full.size()); cell[i] = sparsify(full); }
         }
         m_bakePairs.push_back(std::move(P));
     }
@@ -1131,6 +1220,8 @@ static int bakeWeights(const std::vector<float>& vals, float b, float x, int idx
 
 void MouthBody::applyBaked(const Pose& p) {
     if (m_bake.empty()) return;
+    using bclk = std::chrono::steady_clock;
+    const auto tb0 = bclk::now();
     m_jawAngle = std::clamp(p[JAW], 0.f, 1.f) * 0.62f * 22.f * kPi / 180.f;
     m_cj = std::cos(m_jawAngle); m_sj = std::sin(m_jawAngle);
     for (size_t i = 0; i < m_parts.size(); ++i) m_parts[i].ctl = m_bakeRest[i];
@@ -1157,10 +1248,9 @@ void MouthBody::applyBaked(const Pose& p) {
             wl = lo < 0 ? 0.f : 1.f - t; wh = t;
         }
         for (size_t i = 0; i < m_parts.size(); ++i) {
-            float* c = m_parts[i].ctl.data();
-            const size_t n = m_parts[i].ctl.size();
-            if (lo >= 0 && wl != 0.f) { const float* d = B.d[lo][i].data(); for (size_t j = 0; j < n; ++j) c[j] += wl * d[j]; }
-            if (hi >= 0 && wh != 0.f) { const float* d = B.d[hi][i].data(); for (size_t j = 0; j < n; ++j) c[j] += wh * d[j]; }
+            if (hideCoarseTeeth && (m_parts[i].material == 1 || m_parts[i].material == 5)) continue;
+            if (lo >= 0 && wl != 0.f) addSparse(m_parts[i].ctl, B.d[lo][i], wl);
+            if (hi >= 0 && wh != 0.f) addSparse(m_parts[i].ctl, B.d[hi][i], wh);
         }
     }
     // Jaw correctives, bilinear.
@@ -1173,12 +1263,224 @@ void MouthBody::applyBaked(const Pose& p) {
             if (wt == 0.f) continue;
             const auto& cell = P.c[(size_t)ia[u] * P.vb.size() + ib[v]];
             for (size_t i = 0; i < m_parts.size(); ++i) {
-                float* c = m_parts[i].ctl.data(); const float* d = cell[i].data();
-                for (size_t j = 0; j < m_parts[i].ctl.size(); ++j) c[j] += wt * d[j];
+                if (hideCoarseTeeth && (m_parts[i].material == 1 || m_parts[i].material == 5)) continue;
+                addSparse(m_parts[i].ctl, cell[i], wt);
             }
         }
     }
-    for (BodyPart& bp : m_parts) finishSurface(bp);
+    if (useCorrections && !m_psdPoses.empty()) applyCorrections(p);
+    const auto tb1 = bclk::now();
+    if (resolveBakedContacts) { resolveTongueLips(); resolveBaked(); }
+    const auto tb2 = bclk::now();
+    for (BodyPart& bp : m_parts) if (!(hideCoarseTeeth && (bp.material == 1 || bp.material == 5))) finishSurface(bp);
+    if (resolveBakedContacts) fineTongueLips();
+    const auto tb3 = bclk::now();
+    lastBlendMs = std::chrono::duration<float, std::milli>(tb1 - tb0).count();
+    lastResolveMs = std::chrono::duration<float, std::milli>(tb2 - tb1).count();
+    lastFinishMs = std::chrono::duration<float, std::milli>(tb3 - tb2).count();
+}
+
+// How close each control vertex of the tongue and lips may come to each bone
+// field: the contact skin, or its distance in the baseline shape where the
+// tissue is attached (lips rest on the gums; never push those off).
+void MouthBody::buildBakeLimits() {
+    m_bakeLim.assign(m_parts.size(), {});
+    for (size_t i = 0; i < m_parts.size(); ++i) {
+        const BodyPart& bp = m_parts[i];
+        if (bp.material != 2 && bp.material != 0) continue;
+        const size_t n = m_bakeRest[i].size() / 3;
+        m_bakeLim[i].resize(n * 4);
+        for (size_t v = 0; v < n; ++v) {
+            const float* q = &m_bakeRest[i][3 * v];
+            m_bakeLim[i][4 * v + 0] = std::min(sdf(m_grid.hardS, q, nullptr), kMargin);
+            m_bakeLim[i][4 * v + 1] = std::min(sdf(m_grid.hardJ, q, nullptr), kMargin);
+            m_bakeLim[i][4 * v + 2] = std::min(sdf(m_grid.linS, q, nullptr), kMargin);
+            m_bakeLim[i][4 * v + 3] = std::min(sdf(m_grid.linJ, q, nullptr), kMargin);
+        }
+    }
+}
+
+// The blend is a sum of shapes, and a sum can enter a bone the simulation never
+// entered. Project what went in back out, as the solver's contacts do.
+void MouthBody::buildSoftContact() {
+    for (size_t i = 0; i < m_parts.size(); ++i) {
+        if (m_parts[i].material == 2) m_iTongue = (int)i;
+        if (m_parts[i].material == 0) m_iLips = (int)i;
+    }
+    if (m_iTongue < 0 || m_iLips < 0) return;
+    BodyPart& T = m_parts[(size_t)m_iTongue];
+    m_tongueFine.assign((size_t)T.nc, 0);
+    for (int r = 0; r < T.nf; ++r)              // the surface vertex a control vertex weighs most on
+        for (int k = T.rowp[r]; k < T.rowp[r + 1]; ++k) {
+            const int c = T.col[k];
+            if (T.val[k] > T.val[(size_t)0] * 0.f) {
+                float best = 1e9f; (void)best;
+                const float* a = &T.Pc[3 * (size_t)c]; const float* cur = &T.restF[3 * (size_t)m_tongueFine[(size_t)c]]; const float* nw = &T.restF[3 * (size_t)r];
+                const float d0 = (a[0] - cur[0]) * (a[0] - cur[0]) + (a[1] - cur[1]) * (a[1] - cur[1]) + (a[2] - cur[2]) * (a[2] - cur[2]);
+                const float d1 = (a[0] - nw[0]) * (a[0] - nw[0]) + (a[1] - nw[1]) * (a[1] - nw[1]) + (a[2] - nw[2]) * (a[2] - nw[2]);
+                if (d1 < d0) m_tongueFine[(size_t)c] = r;
+            }
+        }
+    BodyPart& L = m_parts[(size_t)m_iLips];
+    const Pose none{}; (void)none;
+    smoothDisplacement(L);                      // builds the neighbour lists on first use
+    m_softPush.assign(L.ctl.size(), 0.f);
+}
+
+void MouthBody::resolveTongueLips() {
+    if (m_iTongue < 0 && m_iLips < 0) buildSoftContact();
+    if (m_iTongue < 0 || m_iLips < 0 || m_tongueFine.empty()) return;
+    BodyPart& T = m_parts[(size_t)m_iTongue]; BodyPart& L = m_parts[(size_t)m_iLips];
+    if (T.nrm.empty() || L.nbrp.empty()) return;
+    constexpr float kCell = 0.4f, kX0 = -4.8f, kY0 = -4.8f, kZ0 = -3.2f, kSkin = 0.03f;
+    constexpr int nx = 24, ny = 24, nz = 16;
+    auto cell = [&](const float* p, int* c) { c[0] = (int)((p[0] - kX0) / kCell); c[1] = (int)((p[1] - kY0) / kCell); c[2] = (int)((p[2] - kZ0) / kCell); return c[0] >= 0 && c[1] >= 0 && c[2] >= 0 && c[0] < nx && c[1] < ny && c[2] < nz; };
+    m_softHead.assign((size_t)nx * ny * nz, -1); m_softNext.assign((size_t)T.nc, -1);
+    bool any = false; int c[3];
+    for (int i = 0; i < T.nc; ++i) {
+        const float* p = &T.ctl[3 * (size_t)i];
+        if (p[2] < kZ0 || !cell(p, c)) continue;
+        const int h = (c[0] * ny + c[1]) * nz + c[2]; m_softNext[(size_t)i] = m_softHead[(size_t)h]; m_softHead[(size_t)h] = i; any = true;
+    }
+    if (!any) return;
+    std::fill(m_softPush.begin(), m_softPush.end(), 0.f);
+    bool pushed = false;
+    for (int v = 0; v < L.nc; ++v) {
+        const float* p = &L.ctl[3 * (size_t)v];
+        if (L.idx[8 * (size_t)v] < 0 || !cell(p, c)) continue;   // on bone: stays
+        int best = -1; float bd = 0.36f;
+        for (int x = std::max(c[0] - 1, 0); x <= std::min(c[0] + 1, nx - 1); ++x) for (int y = std::max(c[1] - 1, 0); y <= std::min(c[1] + 1, ny - 1); ++y) for (int z = std::max(c[2] - 1, 0); z <= std::min(c[2] + 1, nz - 1); ++z)
+            for (int i = m_softHead[(size_t)(x * ny + y) * nz + z]; i >= 0; i = m_softNext[(size_t)i]) {
+                const float* t = &T.ctl[3 * (size_t)i];
+                const float d = (p[0] - t[0]) * (p[0] - t[0]) + (p[1] - t[1]) * (p[1] - t[1]) + (p[2] - t[2]) * (p[2] - t[2]);
+                if (d < bd) { bd = d; best = i; }
+            }
+        if (best < 0) continue;
+        const float* t = &T.ctl[3 * (size_t)best]; const float* n = &T.nrm[3 * (size_t)m_tongueFine[(size_t)best]];
+        const float s = (p[0] - t[0]) * n[0] + (p[1] - t[1]) * n[1] + (p[2] - t[2]) * n[2];
+        if (s >= kSkin) continue;
+        const float d = kSkin - s; float* q = &m_softPush[3 * (size_t)v];
+        q[0] += d * n[0]; q[1] += d * n[1]; q[2] += d * n[2]; pushed = true;
+    }
+    if (!pushed) return;
+    // Tissue carries a push to its neighbours: no dents.
+    for (int it = 0; it < 2; ++it) {
+        L.dB.resize(m_softPush.size());
+        for (int i = 0; i < L.nc; ++i) {
+            const int b0 = L.nbrp[(size_t)i], b1 = L.nbrp[(size_t)i + 1]; const float* d = &m_softPush[3 * (size_t)i]; float* o = &L.dB[3 * (size_t)i];
+            float m[3] = {0, 0, 0};
+            for (int k = b0; k < b1; ++k) { const float* e = &m_softPush[3 * (size_t)L.nbr[(size_t)k]]; m[0] += e[0]; m[1] += e[1]; m[2] += e[2]; }
+            const float inv = b1 > b0 ? 1.f / (float)(b1 - b0) : 0.f;
+            for (int a = 0; a < 3; ++a) { const float blur = 0.6f * d[a] + 0.4f * m[a] * inv; o[a] = std::fabs(d[a]) > std::fabs(blur) ? d[a] : blur; }   // never less than the push itself
+        }
+        m_softPush.swap(L.dB);
+    }
+    for (int i = 0; i < L.nc; ++i) if (L.idx[8 * (size_t)i] >= 0) for (int a = 0; a < 3; ++a) L.ctl[3 * (size_t)i + a] += m_softPush[3 * (size_t)i + a];
+}
+
+void MouthBody::fineTongueLips() {
+    if (m_iTongue < 0 || m_iLips < 0) return;
+    const BodyPart& T = m_parts[(size_t)m_iTongue]; BodyPart& L = m_parts[(size_t)m_iLips];
+    // Only where the tongue reaches the lips at all.
+    float lo[3] = {1e9f, 1e9f, 1e9f}, hi[3] = {-1e9f, -1e9f, -1e9f};
+    constexpr float kFrontZ = -2.5f;
+    for (int i = 0; i < T.nf; ++i) {
+        const float* p = &T.pos[3 * (size_t)i];
+        if (p[2] < kFrontZ) continue;
+        for (int a = 0; a < 3; ++a) { lo[a] = std::min(lo[a], p[a]); hi[a] = std::max(hi[a], p[a]); }
+    }
+    if (lo[0] > hi[0]) return;
+    constexpr float kCell = 0.12f, kSkin = 0.012f;
+    const int nx = std::min(96, (int)((hi[0] - lo[0]) / kCell) + 3), ny = std::min(96, (int)((hi[1] - lo[1]) / kCell) + 3), nz = std::min(64, (int)((hi[2] - lo[2]) / kCell) + 3);
+    auto at = [&](const float* p, int* c) {
+        c[0] = (int)((p[0] - lo[0]) / kCell) + 1; c[1] = (int)((p[1] - lo[1]) / kCell) + 1; c[2] = (int)((p[2] - lo[2]) / kCell) + 1;
+        return c[0] >= 1 && c[1] >= 1 && c[2] >= 1 && c[0] < nx - 1 && c[1] < ny - 1 && c[2] < nz - 1;
+    };
+    m_softHead.assign((size_t)nx * ny * nz, -1); m_softNext.assign((size_t)T.nf, -1);
+    int c[3];
+    for (int i = 0; i < T.nf; ++i) {
+        const float* p = &T.pos[3 * (size_t)i];
+        if (p[2] < kFrontZ || !at(p, c)) continue;
+        const size_t h = ((size_t)c[0] * ny + c[1]) * nz + c[2]; m_softNext[(size_t)i] = m_softHead[h]; m_softHead[h] = i;
+    }
+    for (int v = 0; v < L.nf; ++v) {
+        float* p = &L.pos[3 * (size_t)v];
+        if (!at(p, c)) continue;
+        int best = -1; float bd = 4 * kCell * kCell;
+        for (int x = c[0] - 1; x <= c[0] + 1; ++x) for (int y = c[1] - 1; y <= c[1] + 1; ++y) for (int z = c[2] - 1; z <= c[2] + 1; ++z)
+            for (int i = m_softHead[((size_t)x * ny + y) * nz + z]; i >= 0; i = m_softNext[(size_t)i]) {
+                const float* t = &T.pos[3 * (size_t)i];
+                const float d = (p[0] - t[0]) * (p[0] - t[0]) + (p[1] - t[1]) * (p[1] - t[1]) + (p[2] - t[2]) * (p[2] - t[2]);
+                if (d < bd) { bd = d; best = i; }
+            }
+        if (best < 0) continue;
+        const float* t = &T.pos[3 * (size_t)best]; const float* n = &T.nrm[3 * (size_t)best];
+        const float s = (p[0] - t[0]) * n[0] + (p[1] - t[1]) * n[1] + (p[2] - t[2]) * n[2];
+        if (s < kSkin) for (int a = 0; a < 3; ++a) p[a] += (kSkin - s) * n[a];
+    }
+}
+
+void MouthBody::scanBones() {
+    lastBakedDeep = 0; lastBakedDepth = 0.f;
+    if (m_bakeLim.empty()) buildBakeLimits();
+    const float hy = m_hinge[1], hz = m_hinge[2];
+    for (size_t i = 0; i < m_parts.size(); ++i) {
+        if (m_bakeLim[i].empty()) continue;
+        const BodyPart& bp = m_parts[i];
+        const int nf = bp.material == 2 ? 4 : 2;
+        for (size_t v = 0, n = bp.ctl.size() / 3; v < n; ++v) {
+            const float* x = &bp.ctl[3 * v];
+            float worst = 0.f;
+            for (int fld = 0; fld < nf; ++fld) {
+                const bool jaw = fld == 1 || fld == 3;
+                const std::vector<float>& G = fld == 0 ? m_grid.hardS : fld == 1 ? m_grid.hardJ : fld == 2 ? m_grid.linS : m_grid.linJ;
+                float q[3] = {x[0], x[1], x[2]};
+                if (jaw) { const float y = x[1] - hy, z = x[2] - hz; q[1] = hy + y * m_cj + z * m_sj; q[2] = hz - y * m_sj + z * m_cj; }
+                worst = std::max(worst, m_bakeLim[i][4 * v + fld] - sdf(G, q, nullptr));
+            }
+            if (worst > 0.05f) { ++lastBakedDeep; lastBakedDepth = std::max(lastBakedDepth, worst); }
+        }
+    }
+}
+
+void MouthBody::resolveBaked() {
+    if (m_bakeLim.empty()) buildBakeLimits();
+    long pushes = 0; lastBakedDeep = 0; lastBakedDepth = 0.f;
+    // Fields can disagree (out of the teeth, into the gums): a few rounds settle it.
+    for (int round = 0; round < 4; ++round) {
+    const long before = pushes;
+    const float hy = m_hinge[1], hz = m_hinge[2];
+    for (size_t i = 0; i < m_parts.size(); ++i) {
+        if (m_bakeLim[i].empty()) continue;
+        BodyPart& bp = m_parts[i];
+        const int nf = bp.material == 2 ? 4 : 2;      // the tongue also keeps inside the lining (floor, palate)
+        const size_t n = bp.ctl.size() / 3;
+        for (size_t v = 0; v < n; ++v) {
+            float* x = &bp.ctl[3 * v];
+            for (int fld = 0; fld < nf; ++fld) {
+                const bool jaw = fld == 1 || fld == 3;
+                const std::vector<float>& G = fld == 0 ? m_grid.hardS : fld == 1 ? m_grid.hardJ : fld == 2 ? m_grid.linS : m_grid.linJ;
+                const float lim = m_bakeLim[i][4 * v + fld];
+                float q[3] = {x[0], x[1], x[2]};
+                if (jaw) { const float y = x[1] - hy, z = x[2] - hz; q[1] = hy + y * m_cj + z * m_sj; q[2] = hz - y * m_sj + z * m_cj; }
+                if (sdf(G, q, nullptr) >= lim) continue;
+                float g[3];
+                const float phi = sdf(G, q, g);
+                const float gl = std::sqrt(g[0] * g[0] + g[1] * g[1] + g[2] * g[2]);
+                if (gl < 1e-5f) continue;
+                if (lim - phi > 0.05f) ++lastBakedDeep;
+                lastBakedDepth = std::max(lastBakedDepth, lim - phi);
+                const float d = (lim - phi) / gl;
+                float wg[3] = {g[0], g[1], g[2]};
+                if (jaw) { wg[1] = g[1] * m_cj - g[2] * m_sj; wg[2] = g[1] * m_sj + g[2] * m_cj; }
+                x[0] += d * wg[0] / gl; x[1] += d * wg[1] / gl; x[2] += d * wg[2] / gl;
+                ++pushes;
+            }
+        }
+    }
+    if (pushes == before) break;
+    }
+    lastBakedPushes = pushes;
 }
 
 } // namespace hotstuff_ui

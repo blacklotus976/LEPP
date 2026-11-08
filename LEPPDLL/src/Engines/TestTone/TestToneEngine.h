@@ -13,6 +13,7 @@
 #include "IMusicEngine.h"
 #include <atomic>
 #include <string>
+#include "FxPanel.h"
 
 class TestToneEngine : public IMusicEngine {
 public:
@@ -22,6 +23,11 @@ public:
     void renderBuffer(float* outputBuffer, size_t frameCount, long long globalSampleCounter) override;
     void shutdown() override { m_play.store(false); }
     void drawCustomUI() override;
+    bool hasRaylibScreen() const override { return true; }
+    bool createRaylibScreen() override;
+    void destroyRaylibScreen() override { m_ui.close(); }
+    FxUiHost m_ui;
+
 
     // One channel, no presets: the tone is the whole engine.
     int getChannelCount() const override { return 1; }

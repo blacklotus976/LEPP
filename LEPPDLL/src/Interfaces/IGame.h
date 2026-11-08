@@ -3,10 +3,32 @@
 #include <string>
 #include <map>
 #include <functional>
+#include <vector>
 #include "IVisualizable.h"
 
 class IMusicEngine;
 class IGraphicsInfo;
+
+// What a game with many destinations can ask of its host. Note calls are safe from
+// any thread; everything else runs on the host's main thread (from tick()).
+struct GameRoute { int group = 0; std::string engine; int channels = 1; std::string status; int maxRate = 0, fixedRate = 0; };
+class IGameHost {
+public:
+    virtual ~IGameHost() = default;
+    virtual void noteToGroup(int group, const std::string& noteName, bool isOn, float velocity, int channel) = 0;
+    virtual std::vector<GameRoute> routes() = 0;              // group 0 = the main engine
+    virtual std::vector<std::string> engineNames() = 0;
+    virtual int addEngineGroup(const std::string& engine, std::string& err) = 0;   // new group id, 0 = failed
+    virtual std::string setGroupEngine(int group, const std::string& engine) = 0;
+    virtual void setChannelPreset(int group, int channel, int preset) = 0;
+    virtual void setChannelVolume(int group, int channel, float volume) = 0;
+    virtual void showEngineScreen(int group) = 0;
+    // Render a song to a file through private copies of the loaded engines and their effects.
+    // Nothing reaches the live engines or the sound card. state: 0 idle, 1 running, 2 done, 3 failed.
+    virtual bool startOfflineRender(const std::string& jobPath) = 0;
+    virtual int  offlineState(float& progress, std::string& error) = 0;
+    virtual void cancelOfflineRender() = 0;
+};
 
 // A loadable "game mode" — the successor to VisualTest's game-mode screens,
 // minus their settings. VisualTest/GameEngine are kept as a standalone demo
@@ -50,6 +72,9 @@ public:
     // press (velocity 0..1).
     using NoteSink = std::function<void(const std::string& noteName, bool isOn, float velocity, int channel)>;
     virtual void setNoteSink(NoteSink) {}
+    // The host itself, for games that route to several engines. Not owned; it
+    // outlives the game. May be nullptr in a host that does not offer it.
+    virtual void setGameHost(IGameHost*) {}
     // The engine currently playing (may be a GraphicsInfo wire-tap around
     // it, or nullptr). Not owned; replaced on every engine swap.
     virtual void setActiveEngine(IMusicEngine*) {}

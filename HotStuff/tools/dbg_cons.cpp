@@ -24,11 +24,14 @@ static void bands(const std::vector<float>& y, size_t a, size_t n, double& tot, 
 
 int main(int argc, char** argv) {
     const double f0 = argc > 1 ? std::atof(argv[1]) : 440.0;
+    std::shared_ptr<const VoiceProfile> voice; if (argc > 2) voice = loadVoiceProfile(argv[2]);
     for (Mode m : { Mode::A_Mouth, Mode::B_FullTract }) {
+        if (voice && m == Mode::A_Mouth) continue;
         double refT = 0, refH = 0;
         std::printf("%s (note %.0f Hz)\n", m == Mode::A_Mouth ? "throat OFF (A)" : "throat ON (B)", f0);
-        for (const char* ph : { "AA", "S", "SH", "F", "TH", "HH", "Z", "V", "M", "N", "L" }) {
+        for (const char* ph : { "AA", "IY", "UW", "S", "SH", "F", "TH", "HH", "Z", "V", "M", "N", "L" }) {
             Scenario s; s.name = ph; s.seconds = 1.f; s.say = std::string("[") + ph + ":4]";
+            if (voice) s.tweak = [&](Settings& st) { st.voice = voice; st.body = voice->body; st.glottis = true; st.character = 1.f; st.topHz = 12000.f; st.wet = 1.f; };
             auto in = guitarNote(1.0, f0);
             float voicing = 0.f; int nv = 0;
             auto y = render(s, m, in, [&](float t, const Engine& e) { if (t > 0.35f && t < 0.65f) { voicing += e.view().voicing; ++nv; } });

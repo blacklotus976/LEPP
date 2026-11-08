@@ -1,0 +1,16 @@
+event S
+ duration 960
+ phonemes AH:200 S:180 AH:200 S:180 AH:200
+
+event T
+ duration 840
+ phonemes AH:200 T:120 AH:200 K:120 AH:200
+
+event F
+ duration 930
+ phonemes AH:200 F:150 AH:200 SH:180 AH:200
+
+event HH
+ duration 870
+ phonemes AH:200 HH:120 AH:200 Z:150 AH:200
+

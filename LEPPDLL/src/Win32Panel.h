@@ -15,6 +15,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include "PanelSwitch.h"
 
 #pragma comment(lib, "user32.lib")
 #pragma comment(lib, "gdi32.lib")
@@ -26,6 +27,7 @@ public:
     void start(const std::string& title, int w, int h) {
         if (m_running.exchange(true)) return;
         m_title = title; m_w = w; m_h = h;
+        m_switchFn = lepp_panel_switch_fn();
         m_thread = std::thread(&Win32Panel::threadMain, this);
     }
 
@@ -240,11 +242,22 @@ private:
         HBITMAP old = (HBITMAP)SelectObject(mem, bmp);
         fillRect(mem, 0, 0, W, H, RGB(8, 10, 22));
         onPaint(mem, W, H);
+        if (m_switchFn) {   // the way back to the raylib screen, on every classic window
+            const int bx = W - 118, by = H - 30, mx = m_mx.load(), my = m_my.load();
+            fillRect(mem, bx, by, bx + 110, by + 22, RGB(26, 60, 90));
+            frameRect(mem, bx, by, bx + 110, by + 22, RGB(0, 170, 220));
+            text(mem, bx + 12, by + 4, "New graphics", RGB(200, 240, 255), 13, FW_BOLD);
+            const bool down = m_lDown.load();
+            if (down && !m_switchPrev && mx >= bx && mx < bx + 110 && my >= by && my < by + 22) m_switchFn();
+            m_switchPrev = down;
+        }
         BitBlt(hdc, 0, 0, W, H, mem, 0, 0, SRCCOPY);
         SelectObject(mem, old); DeleteObject(bmp); DeleteDC(mem);
         EndPaint(hwnd, &ps);
     }
 
+    std::function<void()> m_switchFn;
+    bool              m_switchPrev = false;
     std::thread       m_thread;
     std::atomic<bool> m_running{false};
     HWND              m_hwnd = nullptr;

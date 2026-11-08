@@ -1,0 +1,4 @@
+event s
+ duration 2400
+ phonemes _:110 K:80 AH:85 M:80 AA:105 N:80 AE:75 N:90 D:70 AE:150 N:65 S:115 W:55 IH:50 DH:60 M:75 IY:220 _:835
+ track renders/phys/copy/come.trkl level

@@ -1,4 +1,8 @@
 // Runtime.cpp
+#include "AudioFile.h"
+#include "MidiDeck.h"
+#include <climits>
+#include "RtLog.h"
 #include "Runtime.h"
 #include "ComponentLifetime.h"
 #include "ComponentRegistry.h"
@@ -17,6 +21,11 @@
 #include <algorithm>
 #include <cmath>
 #include <ctime>
+#include <array>
+#include <atomic>
+#include <optional>
+#include <set>
+#include <thread>
 
 namespace lepp {
 
@@ -32,9 +41,170 @@ static void closeScreens(T* component) {
     }
 }
 
+// What a game can reach through IGameHost.
+class Runtime::GameHostImpl : public IGameHost {
+public:
+    explicit GameHostImpl(Runtime& r) : rt(r) {}
+    void noteToGroup(int group, const std::string& name, bool on, float vel, int ch) override {
+        InputEvent ev;
+        ev.kind = InputEvent::Kind::NamedNote;
+        ev.name = name; ev.isDown = on; ev.channel = ch;
+        ev.velocity127 = vel <= 0.0f ? 0 : vel >= 1.0f ? 127 : (int)(vel * 127.0f);
+        if (group == 0) { rt.dispatchToEngine(ev); return; }
+        std::lock_guard<std::mutex> lk(rt.m_groupListMutex);
+        if (EngineGroup* g = rt.findGroup(group)) rt.dispatchToGroup(*g, ev);
+    }
+    std::vector<GameRoute> routes() override {
+        std::vector<GameRoute> out;
+        const auto one = [&](int id, const std::string& name, IMusicEngine* e) {
+            GameRoute r; r.group = id; r.engine = name;
+            auto* ch = dynamic_cast<IChannel*>(e);
+            r.channels = ch ? std::max(1, ch->getChannelCount()) : 1;
+            if (e) { r.status = e->statusNote(); r.maxRate = e->maxSampleRate(); r.fixedRate = e->fixedSampleRate(); }
+            out.push_back(std::move(r));
+        };
+        one(0, rt.m_musicEngineName, rt.engine());
+        for (const auto& g : rt.m_groups) one(g->id, g->engineName, g->bridge ? g->bridge->getActiveEngine() : nullptr);
+        return out;
+    }
+    std::vector<std::string> engineNames() override { return ComponentRegistry::musicEngineNames(); }
+    int addEngineGroup(const std::string& engine, std::string& err) override { return rt.addGroup(engine, "None", err); }
+    std::string setGroupEngine(int group, const std::string& engine) override {
+        return group == 0 ? rt.setMusicEngine(engine) : rt.setGroupEngine(group, engine);
+    }
+    IChannel* channelsOf(int group) {
+        if (group == 0) return dynamic_cast<IChannel*>(rt.engine());
+        EngineGroup* g = rt.findGroup(group);
+        return g && g->bridge ? dynamic_cast<IChannel*>(g->bridge->getActiveEngine()) : nullptr;
+    }
+    void setChannelPreset(int group, int channel, int preset) override { if (auto* c = channelsOf(group)) c->setChannelPreset(channel, preset); }
+    void setChannelVolume(int group, int channel, float v) override { if (auto* c = channelsOf(group)) c->setChannelVolume(channel, v); }
+    void showEngineScreen(int group) override {
+        IMusicEngine* e = rt.engine();
+        if (group != 0) { EngineGroup* g = rt.findGroup(group); e = g && g->bridge ? g->bridge->getActiveEngine() : nullptr; }
+        if (auto* v = dynamic_cast<IVisualizable*>(e)) v->showUI();
+    }
+    // ── Offline render ──────────────────────────────────────────────────────
+    // Private copies of the engines in use, each with its own copy of its effect chain and
+    // fader, mixed by the same code as live. Notes are applied at exact sample positions and
+    // the output goes to a file, so it runs as fast as the machine can and makes no sound.
+    ~GameHostImpl() override { off.cancel = true; if (off.worker.joinable()) off.worker.join(); }
+    bool startOfflineRender(const std::string& jobPath) override {
+        if (off.state == 1) return false;
+        if (off.worker.joinable()) off.worker.join();
+        // Read on this (the host's) thread: the worker never touches anything live.
+        rt.saveEffectSettings();
+        Snapshot snap;
+        const auto copyStrip = [&](int id, const std::string& name, IMusicEngine* live, lepp_rec::GroupMix* mix) {
+            Strip st; st.id = id; st.engine = name; st.vst3 = id == 0 && rt.m_musicEngineIsVst3;
+            st.gain = mix->gain.load(); st.pan = mix->pan.load(); st.mute = mix->mute.load(); st.solo = mix->solo.load();
+            if (auto* ch = dynamic_cast<IChannel*>(live))
+                for (int k = 0; k < ch->getChannelCount(); ++k) st.chans.push_back({ ch->getChannelPreset(k), ch->getChannelVolume(k), ch->getChannelPan(k), ch->getChannelMute(k) });
+            snap.strips.push_back(std::move(st));
+        };
+        copyStrip(0, rt.m_musicEngineName, rt.engine(), rt.m_mainMix.get());
+        for (const auto& grp : rt.m_groups) copyStrip(grp->id, grp->engineName, grp->bridge ? grp->bridge->getActiveEngine() : nullptr, grp->mix.get());
+        snap.effects = rt.m_effects;
+        off.cancel = false; off.progress = 0.f; off.error.clear(); off.state = 1;
+        off.worker = std::thread([this, jobPath, snap = std::move(snap)] { renderWorker(jobPath, snap); });
+        return true;
+    }
+    int offlineState(float& progress, std::string& error) override {
+        progress = off.progress.load();
+        const int st = off.state.load();
+        if (st == 3) error = off.error;
+        return st;
+    }
+    void cancelOfflineRender() override { off.cancel = true; }
+private:
+    struct ChanState { int preset; float volume, pan; bool mute; };
+    struct Strip { int id = 0; std::string engine; bool vst3 = false; float gain = 1, pan = 0; bool mute = false, solo = false; std::vector<ChanState> chans; };
+    struct Snapshot { std::vector<Strip> strips; std::vector<Runtime::EffectEntry> effects; };
+    struct Off { std::thread worker; std::atomic<int> state{0}; std::atomic<float> progress{0.f}; std::atomic<bool> cancel{false}; std::string error; } off;
+    void renderWorker(const std::string& jobPath, const Snapshot& snap) {
+        const auto fail = [&](const std::string& e) { off.error = e; off.state = 3; };
+        std::ifstream job(std::filesystem::u8path(jobPath));
+        if (!job) return fail("Could not read the render job.");
+        struct Ev { double sec; int group, channel, pitch; float vel; };
+        std::vector<Ev> evs; std::vector<std::array<int, 3>> presets; std::vector<std::pair<std::array<int, 2>, float>> volumes;
+        int rate = 48000; double endSec = 0.0; std::string word;
+        while (job >> word) {
+            if (word == "rate") job >> rate;
+            else if (word == "end") job >> endSec;
+            else if (word == "preset") { int a, b, c; job >> a >> b >> c; presets.push_back({ a, b, c }); }
+            else if (word == "note") { Ev e; job >> e.sec >> e.group >> e.channel >> e.pitch >> e.vel; evs.push_back(e); }
+        }
+        job.close();
+        std::set<int> used = { 0 };
+        for (const Ev& e : evs) used.insert(e.group);
+        struct Built { int id; std::unique_ptr<CoreSynthesisBridge> bridge; std::unique_ptr<lepp_rec::GroupMix> mix; };
+        std::vector<Built> built;
+        for (const Strip& st : snap.strips) {
+            if (!used.count(st.id)) continue;
+            auto engine = st.vst3 ? ComponentRegistry::createVst3MusicEngine(rt.m_vst3EnginePath, rt.m_vst3EngineClass) : ComponentRegistry::createMusicEngine(st.engine);
+            if (!engine) return fail("Could not create the engine " + st.engine + ".");
+            IMusicEngine* raw = engine.get();
+            Built b; b.id = st.id; b.bridge = std::make_unique<CoreSynthesisBridge>(); b.mix = std::make_unique<lepp_rec::GroupMix>();
+            if (!b.bridge->init(std::move(engine), rt.engineParams(st.engine, rate))) return fail("The engine " + st.engine + " would not start at " + std::to_string(rate) + " Hz.");
+            b.mix->gain = st.gain; b.mix->pan = st.pan; b.mix->mute = st.mute; b.mix->solo = st.solo;
+            // Its channels as they are live, then the sounds the song asks for.
+            if (auto* ch = dynamic_cast<IChannel*>(raw)) {
+                for (int k = 0; k < (int)st.chans.size() && k < ch->getChannelCount(); ++k) {
+                    const ChanState& c = st.chans[(size_t)k];
+                    ch->setChannelPreset(k, c.preset); ch->setChannelVolume(k, c.volume); ch->setChannelPan(k, c.pan); ch->setChannelMute(k, c.mute);
+                }
+                for (const auto& p : presets) if (p[0] == st.id && p[1] < ch->getChannelCount()) ch->setChannelPreset(p[1], p[2]);
+            }
+            // The same effects, in the same order, with the settings they have right now.
+            for (const Runtime::EffectEntry& e : snap.effects) {
+                if (e.group != st.id) continue;
+                std::string ferr;
+                auto fx = rt.createEffect(e, ferr, rate);
+                if (!fx) return fail(ferr);
+                b.bridge->addEffectStage(std::move(fx), e.channel >= 0 ? std::optional<int>(e.channel) : std::nullopt);
+            }
+            built.push_back(std::move(b));
+        }
+        if (built.empty()) return fail("No engine is loaded.");
+        std::vector<CoreSynthesisBridge::Group> groups;
+        for (size_t i = 1; i < built.size(); ++i) groups.push_back({ built[i].bridge.get(), built[i].mix.get() });
+        built[0].bridge->setGroups(built[0].mix.get(), groups);
+        const auto bridgeOf = [&](int id) { for (Built& b : built) if (b.id == id) return b.bridge.get(); return built[0].bridge.get(); };
+        std::ofstream out(std::filesystem::u8path(jobPath + ".raw"), std::ios::binary);
+        if (!out) return fail("Could not write the render.");
+        static const char* names[12] = { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" };
+        const long long total = (long long)((endSec + 3.0) * rate);
+        std::vector<float> buf(1024 * 2);
+        long long done = 0; size_t ei = 0;
+        while (done < total && !off.cancel) {
+            while (ei < evs.size() && (long long)(evs[ei].sec * rate) <= done) {
+                const Ev& e = evs[ei++];
+                const std::string name = std::string("note_") + names[e.pitch % 12] + std::to_string(e.pitch / 12 - 1);
+                CoreSynthesisBridge* br = bridgeOf(e.group);
+                if (e.vel > 0.f) br->noteOn(name, e.vel, e.channel, std::nullopt, {}); else br->noteOff(name, e.channel, {});
+            }
+            long long n = std::min<long long>(1024, total - done);
+            if (ei < evs.size()) n = std::min<long long>(n, std::max<long long>(1, (long long)(evs[ei].sec * rate) - done));   // the next note lands exactly on its sample
+            built[0].bridge->render(buf.data(), (unsigned long)n);
+            out.write((const char*)buf.data(), n * 2 * (std::streamsize)sizeof(float));
+            done += n;
+            off.progress = (float)done / (float)total;
+        }
+        out.close();
+        built[0].bridge->setGroups(built[0].mix.get(), {});
+        if (off.cancel) { std::error_code ec; std::filesystem::remove(std::filesystem::u8path(jobPath + ".raw"), ec); return fail("Cancelled."); }
+        if (!out) return fail("Could not write the whole render. Is the disk full?");
+        off.state = 2;
+    }
+    Runtime& rt;
+};
+
 Runtime::~Runtime() {
+    if (m_exportThread.joinable()) m_exportThread.join();
+    cardClose();
     LeppScreensPaused paused;   // no component screen runs a frame while we swap/destroy (ComponentLifetime.h)
     retireGame();
+    m_gameHost.reset();         // a render in progress stops here, while everything it reads still exists
     if (m_input) { m_input->stop(); closeScreens(m_input.get()); }
     for (auto& g : m_groups) if (g->input) { g->input->stop(); closeScreens(g->input.get()); }
     if (m_layer) closeScreens(m_layer.get());
@@ -442,6 +612,8 @@ std::string Runtime::setGame(const std::string& name) {
         std::string err = setMusicEngine(wanted);
         if (!err.empty()) std::cerr << "[Runtime] game '" << name << "' wanted engine '" << wanted << "': " << err << std::endl;
     }
+    if (!m_gameHost) m_gameHost = std::make_shared<GameHostImpl>(*this);
+    game->setGameHost(m_gameHost.get());
     game->setNoteSink([this](const std::string& n, bool on, float vel, int ch) {
         InputEvent ev;
         ev.kind = InputEvent::Kind::NamedNote;
@@ -493,6 +665,8 @@ void Runtime::applyGraphicsBudgets() {
 }
 
 void Runtime::flushPendingDestroy() {
+    rtlog::drain();
+    IVisualizable::serviceGraphicsSwitches();
     {
         const long long now = (long long)GetTickCount64();
         if (now - m_lastEffectSaveMs > 3000) { m_lastEffectSaveMs = now; saveEffectSettings(); }
@@ -564,7 +738,8 @@ std::string Runtime::setGraphicsGroup(int id) {
 }
 
 // ── Effect chain ─────────────────────────────────────────────────────────
-std::unique_ptr<ISoundEffect> Runtime::createEffect(const EffectEntry& e, std::string& err) const {
+std::unique_ptr<ISoundEffect> Runtime::createEffect(const EffectEntry& e, std::string& err, int rateIn) const {
+    const int rate = rateIn > 0 ? rateIn : (m_api ? m_api->getSampleRate() : SAMPLE_RATE);
     std::unique_ptr<ISoundEffect> fx;
     if (e.vst3Path.empty()) {
         fx = ComponentRegistry::createSoundEffect(e.name);
@@ -580,7 +755,7 @@ std::unique_ptr<ISoundEffect> Runtime::createEffect(const EffectEntry& e, std::s
                 } catch (...) {}
             }
         }
-        if (!fx->init(params, m_api ? m_api->getSampleRate() : SAMPLE_RATE)) {
+        if (!fx->init(params, rate)) {
             err = "Effect '" + e.name + "' failed to init.";
             return nullptr;
         }
@@ -590,7 +765,7 @@ std::unique_ptr<ISoundEffect> Runtime::createEffect(const EffectEntry& e, std::s
     if (!scan.loaded) { err = scan.errorMessage.empty() ? ("Could not load " + e.vst3Path) : scan.errorMessage; return nullptr; }
     for (const auto& c : scan.classes)
         if (c.name == e.name && c.kind == LEPP_VST3::PluginKind::Effect) {
-            fx = ComponentRegistry::createVst3SoundEffect(e.vst3Path, c, m_api ? m_api->getSampleRate() : SAMPLE_RATE);
+            fx = ComponentRegistry::createVst3SoundEffect(e.vst3Path, c, rate);
             if (!fx) { err = "VST3 effect '" + e.name + "' failed to load."; return fx; }
             {   // the plugin's last state (its own knobs, presets...)
                 std::ifstream f(effectConfigPath(e, false), std::ios::binary);
@@ -643,6 +818,15 @@ bool Runtime::removeEffect(size_t id) {
     for (auto it = m_effects.begin(); it != m_effects.end(); ++it) {
         if (it->id != id) continue;
         saveEffectSettings();
+        if (it->group == kSlotGroup) {
+            if (it->raw) { it->raw->hideUI(); it->raw->hideChannelUI(); }
+            int clip = -1;
+            for (auto s = m_slotFx.begin(); s != m_slotFx.end(); ++s)
+                if (s->id == id) { clip = s->clip; m_slotFx.erase(s); break; }
+            m_effects.erase(it);
+            if (clip >= 0) slotRebuild(clip);
+            return true;
+        }
         if (it->stage) {   // closes its screens, then destroys
             if (it->group == 0) { if (m_api) m_api->removeEffectStage(it->stage); }
             else if (EngineGroup* g = findGroup(it->group)) g->bridge->removeEffectStage({it->stage});
@@ -736,6 +920,12 @@ void Runtime::attachStudio(IAudioAPI* api) {
     api->setTakePlayer(m_takePlayer.get());
     api->setTakeRecorder(m_takeRec.get());
     pushGroups();
+    // A new output rate: the card follows, or a take would hold two speeds.
+    if (m_card->isOpen() && api->getSampleRate() > 0 && m_card->rate() != api->getSampleRate()) {
+        std::string err;
+        const auto device = m_card->device();
+        m_card->open(device, api->getSampleRate(), err);
+    }
 }
 
 void Runtime::detachStudio(IAudioAPI* api) {
@@ -789,8 +979,17 @@ bool Runtime::startTake(lepp_rec::SampleFormat fmt, int countInBars, bool stems,
     // Every active stream: the mix, then every engine group.
     m_takeRec->mix.start("Mix", sr);
     t->tracks.push_back(m_takeRec->mix.track());
-    m_mainMix->ram.start(groupDescription(0), sr);
-    t->tracks.push_back(m_mainMix->ram.track());
+    if (m_card->isOpen()) {
+        m_card->flush();
+        m_cardLostAtStart = m_card->lostFrames();
+        m_takeRec->cardTrack.start("Sound card: " + m_card->deviceName(), sr);
+        t->tracks.push_back(m_takeRec->cardTrack.track());
+    }
+    // Alone, group 1 is the Mix: storing it twice would only double the RAM.
+    if (m_card->isOpen() || (stems && !m_groups.empty())) {
+        m_mainMix->ram.start(groupDescription(0), sr);
+        t->tracks.push_back(m_mainMix->ram.track());
+    }
     if (stems)
         for (auto& g : m_groups) {
             g->mix->ram.start(groupDescription(g->id), sr);
@@ -798,6 +997,8 @@ bool Runtime::startTake(lepp_rec::SampleFormat fmt, int countInBars, bool stems,
         }
     // How it was made: written into the log next to every saved track.
     std::string info = std::to_string(sr) + " Hz";
+    if (m_card->isOpen()) info += ", sound card: " + m_card->deviceName();
+    if (m_metronome->enabled.load() && m_metronome->intoTake.load()) info += ", click IN the take";
     if (m_metronome->enabled.load())
         info += ", click " + std::to_string((int)std::lround(m_metronome->bpm.load())) + " BPM " +
                 std::to_string(m_metronome->beatsPerBar.load()) + "/bar";
@@ -805,16 +1006,16 @@ bool Runtime::startTake(lepp_rec::SampleFormat fmt, int countInBars, bool stems,
     if (m_looper->state() != lepp_rec::Looper::State::Empty) info += ", looper running (in the mix)";
     if (overdub > 0) arrChanged();   // the arrangement is the base
     const bool base = overdub > 0 && m_takePlayer->hasTracks();
-    if (base) info += overdub == 2 ? ", overdub WITH the base in the mix" : ", overdub (base heard, not recorded)";
+    if (base) info += overdub == 3 ? ", overdub (ticked clips in the mix)" : overdub == 2 ? ", overdub WITH the base in the mix" : ", overdub (base heard, not recorded)";
     t->info = info;
 
     m_takeRec->armFrame.store(arm);
     if (base) {
-        m_takePlayer->intoRecording.store(overdub == 2);
+        m_takePlayer->intoMode.store(overdub == 3 ? 2 : overdub == 2 ? 1 : 0);
         m_takePlayer->startAt(arm);
     } else {
         m_takePlayer->stop();
-        m_takePlayer->intoRecording.store(false);
+        m_takePlayer->intoMode.store(0);
     }
     m_takeRec->active.store(true, std::memory_order_release);
     m_takes.insert(m_takes.begin(), t);
@@ -833,11 +1034,23 @@ void Runtime::stopTake() {
     m_takeRec->active.store(false, std::memory_order_release);
     if (m_api) m_api->syncWithAudio();   // no block is inside a capture after this
     for (auto& g : m_groups) if (g->bridge) g->bridge->syncWithAudio();
-    m_takeRec->mix.stop();
+    auto mixTrack = m_takeRec->mix.stop();
+    auto cardTrack = m_takeRec->cardTrack.stop();
+    if (mixTrack && cardTrack) {
+        // Input arrives later than what was playing: put it back in time, then into the Mix.
+        const int sr = std::max(1, cardTrack->sampleRate);
+        cardTrack->moveEarlier((size_t)std::max(0.0f, m_card->latencyMs.load()) * (size_t)sr / 1000);
+        mixTrack->addFrom(*cardTrack);
+        const uint64_t lost = m_card->lostFrames() - m_cardLostAtStart;
+        if (lost && !m_takes.empty()) m_takes.front()->info += ", WARNING: sound card lost " + std::to_string(lost) + " frames";
+    }
     m_mainMix->ram.stop();
     for (auto& g : m_groups) g->mix->ram.stop();
+    if (!m_takes.empty())
+        for (const auto& tr : m_takes.front()->tracks)
+            if (tr && tr->outOfMemory.load()) { m_takes.front()->info += ", WARNING: RAM ran out, the take ends early"; break; }
     m_takePlayer->stop();
-    m_takePlayer->intoRecording.store(false);
+    m_takePlayer->intoMode.store(0);
     m_takeRecording = false;
 }
 
@@ -868,6 +1081,7 @@ bool Runtime::deleteTake(int id) {
         if ((*it)->id != id) continue;
         if (m_takeRecording && it == m_takes.begin()) return false;   // the take being recorded
         m_takePlayer->stop();
+        for (const auto& c : m_arr) if (c->takeId == id) dropClipFx(c->id);
         m_arr.erase(std::remove_if(m_arr.begin(), m_arr.end(),
                     [&](const std::shared_ptr<lepp_rec::Clip>& c) { return c->takeId == id; }), m_arr.end());
         arrChanged();                  // the player drops its references here (freed on this thread)
@@ -907,10 +1121,12 @@ bool Runtime::saveTrack(int takeId, int track, const std::string& path, lepp_rec
         for (size_t i = 0; i < tr.frames; ++i) { data[2 * i] = tr.sample(i, 0); data[2 * i + 1] = tr.sample(i, 1); }
         notes = tr.notes;
     }
+    const float lowest = lepp_rec::limitLikeSpeakers(data, tr.sampleRate);
     if (!writeWav(path, data, tr.sampleRate, fmt, err)) return false;
     // The log: what this is, how it was made, and its notes (seconds from the start).
     std::ofstream log(withoutWav(path) + ".txt");
     if (log.is_open()) {
+        if (lowest < 1.0f) log << "levels: over full scale, limited as on the speakers, at most " << 20.0 * std::log10(lowest) << " dB\n";
         log << "track:  " << tr.name << "\ntake:   " << t->stamp << " (" << t->info << ")\n"
             << "length: " << (double)tr.frames / tr.sampleRate << " s, " << lepp_rec::formatName(fmt) << "\n";
         if (!notes.empty()) log << "\nnotes (ON/OFF, name, seconds):\n";
@@ -941,13 +1157,14 @@ bool Runtime::mixdown(const std::vector<MixSel>& sel, const std::string& path, l
         names += "  " + t->stamp + "  " + tr.name + "  at " + std::to_string((double)m.offset / tr.sampleRate) + " s\n";
     }
     if (sr == 0) { err = "Nothing selected."; return false; }
+    const float lowest = lepp_rec::limitLikeSpeakers(sum, sr);
     float peak = 0.0f;
     for (float v : sum) peak = std::max(peak, std::fabs(v));
     if (!writeWav(path, sum, sr, fmt, err)) return false;
     std::ofstream f(withoutWav(path) + ".txt");
     if (f.is_open()) {
         f << "mixdown of:\n" << names << "peak " << (peak > 0 ? 20.0 * std::log10(peak) : -999.0) << " dBFS";
-        if (peak > 1.0f) f << "  (ABOVE full scale: integer formats clip -- lower the levels or save as float)";
+        if (lowest < 1.0f) f << "  (over full scale: limited as on the speakers, at most " << 20.0 * std::log10(lowest) << " dB)";
         f << "\n";
     }
     return true;
@@ -1001,6 +1218,7 @@ int Runtime::arrImportWav(const std::string& path, std::string& err) {
 }
 
 bool Runtime::arrRemove(int clipId) {
+    dropClipFx(clipId);
     const size_t before = m_arr.size();
     m_arr.erase(std::remove_if(m_arr.begin(), m_arr.end(),
                 [&](const std::shared_ptr<lepp_rec::Clip>& c) { return c->id == clipId; }), m_arr.end());
@@ -1012,8 +1230,263 @@ bool Runtime::arrRemove(int clipId) {
 void Runtime::arrPlay() {
     if (isRecording()) return;
     arrChanged();
-    m_takePlayer->intoRecording.store(false);
+    m_takePlayer->intoMode.store(0);
     m_takePlayer->play();
+}
+
+// ── The sound card ───────────────────────────────────────────────────────
+bool Runtime::cardOpen(const lepp_rec::CardInput::Device& device, std::string& err) {
+    if (isRecording()) { err = "Stop recording first."; return false; }
+    cardClose();
+    const int sr = m_api ? m_api->getSampleRate() : 0;
+    if (sr <= 0) { err = "No audio output is running."; return false; }
+    if (!m_card->open(device, sr, err)) return false;
+    m_takeRec->card.store(m_card.get(), std::memory_order_release);
+    return true;
+}
+void Runtime::cardClose() {
+    m_takeRec->card.store(nullptr, std::memory_order_release);
+    if (m_api) m_api->syncWithAudio();
+    m_card->close();
+}
+
+// ── Extra effect places ──────────────────────────────────────────────────
+void Runtime::slotRebuild(int clip) {
+    lepp_rec::FxChain::List list;
+    for (const auto& s : m_slotFx) if (s.clip == clip) list.push_back(s.fx);
+    if (clip == 0) m_card->fx.set(std::move(list));
+    else if (auto* c = this->clip(clip)) c->fx.set(std::move(list));
+}
+size_t Runtime::slotAddEffect(int clip, const std::string& name, const std::string& vst3Path, std::string& err) {
+    LeppScreensPaused paused;
+    if (clip != 0 && !this->clip(clip)) { err = "No such clip."; return 0; }
+    EffectEntry e; e.name = name; e.vst3Path = vst3Path; e.group = kSlotGroup;
+    auto fx = createEffect(e, err);
+    if (!fx) return 0;
+    e.id = m_nextEffectId++;
+    e.raw = fx.get();
+    m_effects.push_back(e);
+    m_slotFx.push_back({ e.id, clip, std::shared_ptr<ISoundEffect>(std::move(fx)) });
+    slotRebuild(clip);
+    return e.id;
+}
+std::vector<size_t> Runtime::slotEffects(int clip) const {
+    std::vector<size_t> v;
+    for (const auto& s : m_slotFx) if (s.clip == clip) v.push_back(s.id);
+    return v;
+}
+std::string Runtime::effectName(size_t id) const {
+    for (const auto& e : m_effects) if (e.id == id) return e.name;
+    return "";
+}
+void Runtime::dropClipFx(int clip) {
+    for (const size_t id : slotEffects(clip)) removeEffect(id);
+}
+
+// A private copy of an effect, with the knobs its original has right now.
+std::unique_ptr<ISoundEffect> Runtime::copySlotEffect(const EffectEntry& e, int rate, std::string& err) const {
+    auto fx = createEffect(e, err, rate);
+    if (!fx || !e.raw) return fx;
+    if (e.vst3Path.empty()) {
+        const auto now = e.raw->currentSettings();
+        if (!now.empty()) fx->init(now, rate);
+    } else {
+        std::string blob;
+        if (e.raw->saveState(blob) && !blob.empty()) fx->loadState(blob);
+    }
+    return fx;
+}
+
+// ── Editing clips ────────────────────────────────────────────────────────
+int Runtime::arrSplit(int clipId, long long at, std::string& err) {
+    lepp_rec::Clip* c = clip(clipId);
+    if (!c) { err = "No such clip."; return 0; }
+    const long long len = c->length();
+    if (at <= 0 || at >= len) { err = "That is outside the clip."; return 0; }
+    auto n = std::make_shared<lepp_rec::Clip>();
+    n->id = m_nextClipId++;
+    n->takeId = c->takeId; n->trackIndex = c->trackIndex; n->track = c->track;
+    n->offset.store(c->offset.load() + at);
+    n->muted.store(c->muted.load()); n->gain.store(c->gain.load()); n->intoTake.store(c->intoTake.load());
+    n->trimIn.store(c->trimIn.load() + at);
+    n->trimLen.store(len - at);
+    c->trimLen.store(at);
+    c->loop.store(false);
+    m_arr.push_back(n);
+    // The right side keeps sounding the same: its own copies of the same effects.
+    for (const size_t id : slotEffects(clipId))
+        for (const auto& e : m_effects) if (e.id == id) {
+            std::string ferr;
+            const int rate = m_api ? m_api->getSampleRate() : c->track->sampleRate;
+            auto fx = copySlotEffect(e, rate, ferr);
+            if (!fx) break;
+            EffectEntry copy = e;
+            copy.id = m_nextEffectId++; copy.raw = fx.get(); copy.lastSaved.clear();
+            m_slotFx.push_back({ copy.id, n->id, std::shared_ptr<ISoundEffect>(std::move(fx)) });
+            m_effects.push_back(copy);
+            break;
+        }
+    slotRebuild(n->id);
+    arrChanged();
+    return n->id;
+}
+bool Runtime::arrCrop(int clipId, long long from, long long to, std::string& err) {
+    lepp_rec::Clip* c = clip(clipId);
+    if (!c) { err = "No such clip."; return false; }
+    from = std::max<long long>(0, from); to = std::min(to, c->length());
+    if (to - from < 1) { err = "Nothing selected."; return false; }
+    c->trimIn.store(c->trimIn.load() + from);
+    c->trimLen.store(to - from);
+    c->offset.store(c->offset.load() + from);
+    return true;
+}
+bool Runtime::arrCut(int clipId, long long from, long long to, std::string& err) {
+    lepp_rec::Clip* c = clip(clipId);
+    if (!c) { err = "No such clip."; return false; }
+    const long long len = c->length();
+    from = std::max<long long>(0, from); to = std::min(to, len);
+    if (to - from < 1) { err = "Nothing selected."; return false; }
+    if (from == 0 && to == len) return arrRemove(clipId);
+    if (from == 0) return arrCrop(clipId, to, len, err);
+    if (to == len) return arrCrop(clipId, 0, from, err);
+    const int right = arrSplit(clipId, to, err);    // the far cut first: `from` stays valid
+    if (!right) return false;
+    return arrCrop(clipId, 0, from, err);
+}
+
+// ── Printing clips: merge and export ─────────────────────────────────────
+struct Runtime::RenderJob {
+    std::shared_ptr<lepp_rec::Track> track;
+    long long in = 0, len = 0, offset = 0, tail = 0;
+    float gain = 1.0f;
+    bool edges = false;
+    std::vector<std::unique_ptr<ISoundEffect>> fx;
+};
+bool Runtime::buildRenderJob(const lepp_rec::Clip& c, int rate, RenderJob& job, std::string& err) const {
+    job.track = c.track;
+    job.in = c.trimIn.load(); job.len = c.length(); job.offset = c.offset.load();
+    job.gain = c.gain.load(); job.edges = c.trimmed(); job.tail = c.tailFrames();
+    for (const size_t id : slotEffects(c.id))
+        for (const auto& e : m_effects) if (e.id == id) {
+            auto fx = copySlotEffect(e, rate, err);
+            if (!fx) return false;
+            job.fx.push_back(std::move(fx));
+            break;
+        }
+    return true;
+}
+namespace {
+template <class Job>
+void printJob(Job& job, std::vector<float>& sum) {
+    constexpr size_t kChunk = 1024;
+    float buf[kChunk * 2];
+    const auto& t = *job.track;
+    long long pos = 0;
+    const long long total = job.len + job.tail;
+    while (pos < total) {
+        const size_t k = (size_t)std::min<long long>(kChunk, total - pos);
+        for (size_t j = 0; j < k; ++j) {
+            const long long f = pos + (long long)j;
+            float l = 0.0f, r = 0.0f;
+            if (f < job.len) {
+                const float e = job.edges ? lepp_rec::TakePlayer::edgeGain(f, job.len) : 1.0f;
+                l = t.sample((size_t)(job.in + f), 0) * e; r = t.sample((size_t)(job.in + f), 1) * e;
+            }
+            buf[2 * j] = l; buf[2 * j + 1] = r;
+        }
+        for (auto& fx : job.fx) fx->process(buf, k);
+        for (size_t j = 0; j < k; ++j) {
+            const long long at = job.offset + pos + (long long)j;
+            if (at < 0) continue;
+            const size_t o = (size_t)at * 2;
+            if (o + 2 > sum.size()) {
+                if (pos + (long long)j >= job.len && std::fabs(buf[2 * j]) + std::fabs(buf[2 * j + 1]) < 1e-4f) continue;   // a tail's silence adds no length
+                sum.resize(o + 2, 0.0f);
+            }
+            sum[o] += buf[2 * j] * job.gain; sum[o + 1] += buf[2 * j + 1] * job.gain;
+        }
+        pos += (long long)k;
+    }
+}
+} // namespace
+
+int Runtime::arrMerge(const std::vector<int>& clips, std::string& err) {
+    if (clips.size() < 2) { err = "Tick at least two clips to merge."; return 0; }
+    long long start = LLONG_MAX;
+    std::vector<RenderJob> jobs;
+    int rate = 0;
+    for (const int id : clips) {
+        lepp_rec::Clip* c = clip(id);
+        if (!c) continue;
+        if (rate == 0) rate = c->track->sampleRate;
+        jobs.emplace_back();
+        if (!buildRenderJob(*c, c->track->sampleRate, jobs.back(), err)) return 0;
+        start = std::min(start, c->offset.load());
+    }
+    if (jobs.size() < 2) { err = "Tick at least two clips to merge."; return 0; }
+    std::vector<float> sum;
+    std::string names;
+    for (auto& j : jobs) { j.offset -= start; printJob(j, sum); names += (names.empty() ? "" : " + ") + j.track->name; }
+    auto tr = std::make_shared<lepp_rec::Track>();
+    tr->name = "Merged";
+    tr->sampleRate = rate;
+    tr->append(sum.data(), sum.size() / 2);
+    tr->finished.store(true);
+    auto t = std::make_shared<Take>();
+    t->id = m_nextTakeId++;
+    {
+        std::time_t now = std::time(nullptr);
+        std::tm tm{};
+        localtime_s(&tm, &now);
+        char b[32];
+        std::strftime(b, sizeof(b), "%Y%m%d_%H%M%S", &tm);
+        t->stamp = b;
+    }
+    t->info = "merged from " + names;
+    t->tracks.push_back(tr);
+    m_takes.insert(m_takes.begin(), t);
+    for (const int id : clips) arrRemove(id);
+    const int nid = arrAddTrack(t->id, 0, err);
+    if (auto* c = clip(nid)) c->offset.store(start);
+    return nid;
+}
+
+bool Runtime::arrExport(const std::vector<int>& clips, const std::string& path, int rate, int format, std::string& err) {
+    if (m_exportState.load() == 1) { err = "An export is already running."; return false; }
+    if (m_exportThread.joinable()) m_exportThread.join();
+    if (format < 0 || format > 5) { err = "Unknown format."; return false; }
+    auto jobs = std::make_shared<std::vector<RenderJob>>();
+    int from = 0;
+    for (const auto& c : m_arr) {
+        const bool wanted = clips.empty() ? !c->muted.load() : std::find(clips.begin(), clips.end(), c->id) != clips.end();
+        if (!wanted) continue;
+        if (from == 0) from = c->track->sampleRate;
+        jobs->emplace_back();
+        if (!buildRenderJob(*c, c->track->sampleRate, jobs->back(), err)) return false;
+    }
+    if (jobs->empty()) { err = "No clips to export."; return false; }
+    long long start = LLONG_MAX;
+    for (auto& j : *jobs) start = std::min(start, j.offset);
+    for (auto& j : *jobs) j.offset -= start;   // the file starts where the music does
+    m_exportState.store(1);
+    m_exportThread = std::thread([this, jobs, path, rate, format, from] {
+        std::vector<float> sum;
+        for (auto& j : *jobs) printJob(j, sum);
+        int out = rate > 0 ? rate : from;
+        if (format == 5 && out != 44100 && out != 48000) out = out % 11025 == 0 ? 44100 : 48000;   // what MP3 allows
+        if (out != from) sum = lepp_rec::resampleStereo(sum, from, out);
+        const float lowest = lepp_rec::limitLikeSpeakers(sum, out);
+        float peak = 0.0f;
+        for (const float v : sum) peak = std::max(peak, std::fabs(v));
+        std::string e;
+        const bool ok = format == 5 ? lepp_rec::writeMp3File(path, sum, out, e) : writeWav(path, sum, out, (lepp_rec::SampleFormat)format, e);
+        char msg[160];
+        sprintf_s(msg, "%d Hz, %.1f s, peak %.1f dB%s", out, sum.size() / 2.0 / out, peak > 0 ? 20.0 * std::log10(peak) : -99.0,
+                  lowest < 0.5f ? ": very hot, limited hard. Lower the clips for more punch" : "");
+        { std::lock_guard<std::mutex> lk(m_exportMutex); m_exportMessage = ok ? std::string(msg) : e; }
+        m_exportState.store(ok ? 2 : -1);
+    });
+    return true;
 }
 
 size_t Runtime::takesMemoryBytes() const {
@@ -1131,7 +1604,10 @@ int Runtime::addGroup(const std::string& engineName, const std::string& inputNam
     err = buildGroupInput(*g, inputName);
     if (!err.empty()) { closeScreens(g->bridge->getActiveEngine()); return 0; }
     const int id = g->id;
-    m_groups.push_back(std::move(g));
+    {
+        std::lock_guard<std::mutex> lk(m_groupListMutex);
+        m_groups.push_back(std::move(g));
+    }
     pushGroups();
     return id;
 }
@@ -1154,7 +1630,10 @@ bool Runtime::removeGroup(int id) {
         m_effects.erase(std::remove_if(m_effects.begin(), m_effects.end(),
                         [&](const EffectEntry& e) { return e.group == id; }), m_effects.end());
         auto keep = std::move(*it);
-        m_groups.erase(it);
+        {
+            std::lock_guard<std::mutex> lk(m_groupListMutex);
+            m_groups.erase(it);
+        }
         pushGroups();   // the stream stops rendering it before it is retired
         if (keep->bridge) closeScreens(keep->bridge->getActiveEngine());
         m_retiredGroups.push_back(std::move(keep));

@@ -67,8 +67,10 @@ public:
     float meterIn()  const { return meterInPeak; }    // input peak, for the panel's VU meter
     float meterOut() const { return meterOutPeak; }   // output peak (post-limiter)
     // ─── IVisualizable ──────────────────────────────────────────────────────
-    bool createScreen() override;
-    void destroyScreen() override;
+    bool hasRaylibScreen() const override { return true; }
+    bool createRaylibScreen() override;
+    void drawCustomUI() override;
+    void destroyRaylibScreen() override;
 
 private:
     double sr     = 44100.0;   // host rate
@@ -266,6 +268,7 @@ private:
     void  applyCabinet(float* buf, size_t n);
 
     // ── Screen (separate raylib process, see FxUiShared.h) ──────────────────────
+    long long m_silentFrames = 0;
     FxUiHost m_ui;
     std::vector<UIParam> m_uiTable;   // uiParams() snapshot, same order as the screen's table
 };

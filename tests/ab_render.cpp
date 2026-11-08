@@ -1,3 +1,4 @@
+#include <array>
 // ab_render.cpp -- offline A/B regression + speed harness.
 //
 // Drives the REAL production path, exactly as LEPP Control does:
@@ -87,6 +88,57 @@ static InputEvent makeEvent(const Case& c, const Ev& e) {
     ev.name = "string_" + std::to_string(string);
     ev.extra = p;
     return ev;
+}
+
+// --guitar <wav>: a lead line and chords from GuitarStringEngine, for testing effects on real notes.
+static int renderGuitarLine(const std::string& wavPath) {
+    lepp::Runtime rt;
+    if (!rt.setAudioAPI("Offline").empty() || !rt.setMusicEngine("GuitarStringEngine").empty() || !rt.setLayer("None").empty()) return 2;
+    rt.flushPendingDestroy();
+    auto* api = static_cast<OfflineAudioAPI*>(rt.api());
+    const int sr = api->getSampleRate(), block = 64;
+    struct G { double t; int midi; bool on; int string; };
+    std::vector<G> evs;
+    double t = 0.0;
+    const auto note = [&](int m, double len, int st) { evs.push_back({t, m, true, st}); evs.push_back({t + len * 0.95, m, false, st}); t += len; };
+    for (int m : {52, 55, 57, 59, 62, 64, 67, 69}) note(m, 0.45, 0);     // fast run up (E minor pentatonic)
+    note(76, 2.0, 1); note(74, 1.0, 1); note(72, 1.0, 1); note(69, 2.0, 1);  // held lead notes
+    if (std::getenv("AB_GUITAR_MELODY")) { evs.clear(); t = 0.0; for (int m : {57, 60, 62, 64, 62, 60, 57, 55, 57, 60, 64, 62, 60, 57, 57, 55}) note(m, 0.8, 1); }
+    if (const char* list = std::getenv("AB_GUITAR_NOTES")) {                 // "40,43,45@0.5": midi notes, then seconds each
+        evs.clear(); t = 0.0; std::string l = list; double len = 0.8; const size_t at = l.find('@');
+        if (at != std::string::npos) { len = std::atof(l.c_str() + at + 1); l = l.substr(0, at); }
+        size_t from = 0;
+        while (from < l.size()) { size_t to = l.find(',', from); if (to == std::string::npos) to = l.size(); const int m = std::atoi(l.substr(from, to - from).c_str()); note(m, len, m < 45 ? 0 : m < 52 ? 1 : m < 59 ? 2 : 3); from = to + 1; }
+    }
+    for (int k = 0; k < 2 && !std::getenv("AB_GUITAR_MELODY") && !std::getenv("AB_GUITAR_NOTES"); ++k) {        // power chords
+        for (int st = 0; st < 3; ++st) { const int m = (k ? 45 : 40) + std::array<int, 3>{0, 7, 12}[st]; evs.push_back({t, m, true, st}); evs.push_back({t + 1.9, m, false, st}); }
+        t += 2.0;
+    }
+    std::stable_sort(evs.begin(), evs.end(), [](const G& a, const G& b) { return a.t < b.t; });
+    const size_t blocks = (size_t)((t + 1.0) * sr / block);
+    std::vector<float> out(blocks * block * 2, 0.f);
+    size_t e = 0;
+    for (size_t b = 0; b < blocks; ++b) {
+        const double tEnd = (double)(b + 1) * block / sr;
+        while (e < evs.size() && evs[e].t < tEnd) {
+            const G& g = evs[e++];
+            guitar::PlayEvent p; p.kind = guitar::PlayEvent::Kind::Pluck; p.string = g.string;
+            p.value = 440.0f * std::pow(2.0f, (g.midi - 69) / 12.0f); p.isDown = g.on;
+            InputEvent ev; ev.isDown = g.on; ev.velocity127 = 108; ev.kind = InputEvent::Kind::NamedNote; ev.name = "string_" + std::to_string(g.string); ev.extra = p;
+            rt.dispatchToEngine(ev);
+        }
+        api->renderBlock(out.data() + b * block * 2, block);
+    }
+    FILE* f = nullptr;
+    if (fopen_s(&f, wavPath.c_str(), "wb") != 0 || !f) return 2;
+    const uint32_t dataBytes = (uint32_t)(out.size() * 4), fmtSize = 16, riffSize = 36 + dataBytes, rate = (uint32_t)sr, byteRate = rate * 8;
+    const uint16_t fmtTag = 3, ch = 2, bits = 32, align = 8;
+    std::fwrite("RIFF", 1, 4, f); std::fwrite(&riffSize, 4, 1, f); std::fwrite("WAVEfmt ", 1, 8, f);
+    std::fwrite(&fmtSize, 4, 1, f); std::fwrite(&fmtTag, 2, 1, f); std::fwrite(&ch, 2, 1, f);
+    std::fwrite(&rate, 4, 1, f); std::fwrite(&byteRate, 4, 1, f); std::fwrite(&align, 2, 1, f);
+    std::fwrite(&bits, 2, 1, f); std::fwrite("data", 1, 4, f); std::fwrite(&dataBytes, 4, 1, f);
+    std::fwrite(out.data(), 4, out.size(), f); std::fclose(f);
+    return 0;
 }
 
 static uint64_t fnv(const std::vector<float>& v) {
@@ -693,6 +745,7 @@ int main(int argc, char** argv) {
 
     const std::string toLeppew = "Keyboard/MIDI \xE2\x86\x92 LEPPEW";
     const std::string toSf     = "Keyboard/MIDI \xE2\x86\x92 SoundFont";
+    if (argc > 2 && std::string(argv[1]) == "--guitar") return renderGuitarLine(argv[2]);
     if (argc > 1 && std::string(argv[1]) == "--stress") return stressTest();
     if (argc > 1 && std::string(argv[1]) == "--ampprofile")
         return ampProfile(argc > 2 ? std::atoi(argv[2]) : 48000, argc > 3 ? std::atoi(argv[3]) : 64, argc > 4 ? std::atof(argv[4]) : 10.0);

@@ -1,0 +1,5 @@
+event hello
+ duration 2045
+ phonemes _:110 HH:85 EH:60 L:100 OW:225 AA:-52 UH:-52 HH:230 AA:85 R:90 Y:105 UW:220 _:835
+ track hello.trk
+ shapes hello.shapes

@@ -144,6 +144,12 @@ add_library(lepp_core_objs OBJECT
     src/Recording/PedalCaptureDevice.cpp
     src/Recording/Looper.h
     src/Recording/Studio.h
+    src/Recording/MidiDeck.h
+    src/Recording/MidiDeck.cpp
+    src/Recording/CardInput.h
+    src/Recording/CardInput.cpp
+    src/Recording/AudioFile.h
+    src/Recording/AudioFile.cpp
     src/Recording/Looper.cpp
 
     # --- Sound-effect chain (ISoundEffect) ---
@@ -365,6 +371,30 @@ target_link_libraries(lepp_fxui PRIVATE raylib)
 # WIN32 subsystem, but keep a plain main() entry point.
 set_target_properties(lepp_fxui PROPERTIES LINK_FLAGS "/ENTRY:mainCRTStartup")
 add_dependencies(lepp lepp_fxui)
+
+# ==============================================================================
+# --- 5c. lepp_midieditor.exe: the MIDI editor, drawn with raylib, one process per
+#     open editor for the same reason as lepp_fxui. It owns the song and plays it
+#     on its own timing thread; notes reach the engines over shared memory
+#     (src/IGames/MidiEditor/MidiEdShared.h). midied_test checks the song core and
+#     the Two Homes maths with no graphics.
+# ==============================================================================
+add_library(midied_core STATIC tools/midieditor/Doc.cpp tools/midieditor/Render.cpp)
+target_include_directories(midied_core PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src/Engines/SoundFont)
+target_include_directories(midied_core PUBLIC
+    ${CMAKE_CURRENT_SOURCE_DIR}/tools/midieditor
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/IGames
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/IGames/MidiEditor)
+target_link_libraries(midied_core PUBLIC nlohmann_json::nlohmann_json)
+add_executable(midied_test tools/midieditor/CoreTest.cpp)
+target_link_libraries(midied_test PRIVATE midied_core)
+add_executable(lepp_midieditor WIN32
+    tools/midieditor/Main.cpp tools/midieditor/Ui.cpp tools/midieditor/Timeline.cpp tools/midieditor/Channels.cpp
+    tools/midieditor/Cube.cpp tools/midieditor/Paper.cpp tools/midieditor/Analysis.cpp tools/midieditor/Player.cpp tools/midieditor/Os.cpp)
+target_link_libraries(lepp_midieditor PRIVATE midied_core raylib)
+set_target_properties(lepp_midieditor PROPERTIES LINK_FLAGS "/ENTRY:mainCRTStartup")
+add_dependencies(lepp lepp_midieditor)
+
 
 # ==============================================================================
 # --- 6. Package for projects built OUTSIDE this tree (e.g. LEPPF_GAME/):

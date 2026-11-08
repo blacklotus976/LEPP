@@ -14,7 +14,7 @@
 // right-click resets to the value it had when the screen opened, click a
 // switch / footswitch / selector. The whole layout is drawn on a fixed design
 // canvas and scaled to the window, so every size looks the same.
-#include "raylib.h"
+#include "RaylibCompat.h"
 #include "FxUiShared.h"
 #include <algorithm>
 #include <atomic>
@@ -24,11 +24,6 @@
 #include <cstring>
 #include <string>
 #include <vector>
-
-// vcpkg ships raylib 5.0 (int x, int y); this file uses the 5.5 Vector2 form.
-static inline void DrawCircleGradient(Vector2 c, float r, Color inner, Color outer) {
-    DrawCircleGradient((int)c.x, (int)c.y, r, inner, outer);
-}
 
 fxui::Shared* fxuiOpenShared(const char* name);
 bool fxuiParentAlive(unsigned long pid);
@@ -306,12 +301,11 @@ void drawPedal(const Unit& u, Rectangle r, Color body) {
     const char* title = toggle >= 0 ? g->params[toggle].label : (isOd ? "OVERDRIVE" : u.group.c_str());
     DrawRectangleRounded(Rectangle{ r.x + 10, r.y + r.height - 78, r.width - 20, 24 }, 0.3f, 6, rgb(240, 236, 225));
     text(title, r.x + r.width * 0.5f, r.y + r.height - 73, 15, rgb(25, 25, 25));
-    // knobs: up to 3 per row
-    const int per = std::min<int>(3, std::max<int>(1, (int)rest.size()));
+    // knobs: one row, above the name plate (a second row would run into it)
+    const int per = std::max<int>(1, (int)rest.size());
     const float cell = (r.width - 16) / per;
     for (size_t k = 0; k < rest.size(); ++k) {
-        const int row = (int)k / per, col = (int)k % per;
-        const Vector2 c{ r.x + 8 + cell * (col + 0.5f), r.y + 34 + row * 78.f };
+        const Vector2 c{ r.x + 8 + cell * ((int)k + 0.5f), r.y + 50 };
         const fxui::Param& p = g->params[rest[k]];
         if (p.kind == (uint8_t)fxui::Kind::Selector) selector(rest[k], c, 13, body);
         else knob(rest[k], c, 15, body, false);
@@ -370,17 +364,20 @@ void drawAmp() {
     vuMeter(Rectangle{ face.x + 18, face.y + 110, 92, 46 }, "IN", g->meterIn);
     vuMeter(Rectangle{ face.x + 18, face.y + 164, 92, 46 }, "OUT", g->meterOut);
 
-    // three head sections, one row of controls each, divided by engraved lines
+    // three head sections, two rows of controls each, divided by engraved lines
     const char* headGroups[] = { "PREAMP", "TONE STACK", "POWER AMP" };
     std::vector<int> row[3];
     int total = 0;
-    for (int s = 0; s < 3; ++s) { for (const Unit& u : unitsOf(headGroups[s], false)) row[s] = u.params; total += (int)row[s].size(); }
+    for (int s = 0; s < 3; ++s) { for (const Unit& u : unitsOf(headGroups[s], false)) row[s] = u.params; total += ((int)row[s].size() + 1) / 2; }
     float x = face.x + 140;
     const float avail = face.width - 160;
     const float cell = avail / std::max(1, total);
     for (int s = 0; s < 3; ++s) {
         const float x0 = x;
-        for (int i : row[s]) { control(i, Vector2{ x + cell * 0.5f, face.y + 96 }, gold, std::min(24.f, cell * 0.3f)); x += cell; }
+        const int cols = ((int)row[s].size() + 1) / 2;
+        for (size_t k = 0; k < row[s].size(); ++k)
+            control(row[s][k], Vector2{ x + cell * ((int)k % std::max(1, cols) + 0.5f), face.y + ((int)k < cols ? 66.f : 164.f) }, gold, 20);
+        x += cell * cols;
         text(headGroups[s], (x0 + x) * 0.5f, face.y + 14, 14, rgb(70, 45, 15));
         if (s < 2) DrawLineEx(Vector2{ x, face.y + 22 }, Vector2{ x, face.y + face.height - 22 }, 1.5f, rgb(120, 90, 40, 160));
     }
@@ -428,7 +425,7 @@ void drawAmp() {
     DrawCircleGradient(tap, 20, rgb(235, 235, 240), rgb(100, 100, 108));
     DrawRing(tap, 14, 20, 0, 360, 32, rgb(80, 80, 86));
     if (flash > 0) { DrawCircleGradient(tap, 30, rgb(80, 200, 255, 120), rgb(0, 0, 0, 0)); --flash; }
-    text("TAP", tap.x, tap.y - 36, 12, rgb(225, 210, 170));
+    text("TAP", tap.x, tap.y - 36, 12, mix(cabPlate, BLACK, 0.78f));
     if (hitCircle(tap, 22) && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) { g->tapCount = g->tapCount + 1; flash = 8; }
 }
 
@@ -520,6 +517,10 @@ void drawEq() {
                        Vector2{ rack.x + 34, rack.y + rack.height - 14 }, Vector2{ rack.x + rack.width - 34, rack.y + rack.height - 14 } }) screw(c);
 }
 
+constexpr float GuitarW = 1500, GuitarH = 860, FretW = 1400, FretH = 780, KeysW = 1300, KeysH = 730,
+                MidiW = 1400, MidiH = 720, DrumW = 1240, DrumH = 640, ScopeW = 1000, ScopeH = 420, PanelW = 1240, PanelH = 620;
+#include "FxUiInstruments.inl"
+
 void drawTooltip() {
     const int i = gActive >= 0 ? gActive : gHot;
     if (i < 0) return;
@@ -539,25 +540,68 @@ int main(int argc, char** argv) {
     unsigned long parentPid = 0;
     if (const char* u = std::strstr(argv[1], "FXUI_")) parentPid = std::strtoul(u + 5, nullptr, 10);
 
-    const bool isAmp = std::strcmp(g->screen, "amp") == 0;
-    const float DW = isAmp ? AW : EW, DH = isAmp ? AH : EH;
+    const std::string screen = g->screen;
+    const bool isAmp = screen == "amp";
+    float DW = EW, DH = EH;
+    if (isAmp) { DW = AW; DH = AH; }
+    else if (screen == "guitar") { DW = GuitarW; DH = GuitarH; }
+    else if (screen == "fret") { DW = FretW; DH = FretH; }
+    else if (screen == "keys") { DW = KeysW; DH = KeysH; }
+    else if (screen == "midi") { DW = MidiW; DH = MidiH; }
+    else if (screen == "drums") { DW = DrumW; DH = DrumH; }
+    else if (screen == "scope") { DW = ScopeW; DH = ScopeH; }
+    else if (screen == "sf") { DW = SfW; DH = SfH; }
+    else if (screen == "soundcard") { DW = CardW; DH = CardH; }
+    else if (screen == "panel") { DW = PanelW; DH = gPanelH = g->paramCount <= 13 ? 360.f : g->paramCount <= 24 ? PanelH : 900.f; }
+    constexpr float kDeckH = 52.f;
+    if (g->deckPresent) DH += kDeckH;   // the screen's own canvas stays as it was, the strip goes below it
     for (int i = 0; i < g->paramCount; ++i) gDefault[i] = gLocal[i] = g->params[i].value;
 
     SetConfigFlags(FLAG_MSAA_4X_HINT | FLAG_WINDOW_RESIZABLE);
     SetTraceLogLevel(LOG_WARNING);
-    InitWindow((int)(DW * (isAmp ? 0.85f : 1.f)), (int)(DH * (isAmp ? 0.85f : 1.f)), g->title);
+    InitWindow((int)(DW * (DH > 760 ? 0.85f : 1.f)), (int)(DH * (DH > 760 ? 0.85f : 1.f)), g->title);
     SetWindowMinSize(480, 300);
     SetTargetFPS(60);
-    gFont = GetFontDefault();
+    {   // ASCII, accents and Greek: device names can be in any of them
+        std::vector<int> cp;
+        for (int c = 32; c < 127; ++c) cp.push_back(c);
+        for (int c = 0xA0; c < 0x180; ++c) cp.push_back(c);
+        for (int c = 0x370; c < 0x400; ++c) cp.push_back(c);
+        gFont = LoadFontEx("C:/Windows/Fonts/segoeuib.ttf", 48, cp.data(), (int)cp.size());
+    }
+    if (gFont.texture.id == 0 || gFont.glyphCount == 0) gFont = GetFontDefault();
+    else { GenTextureMipmaps(&gFont.texture); SetTextureFilter(gFont.texture, TEXTURE_FILTER_TRILINEAR); }
     makeTextures();
 
     // LEPP_FXUI_SHOT=<file.png>: render ~40 frames, save a screenshot, exit (tests).
     const char* shot = std::getenv("LEPP_FXUI_SHOT");
+    const bool demo = std::getenv("LEPP_FXUI_DEMO") != nullptr;   // tests: press things through the real command path
     int frame = 0, idleFrames = 0;
     Vector2 lastMouse = GetMousePosition();
     while (!WindowShouldClose()) {
         if (g->closeRequest) break;
-        if (shot && frame == 40) { TakeScreenshot(shot); break; }
+        if (demo && frame == 8) {
+            if (screen == "guitar") {
+                pushCmd(fxui::GtrPluck, 0, 3, kOpenHz[0] * std::pow(2.f, 3 / 12.f));
+                pushCmd(fxui::GtrPluck, 1, 2, kOpenHz[1] * std::pow(2.f, 2 / 12.f));
+                pushCmd(fxui::GtrPluck, 2, 0, kOpenHz[2]);
+                pushCmd(fxui::GtrPluck, 3, 0, kOpenHz[3]);
+                pushCmd(fxui::GtrPluck, 4, 0, kOpenHz[4]);
+                pushCmd(fxui::GtrPluck, 5, 3, kOpenHz[5] * std::pow(2.f, 3 / 12.f));
+            } else if (screen == "fret" && std::getenv("LEPP_FXUI_MAP")) {
+                gFretMapMode = true; gFretTab = 1; gMapStr = 1; gMapFret = 3;
+                pushCmd(fxui::FretAssignKey, 0, 0, (float)'9');
+                pushCmd(fxui::FretBindFret, 1, 3);
+            } else if (screen == "fret" && std::getenv("LEPP_FXUI_TUNE")) {
+                gFretTab = 2; pushCmd(fxui::FretTuningPreset, 0); pushCmd(fxui::FretPress, 2, 4, 1.f); gSfKick[0] = 0.f;
+            } else if (screen == "fret") { pushCmd(fxui::FretPress, 1, 2, 1.f); pushCmd(fxui::FretPress, 0, 4, 1.f); }
+            else if (screen == "keys") { for (int vk : { (int)'Q', (int)'W', (int)'E', 0xBC }) pushCmd(fxui::KeyNote, vk, g->capNote[vk] >= 0 ? g->capNote[vk] : 60, 1.f); }
+            else if (screen == "midi") { for (int n : { 60, 64, 67 }) pushCmd(fxui::MidiNote, n, 0, 1.f); }
+            else if (screen == "drums") { pushCmd(fxui::DrumHit, 0); pushCmd(fxui::DrumHit, 2); }
+            else if (screen == "sf") { pushCmd(fxui::SfPreset, 0, 29); pushCmd(fxui::SfPreset, 1, 33); pushCmd(fxui::SfMute, 3, 1); pushCmd(fxui::SfVolume, 2, 0, 0.4f); pushCmd(fxui::SfPan, 2, 0, 0.2f); pushCmd(fxui::SfPlayChannel, 1); }
+        }
+        if (demo && frame == 30 && std::getenv("LEPP_FXUI_SWITCH")) g->switchRequest = g->switchRequest + 1;
+        if (shot && frame == 40) { Image im = LoadImageFromScreen(); ExportImage(im, shot); UnloadImage(im); break; }
         // Full 60 fps only while the user is touching it; 20 fps otherwise
         // (meters still move, CPU drops to a third).
         const Vector2 mp = GetMousePosition();
@@ -582,7 +626,19 @@ int main(int argc, char** argv) {
         BeginDrawing();
         ClearBackground(rgb(8, 8, 9));
         BeginMode2D(gCam);
-        if (isAmp) drawAmp(); else drawEq();
+        if (isAmp) drawAmp();
+        else if (screen == "guitar") drawGuitar();
+        else if (screen == "fret") drawFret();
+        else if (screen == "keys") drawKeys();
+        else if (screen == "midi") drawMidi();
+        else if (screen == "drums") drawDrums();
+        else if (screen == "scope") drawScope();
+        else if (screen == "sf") drawSoundFont();
+        else if (screen == "soundcard") drawSoundCard();
+        else if (screen == "panel") drawPanel();
+        else drawEq();
+        if (isAmp || screen == "eq") classicSwitch(DW - 158, 4);
+        if (g->deckPresent) drawMidiDeck(Rectangle{ 0, DH - kDeckH, DW, kDeckH });
         drawTooltip();
         EndMode2D();
         EndDrawing();

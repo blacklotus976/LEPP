@@ -29,7 +29,7 @@ private:
     bool m_booted = false;
 
     // what each slot shows (updated only when the runtime accepted it)
-    std::string m_api = "PortAudio", m_engine = "LEPPEW", m_input = "None", m_layer = "None", m_game = "None";
+    std::string m_api = "WASAPI_Exclusive", m_engine = "LEPPEW", m_input = "None", m_layer = "None", m_game = "None";
 
     // effects the app added, per group (0 = main)
     struct Fx { int id = 0; std::string name; };
@@ -48,6 +48,18 @@ private:
     int  m_format = 3;               // LeppSampleFormat (32-bit float)
     float m_pxPerSec = 70.0f;
     bool m_snap = false;
+    bool m_wasRecording = false;
+    double m_clipUntil = 0;
+    bool m_playWhileRec = true;      // the loops play while recording
+    std::string m_cardChoice = "Off";
+    std::set<int> m_clipTicks;       // clips ticked for merge / export
+    int m_selClip = 0;               // a range dragged on one clip, in clip frames
+    long long m_selA = 0, m_selB = 0;
+    bool m_selDragging = false;
+    int m_toolSelect = 0;            // 0 move clips, 1 select a range
+    int m_fxClip = -1;               // whose effects are open (0 = the card, -1 = none)
+    bool m_exportOpen = false, m_exportTicked = false, m_exportWaiting = false;
+    int m_exportRate = 0, m_exportFormat = 5;   // 5 = MP3
     int  m_dragClip = 0;
     long long m_dragStart = 0;
     float m_dragAccum = 0;
@@ -85,6 +97,10 @@ private:
     void drawTransport(Rectangle r);
     void drawTimeline(Rectangle r);
     void drawTakes(Rectangle r);
+    void drawInputStrip(Rectangle r);
+    void drawFxModal();
+    void drawExportModal();
+    void addSlotEffect(int clip, const std::string& name);
     void drawWave(int take, int track, long long start, long long frames, Rectangle r, Color c);
     void openStore();
     void drawStoreModal();

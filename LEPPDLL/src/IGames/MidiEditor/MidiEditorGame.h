@@ -90,7 +90,7 @@ public:
     // state (the channels panel's IChannel preset/mute — that's not
     // something IAudioAPI exposes, nor should it be, since it's per-engine
     // config, not a real-time audio call).
-    void setActiveEngine(IMusicEngine* engine) { m_engine = engine; }
+    void setActiveEngine(IMusicEngine* engine) override { m_engine = engine; }
 
     // What actually PLAYS notes. NOT a raw IAudioAPI* — that bypassed
     // whatever Translation Layer is configured (e.g. "VST3 Note Router"),
@@ -101,8 +101,9 @@ public:
     // editor's playback is indistinguishable, from the engine's point of
     // view, from a real key being pressed — same lock, same translation
     // layer, same mute flag.
-    using NoteSink = std::function<void(const std::string& noteName, bool isOn, float velocity, int channel)>;
-    void setNoteSink(NoteSink sink) { m_noteSink = std::move(sink); }
+    void setNoteSink(NoteSink sink) override { m_noteSink = std::move(sink); }
+    void setGameHost(IGameHost* host) override { m_host = host; }
+    void tick() override;
 
     // ── MIDI I/O (linear — flattens parallelism to keepVersionForExport) ───
     bool saveToMidiFile(const std::string& path) const;
@@ -138,10 +139,24 @@ public:
     bool isDirty() const { return m_dirty; }
 
 protected:
+    // The classic ImGui screen.
     bool createScreen() override;
     void destroyScreen() override;
+    // The default screen: lepp_midieditor.exe (raylib, its own process).
+    bool hasRaylibScreen() const override { return true; }
+    bool createRaylibScreen() override;
+    void destroyRaylibScreen() override;
 
 private:
+    bool m_finalClose = false, m_refusedClose = false;
+    bool screenRefusedClose() override { const bool r = m_refusedClose; m_refusedClose = false; return r; }
+    struct EditorLink;
+    std::unique_ptr<EditorLink> m_link;
+    IGameHost* m_host = nullptr;
+    void linkLoop();
+    void publishRoutes();
+    void runLinkCommands();
+
     class Panel;
     std::unique_ptr<Panel> m_panel;
 

@@ -1,3 +1,4 @@
+#include <memory>
 // HotStuffPlugin.cpp -- HotStuff as a LEPP component DLL (lepp_plugin.h ABI).
 //
 // In LEPP Control: effect -> "Browse DLL..." -> hotstuff.dll. The effect is
@@ -68,6 +69,7 @@ public:
 protected:
     void onFrame(ImGuiIO& io, int w, int h) override;
     void onClose() override;
+    int swapInterval() const override { return 0; }     // the mouth runs as fast as it can draw
 private:
     HotStuffEffect* m_e;
 };
@@ -98,6 +100,13 @@ public:
         m_demo = get("demo_poses") == "1";              // showroom: cycle the mouth through its range
         if (m_demo) s.livePose = true;
         s.noiseGain = 0.f; s.guitarIsAir = true;   // the effect only shapes the input
+        // Whose mouth: every profile in hotstuff_assets/voices (tools/voicefit.cpp makes them).
+        scanVoices();
+        std::string wanted = get("voice"); if (wanted.empty()) wanted = "mean_w";
+        m_voiceIdx = -1;
+        for (size_t i = 0; i < m_voices.size(); ++i) if (m_voices[i].first == wanted) m_voiceIdx = (int)i;
+        if (m_voiceIdx < 0 && !m_voices.empty()) m_voiceIdx = 0;
+        applyVoice(s);
         m_ui = s;
         m_engine.setSettings(s);
         m_engine.prepare(m_sampleRate);
@@ -106,7 +115,7 @@ public:
         m_keyIndex = ki < 0 ? 9 : ki;
         m_vk.store(kKeys[m_keyIndex].vk);
         std::string ev = get("events_file");
-        if (ev.empty()) ev = moduleDir() + "\\hotstuff_events\\band_intro.hot";
+        if (ev.empty()) ev = moduleDir() + "\\hotstuff_events\\sing.hot";
         std::snprintf(m_path, sizeof m_path, "%s", ev.c_str());
         m_3d.setAssetPath(moduleDir() + "\\hotstuff_assets\\mouth.hsb");
         loadFile();
@@ -232,6 +241,27 @@ private:
     void uiFreePlay();
     void uiSettings();
     void pushSettings() { m_engine.setSettings(m_ui); }
+    std::vector<std::pair<std::string, std::shared_ptr<const VoiceProfile>>> m_voices;
+    int m_voiceIdx = -1;
+    void scanVoices() {
+        m_voices.clear();
+        const std::string dir = moduleDir() + "\\hotstuff_assets\\voices\\";
+        WIN32_FIND_DATAA fd; HANDLE h = FindFirstFileA((dir + "*.voice").c_str(), &fd);
+        if (h == INVALID_HANDLE_VALUE) return;
+        do {
+            std::string name = fd.cFileName; name = name.substr(0, name.size() - 6);
+            if (auto v = loadVoiceProfile(dir + fd.cFileName)) m_voices.push_back({name, v});
+        } while (FindNextFileA(h, &fd));
+        FindClose(h);
+    }
+    // Throat on with a voice: the physical throat, this person's anatomy and vowel shapes.
+    // Throat off: the talk box and its own shapes.
+    void applyVoice(Settings& s) {
+        const bool on = s.mode == Mode::B_FullTract && m_voiceIdx >= 0 && m_voiceIdx < (int)m_voices.size();
+        s.glottis = on;
+        useVoice(s, on ? m_voices[(size_t)m_voiceIdx].second : nullptr);
+        if (on) { s.character = 1.f; s.topHz = 12000.f; s.sing = 0.f; s.wet = 1.f; }
+    }
 
     Engine m_engine;
     bool m_demo = false; size_t m_demoSamples = 0; int m_demoStep = -1;
@@ -287,7 +317,7 @@ void HotStuffEffect::drawUI(int w, int h) {
         // Status over the picture.
         const auto& tab = phonemeTable();
         char status[160];
-        std::snprintf(status, sizeof status, "%s   %s", stateName(v.state), v.phoneme >= 0 ? tab[v.phoneme].sym : "");
+        std::snprintf(status, sizeof status, "%s   %s      %.0f fps  (shape %.0f/s)", stateName(v.state), v.phoneme >= 0 ? tab[v.phoneme].sym : "", m_3d.drawFps(), m_3d.motionHz());
         dl->AddRectFilled(p, ImVec2(p.x + avail, p.y + 26), IM_COL32(20, 10, 18, 150));
         dl->AddText(ImVec2(p.x + 8, p.y + 5), IM_COL32(255, 230, 240, 255), status);
         ImGui::InvisibleButton("##mouth", ImVec2(avail, frontH));
@@ -360,12 +390,34 @@ void HotStuffEffect::uiPerform() {
     ImGui::PushStyleColor(ImGuiCol_Button, throat ? ImVec4(0.55f, 0.20f, 0.35f, 1.f) : ImVec4(0.22f, 0.22f, 0.28f, 1.f));
     if (ImGui::Button(throat ? "THROAT: ON" : "THROAT: OFF", ImVec2(150, 26))) {
         m_ui.mode = throat ? Mode::A_Mouth : Mode::B_FullTract;
+        applyVoice(m_ui);
         pushSettings();
     }
     ImGui::PopStyleColor();
     ImGui::SameLine();
     ImGui::TextDisabled(throat ? "the note is the vocal folds' buzz, shaped by throat + mouth"
                                : "the note enters at the back of the mouth (talk box)");
+    if (m_ui.mode == Mode::B_FullTract && !m_voices.empty()) {
+        ImGui::SetNextItemWidth(220);
+        if (ImGui::BeginCombo("voice", m_voiceIdx >= 0 ? m_voices[(size_t)m_voiceIdx].first.c_str() : "(built-in)")) {
+            for (int i = 0; i < (int)m_voices.size(); ++i)
+                if (ImGui::Selectable(m_voices[(size_t)i].first.c_str(), i == m_voiceIdx)) { m_voiceIdx = i; applyVoice(m_ui); pushSettings(); }
+            ImGui::EndCombo();
+        }
+        ImGui::SetNextItemWidth(220);
+        if (ImGui::SliderFloat("mic distance (cm)", &m_ui.micCm, 3.f, 100.f, "%.0f")) pushSettings();
+        if (ImGui::TreeNode("the folds")) {
+            bool ch = false;
+            ch |= ImGui::SliderFloat("rest opening", &m_ui.foldRest, 0.f, 0.1f, "%.3f cm2");
+            ch |= ImGui::SliderFloat("swing", &m_ui.foldSwing, 0.03f, 0.3f, "%.2f cm2");
+            ch |= ImGui::SliderFloat("softness of contact", &m_ui.foldSoft, 0.0005f, 0.02f, "%.4f", ImGuiSliderFlags_Logarithmic);
+            ch |= ImGui::SliderFloat("gap (breathy)", &m_ui.foldChink, 0.f, 0.05f, "%.3f cm2");
+            ch |= ImGui::SliderFloat("air noise", &m_ui.wordBreath, 0.f, 0.05f, "%.3f");
+            ch |= ImGui::SliderFloat("lowest note (lower: octave up)", &m_ui.foldLowHz, 0.f, 300.f, "%.0f Hz");
+            if (ch) pushSettings();
+            ImGui::TreePop();
+        }
+    }
     if (ImGui::SliderFloat("mouth / guitar", &m_ui.wet, 0.f, 1.f, "%.2f mouth")) pushSettings();
     if (ImGui::SliderFloat("guitar <-> voice tilt", &m_ui.character, 0.f, 1.f, "%.2f")) pushSettings();
     if (ImGui::Checkbox("after each line, select the next (skit mode)", &m_ui.autoNext)) pushSettings();

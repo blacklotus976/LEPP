@@ -103,6 +103,7 @@ struct Scenario {
     float whistle = 0.f, formantTune = 0.f;
     double noteHz = 0.0;                 // > 0: play this note instead of the melody's
     bool  silentInput = false;           // no guitar (a whistle needs only breath)
+    std::function<void(Settings&)> tweak;   // tools: anything else
 };
 
 inline Pose rest() { Pose p{}; return p; }
@@ -228,6 +229,7 @@ inline std::vector<float> render(const Scenario& s, Mode mode, const std::vector
     st.larynx = s.larynx; st.metal = s.metal;
     st.airflow = s.airflow; st.pressureDrive = s.pressure; st.noiseGain = s.noise; st.contact = s.contact;
     st.cheekPuff = s.cheekPuff; st.whistle = s.whistle; st.formantTune = s.formantTune;
+    if (s.tweak) s.tweak(st);
     e.setSettings(st);
     e.prepare(FS);
     if (!s.say.empty()) {

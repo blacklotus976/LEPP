@@ -1,4 +1,5 @@
 #include "NativeKeyboardInputHandler.h"
+#include <algorithm>
 #include <map>
 #include <string>
 #include <cctype>
@@ -131,6 +132,7 @@ LRESULT CALLBACK LowLevelKeyboardProc(int nCode, WPARAM wParam, LPARAM lParam) {
     }
 
 
+    self->m_capDown[vk & 255].store(down ? 1 : 0, std::memory_order_relaxed);
     auto it = self->vkToNote.find(vk);
     if (it != self->vkToNote.end() && self->noteCallback) {
         self->noteCallback(it->second, down, down ? 127 : 0);
@@ -153,12 +155,20 @@ std::any NativeKeyboardInputHandler::passInfo() const {
 
 void NativeKeyboardInputHandler::buildVkMap(const std::map<std::string, std::string>& keyToNote) {
     vkToNote.clear();
+    for (auto& n : m_capNote) n.store(-999, std::memory_order_relaxed);
     for (const auto& [keyStr, noteName] : keyToNote) {
-        auto it = stringToVk.find(keyStr);
+        // Config names are "Space", "Shift"...; the table is upper case.
+        std::string upper = keyStr;
+        std::transform(upper.begin(), upper.end(), upper.begin(), [](unsigned char c) { return (char)std::toupper(c); });
+        auto it = stringToVk.find(upper);
         if (it == stringToVk.end()) continue;
-        int vk = it->second;
         int id = noteNameToId(noteName);
-        vkToNote[vk] = id;
+        auto assign = [&](int vk) { vkToNote[vk] = id; m_capNote[vk & 255].store(id, std::memory_order_relaxed); };
+        assign(it->second);
+        // The hook reports left/right modifiers, never the generic code.
+        if (it->second == VK_SHIFT)   { assign(VK_LSHIFT); assign(VK_RSHIFT); }
+        if (it->second == VK_CONTROL) { assign(VK_LCONTROL); assign(VK_RCONTROL); }
+        if (it->second == VK_MENU)    { assign(VK_LMENU); assign(VK_RMENU); }
     }
 }
 
@@ -219,4 +229,41 @@ void NativeKeyboardInputHandler::updateKeyMapping(const std::map<std::string, st
     // Rebuild the VK map from the new mapping
     vkToNote.clear();
     buildVkMap(newMap);
+}
+
+
+// ─── Raylib screen: lepp_fxui.exe "keys" ─────────────────────────────────────
+bool NativeKeyboardInputHandler::createRaylibScreen() {
+    return fxpanel::open(m_ui, this, "keys", "LEPP Keyboard", {},
+        [this](fxui::Shared& s) {
+            int held[128] = {};
+            for (int vk = 0; vk < 256; ++vk) {
+                const int on = m_capDown[(size_t)vk].load(std::memory_order_relaxed);
+                const int note = m_capNote[(size_t)vk].load(std::memory_order_relaxed);
+                s.capDown[vk] = on; s.capNote[vk] = note;
+                if (on && note >= 0 && note < 128) held[note] = 127;
+                if (note < 0 && note >= -3) s.pedals[-note - 1] = on;
+            }
+            for (int n = 0; n < 128; ++n) s.keyLevel[n] = held[n];
+        },
+        [this](const fxui::Cmd& c) {
+            if (c.kind == fxui::KeyNote) {          // a key clicked with the mouse: a = VK or 0, b = note, f = down
+                const bool down = c.f > 0.5f;
+                if (c.a > 0 && c.a < 256) m_capDown[(size_t)c.a].store(down ? 1 : 0, std::memory_order_relaxed);
+                if (noteCallback) noteCallback(c.b, down, down ? 110 : 0);
+            } else if (c.kind == fxui::KeyBind) {   // a = VK, b = note
+                std::map<std::string, std::string> map;
+                { std::lock_guard<std::mutex> lock(m_mapMutex); map = m_keyMapping; }
+                std::string keyName;
+                int vk = c.a;
+                if (vk == VK_LSHIFT || vk == VK_RSHIFT) vk = VK_SHIFT;
+                if (vk == VK_LCONTROL || vk == VK_RCONTROL) vk = VK_CONTROL;
+                if (vk == VK_LMENU || vk == VK_RMENU) vk = VK_MENU;
+                for (const auto& kv : stringToVk) if (kv.second == vk) keyName = kv.first;
+                if (keyName.empty()) return;
+                static const char* nn[] = { "C","C#","D","D#","E","F","F#","G","G#","A","A#","B" };
+                map[keyName] = std::string("note_") + nn[c.b % 12] + std::to_string(c.b / 12 - 1);
+                updateKeyMapping(map);
+            }
+        });
 }

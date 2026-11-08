@@ -1,0 +1,5 @@
+event e
+ duration 2515
+ phonemes _:110 T:70 EH:85 L:75 M:75 IY:75 W:100 AA:60 T:35 Y:90 UW:70 W:75 AA:100 N:50 T:65 F:85 R:30 AA:50 M:75 M:80 IY:220 _:835
+ track e.trk
+ shapes e.shapes

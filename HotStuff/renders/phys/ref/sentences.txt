@@ -1,0 +1,8 @@
+one_two|one two three four five
+van_halen|I want Van Halen
+hello|hello how are you
+good_morning|good morning everybody
+love|I love you baby
+sing|sing a song for me tonight
+come|come on and dance with me
+fire|you set my heart on fire

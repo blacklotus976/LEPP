@@ -34,16 +34,20 @@ int main() {
         StudioApp app;   // destroyed (engine, streams, screens) before the window goes
         const char* shots = std::getenv("LEPP_STUDIO_SHOTS");   // self-test: a picture of every page, then exit
         int frameNo = 0;
+        const char* shotDir = std::getenv("LEPP_STUDIO_SHOTDIR");   // tests: F12 saves what is on the screen
+        int shotNo = 0;
+        if (std::getenv("LEPP_STUDIO_PAGE")) app.showPage(std::atoi(std::getenv("LEPP_STUDIO_PAGE")));
         while (!WindowShouldClose()) {
             if (shots) {
                 if (frameNo == 30) app.demoSetup();
                 const int page = (frameNo - 60) / 60;
                 if (frameNo >= 60 && (frameNo - 60) % 60 == 0 && page <= 2) app.showPage(page);
                 if (frameNo >= 60 && (frameNo - 60) % 60 == 59 && page <= 2)
-                    TakeScreenshot((std::string(shots) + "/studio_page" + std::to_string(page) + ".png").c_str());
+                    { Image im = LoadImageFromScreen(); ExportImage(im, (std::string(shots) + "/studio_page" + std::to_string(page) + ".png").c_str()); UnloadImage(im); }
                 if (frameNo > 60 + 3 * 60) break;
                 ++frameNo;
             }
+            if (shotDir && IsKeyPressed(KEY_F12)) { Image im = LoadImageFromScreen(); ExportImage(im, (std::string(shotDir) + "/shot_" + std::to_string(shotNo++) + ".png").c_str()); UnloadImage(im); }
             BeginDrawing();
             ui::beginFrame();
             app.frame();

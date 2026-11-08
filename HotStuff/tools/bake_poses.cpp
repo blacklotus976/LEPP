@@ -10,6 +10,10 @@
 // opens the jaw), the shape of those other controls alone is subtracted, so
 // blending at runtime never counts the jaw twice.
 #include "../plugin/MouthBody.h"
+#include "hotstuff/Phonemes.h"
+#include "hotstuff/VoiceProfile.h"
+#include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -38,7 +42,65 @@ static Ctl minus(const Ctl& a, const Ctl& b) {
     return d;
 }
 
+// bake_poses <mouth.hsb> --correct <mouth.hsk> <voice> <out.hsp> [settle_seconds]
+// The exact shape at the poses a voice and the effects really use, against the blend.
+static Pose withExpression(Pose p) { return viewExpression(p); }
+static int bakeCorrections(int argc, char** argv) {
+    if (argc < 6) { std::printf("usage: bake_poses <mouth.hsb> --correct <mouth.hsk> <voice> <out.hsp> [settle_seconds] [poses_from poses_to]\n"); return 2; }
+    const float sec = argc > 6 ? (float)std::atof(argv[6]) : 1.0f;
+    MouthBody body;
+    if (!body.load(argv[1]) || !body.loadBake(argv[3])) { std::printf("load failed\n"); return 1; }
+    std::string err; auto voice = loadVoiceProfile(argv[4], &err);
+    if (!voice) { std::printf("%s\n", err.c_str()); return 1; }
+    Pose base{}; base[LIP_UPPER] = 0.55f; base[LIP_SPREAD] = 0.2f;
+    std::vector<std::pair<std::string, Pose>> poses;
+    auto add = [&](const std::string& n, Pose p) { poses.push_back({n, applyAnatomy(withExpression(p), Body{})}); };
+    const auto& tab = phonemeTable();
+    Pose ah = base; if (auto idx = phonemeIndex("AH"); voice->find(idx)) ah = *voice->find(idx);
+    for (int i = 0; i < (int)tab.size(); ++i) {
+        if (tab[(size_t)i].kind == PKind::Vowel) { if (const Pose* v = voice->find(i)) add(tab[(size_t)i].sym, *v); add(std::string(tab[(size_t)i].sym) + "_table", tab[(size_t)i].pose); continue; }
+        Pose p = ah; for (int a = 0; a < ART_COUNT; ++a) if (tab[(size_t)i].mask & (1u << a)) p[a] = tab[(size_t)i].pose[a];
+        add(tab[(size_t)i].sym, p);
+    }
+    Pose q = base; add("expression", q);
+    q = Pose{}; q[LIP_ROUND] = 1; q[LIP_PROTRUDE] = 1; q[JAW] = .1f; add("kiss", q);
+    q = Pose{}; q[LIP_ROUND] = .6f; q[LIP_PROTRUDE] = .5f; q[JAW] = .3f; add("wo", q);
+    q = Pose{}; q[LIP_LOWER] = .8f; q[JAW] = .05f; add("closed", q);
+    q = Pose{}; q[LIP_SPREAD] = 1; q[LIP_UPPER] = 1; q[JAW] = .1f; add("smile", q);
+    q = Pose{}; q[LIP_SPREAD] = 1; q[LIP_UPPER] = 1; q[JAW] = .6f; add("big smile open", q);
+    q = Pose{}; q[JAW] = 1; add("wide open", q);
+    q = Pose{}; q[JAW] = .5f; add("half open", q);
+    q = Pose{}; q[JAW] = .6f; q[LIP_ROUND] = .5f; add("oh", q);
+    // Poses recorded from running speech (tools/pose_clusters.py): where the mouth really goes.
+    if (argc > 7) { std::ifstream pf(argv[7]); Pose x{}; int k = 0; while (true) { for (int a = 0; a < ART_COUNT; ++a) pf >> x[a]; if (!pf) break; add("speech " + std::to_string(++k), x); } }
+    // The bare table vowels are close to the voice's own: not needed twice.
+    poses.erase(std::remove_if(poses.begin(), poses.end(), [](const auto& e) { return e.first.size() > 6 && e.first.rfind("_table") != std::string::npos; }), poses.end());
+    std::ofstream out(argv[5], std::ios::binary);
+    out.write("HSP1", 4); const int32_t n = (int32_t)poses.size(); out.write((const char*)&n, 4);
+    std::vector<double> before;
+    for (size_t k = 0; k < poses.size(); ++k) {
+        const Pose& p = poses[k].second;
+        body.settle(g_base = base, 0.4f);
+        body.settle(p, sec);
+        std::vector<std::vector<float>> exact; for (const BodyPart& bp : body.parts()) exact.push_back(bp.ctl);
+        // how wrong the plain sum was, on the lips and tongue
+        body.useCorrections = false; const bool c0 = body.resolveBakedContacts; body.resolveBakedContacts = false; body.applyBaked(p); body.resolveBakedContacts = c0; body.useCorrections = true;
+        double worst = 0, sum = 0; long cnt = 0;
+        for (size_t i = 0; i < body.parts().size(); ++i) {
+            const BodyPart& bp = body.parts()[i]; if (bp.material != 0 && bp.material != 2) continue;
+            for (size_t j = 0; j + 2 < bp.ctl.size(); j += 3) { const double dx = exact[i][j] - bp.ctl[j], dy = exact[i][j + 1] - bp.ctl[j + 1], dz = exact[i][j + 2] - bp.ctl[j + 2], e = std::sqrt(dx * dx + dy * dy + dz * dz); worst = std::max(worst, e); sum += e; ++cnt; }
+        }
+        std::printf("[%2zu/%zu] %-16s blend off by %.2f mm on average, %.1f mm at worst\n", k + 1, poses.size(), poses[k].first.c_str(), 10 * sum / std::max(1L, cnt), 10 * worst);
+        std::fflush(stdout);
+        body.writeCorrection(out, p, exact);
+        out.flush();
+    }
+    std::printf("wrote %s\n", argv[5]);
+    return 0;
+}
+
 int main(int argc, char** argv) {
+    if (argc > 2 && !std::strcmp(argv[2], "--correct")) return bakeCorrections(argc, argv);
     if (argc < 3) { std::printf("usage: bake_poses <mouth.hsb> <out.hsk> [settle_seconds]\n"); return 2; }
     const float sec = argc > 3 ? (float)std::atof(argv[3]) : 1.0f;
     MouthBody body;

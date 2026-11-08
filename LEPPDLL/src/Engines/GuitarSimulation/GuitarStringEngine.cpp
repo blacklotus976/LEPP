@@ -1,3 +1,5 @@
+#include <cstring>
+#include <immintrin.h>
 #include "GuitarStringEngine.h"
 #include "GuitarProtocol.h"
 #include "ENGINES_PARAMS.h"
@@ -150,6 +152,7 @@ void GuitarStringEngine::pluck(const guitar::PlayEvent& ev) {
     ensureString(idx);                          // panel-added strings become audible
     GtString& s = strings[(size_t)idx];
     setFreq(s, freq);
+    if (ev.openHz > 0.0f) s.openHz = ev.openHz;
     const int N = s.N;
     const float vel = std::clamp(ev.velocity, 0.05f, 1.0f);
 
@@ -340,8 +343,30 @@ void GuitarStringEngine::muteAll() {
 // (piano keys / MIDI). It only reacts to guitar::PlayEvent payloads delivered
 // via the std::any overrides below — i.e. only when paired with the
 // GuitarFretboardInput mode. So selecting a piano keyboard does nothing here.
-bool GuitarStringEngine::noteOn(const std::string&, std::optional<double>) { return true; }
-void GuitarStringEngine::noteOff(const std::string&) {}
+// Plain notes (a MIDI editor channel, a keyboard): each takes the string it fits
+// best, as a player would, so a chord rings on several strings.
+bool GuitarStringEngine::noteOn(const std::string& noteName, std::optional<double>) {
+    const double hz = noteNameToFreq(noteName);
+    if (hz <= 0.0) return false;
+    static const double kOpen[6] = { 82.41, 110.0, 146.83, 196.0, 246.94, 329.63 };
+    int best = -1; double bestScore = 1e9;
+    for (int s = 0; s < 6; ++s) {
+        const double fret = 12.0 * std::log2(hz / kOpen[s]);
+        const bool free = m_plainNote[s].empty();
+        const double score = (fret < 0 ? 40.0 - fret : fret) + (free ? 0.0 : 100.0);
+        if (score < bestScore) { bestScore = score; best = s; }
+    }
+    if (best < 0) return false;
+    m_plainNote[best] = noteName;
+    guitar::PlayEvent ev;
+    ev.kind = guitar::PlayEvent::Kind::Pluck; ev.string = best; ev.value = (float)hz; ev.openHz = (float)kOpen[best];
+    pluck(ev);
+    return true;
+}
+void GuitarStringEngine::noteOff(const std::string& noteName) {
+    for (int s = 0; s < 6; ++s)
+        if (m_plainNote[s] == noteName) { m_plainNote[s].clear(); release(s); return; }
+}
 
 // ── rich path: a guitar::PlayEvent inside extra ──────────────────────────────
 bool GuitarStringEngine::noteOn(const std::string& noteName, std::optional<double> t, const std::any& extra) {
@@ -368,7 +393,11 @@ void GuitarStringEngine::noteOff(const std::string& noteName, const std::any& ex
 }
 
 void GuitarStringEngine::renderBuffer(float* output, size_t frameCount, long long) {
-    std::lock_guard<std::mutex> lock(stringsMutex);
+    // Never wait on the screen or the UI: a few tries, then one silent block.
+    std::unique_lock<std::mutex> lock(stringsMutex, std::defer_lock);
+    bool locked = false;
+    for (int i = 0; i < 2000 && !(locked = lock.try_lock()); ++i) _mm_pause();
+    if (!locked) { std::memset(output, 0, frameCount * 2 * sizeof(float)); return; }
     
     for (size_t i = 0; i < frameCount; ++i) {
         float mix = 0.0f;
@@ -397,7 +426,7 @@ std::vector<GuitarStringGraphicsState> GuitarStringEngine::graphicsStringStates(
         // (N samples per period), same relationship setFreq() uses in
         // reverse (sampleRate / freq -> N).
         double freq = (s.N > 0) ? (double)sampleRate / (double)s.N : 0.0;
-        out.push_back(GuitarStringGraphicsState{ freq, s.engaged, s.active });
+        out.push_back(GuitarStringGraphicsState{ freq, s.engaged, s.active, (double)s.openHz, s.env });
     }
     return out;
 }
@@ -486,4 +515,46 @@ void GuitarStringEngine::drawCustomChannelUI() {
     ImGui::TextColored(ImVec4(0.8f, 0.8f, 0.6f, 1.0f),
                        "Channel settings are not supported for GuitarStringEngine.");
     ImGui::Text("This engine operates as a single monophonic instrument.");
+}
+
+
+// ─── Raylib screen: lepp_fxui.exe "guitar" ───────────────────────────────────
+bool GuitarStringEngine::createRaylibScreen() {
+    using namespace fxpanel;
+    std::vector<Row> rows = {
+        knob("LOOP GAIN", "STRING", loopGain, 0.9f, 1.0f),
+        knob("SUSTAIN", "STRING", sustainGain, 0.99f, 1.0f),
+        knob("BRIGHT", "STRING", brightness, 0.0f, 1.0f),
+        knob("STIFFNESS", "STRING", 0.0f, 1.0f, [this] { return stiffness; }, [this](float v) { stiffness = v; dispC = v * 0.30f; }),
+        knob("DAMPING", "STRING", stringDamping, 0.0f, 0.01f),
+        knob("MAX SUST", "STRING", maxSustainSeconds, 0.5f, 5.0f),
+        knob("LEVEL", "PICK", pluckLevel, 0.0f, 1.0f),
+        knob("COLOR", "PICK", pluckColor, 0.0f, 1.0f),
+        knob("PICK SPOT", "PICK", pluckPosition, 0.02f, 0.5f),
+        knob("PINCH", "PICK", pinchAmount, 0.0f, 1.0f),
+        knob("RE-HIT", "PICK", rehitDamp, 0.0f, 1.0f),
+        knob("VOLUME", "OUTPUT", masterVol, 0.0f, 1.0f),
+        knob("SOFT CLIP", "OUTPUT", softClip, 0.0f, 1.5f),
+    };
+    return open(m_ui, this, "guitar", "LEPP Guitar", std::move(rows),
+        [this](fxui::Shared& s) {
+            auto st = graphicsStringStates();
+            s.stringCount = std::min<int>((int)st.size(), fxui::kMaxStrings);
+            for (int i = 0; i < s.stringCount; ++i) {
+                fxui::LiveString& l = s.strings[i];
+                l.hz = (float)st[(size_t)i].freqHz; l.openHz = (float)st[(size_t)i].openHz;
+                l.level = st[(size_t)i].level; l.active = st[(size_t)i].active; l.engaged = st[(size_t)i].engaged;
+            }
+        },
+        [this](const fxui::Cmd& c) {
+            guitar::PlayEvent ev;
+            ev.string = c.a;
+            static const float kOpen[6] = { 82.41f, 110.0f, 146.83f, 196.0f, 246.94f, 329.63f };
+            if (c.kind == fxui::GtrPluck) {
+                ev.kind = guitar::PlayEvent::Kind::Pluck; ev.value = c.f;
+                ev.openHz = (c.a >= 0 && c.a < 6) ? kOpen[c.a] : c.f;
+                pluck(ev);
+            } else if (c.kind == fxui::GtrRelease) release(c.a);
+            else if (c.kind == fxui::GtrRetune) retune(c.a, c.f);
+        });
 }

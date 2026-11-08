@@ -21,12 +21,40 @@
 namespace fxui {
 
 constexpr uint32_t kMagic   = 0x5546584Cu;   // "LXFU"
-constexpr uint32_t kVersion = 1;
+constexpr uint32_t kVersion = 2;
 constexpr int kMaxParams  = 96;
-constexpr int kMaxOptions = 8;
+constexpr int kMaxOptions = 12;
 constexpr int kCurvePoints = 256;            // EQ response, log-spaced 20 Hz .. 20 kHz
 
-enum class Kind : uint8_t { Knob = 0, Toggle = 1, Selector = 2 };
+constexpr int kMaxStrings = 16;
+constexpr int kMaxFrets = 26;
+constexpr int kMaxPads = 16;
+constexpr int kCmdSlots = 128;
+constexpr int kScopePoints = 512;
+
+enum class Kind : uint8_t { Knob = 0, Toggle = 1, Selector = 2, Button = 3 };
+
+// UI -> host: something other than a knob (a key clicked, a string plucked...).
+// What a, b and f mean belongs to the screen; see the *Cmd enums.
+struct Cmd { int32_t kind, a, b; float f; };
+enum GuitarCmd { GtrPluck = 1, GtrRelease, GtrRetune };
+enum FretCmd { FretPress = 10, FretAddString, FretRemoveString, FretAddFret, FretRemoveFret, FretBindString, FretBindFret,
+               FretSetPhysical, FretCumulative, FretPinch, FretAssignKey, FretResetLayout, FretCancelBind, FretTune, FretTuningPreset, FretFill };
+enum KeyCmd { KeyNote = 30, KeyBind, MidiPort, MidiRefresh, MidiNote };
+enum SoundCardCmd { ScDevice = 60, ScRefresh, ScResetStats, ScPause, ScA4 };
+enum SfCmd { SfPreset = 50, SfVolume, SfMute, SfPan, SfDrums, SfPlayChannel };
+enum DeckCmd { DeckLoad = 70, DeckPlay, DeckStop, DeckLoop, DeckSeek };
+enum DrumCmd { DrumHit = 40, DrumBind, DrumAdd, DrumRemove, DrumGeometry };
+
+struct LiveFret { float pos, semitone; int32_t held, vk; char key[10]; char note[6]; };
+struct LiveString {
+    float hz, openHz, level;
+    int32_t engaged, active, fretCount, keyVk;
+    float length, diameter, density, tension;
+    char openNote[8], key[10];
+    LiveFret frets[kMaxFrets];
+};
+struct LivePad { char name[12], key[10], material[12]; float radius, height, materialF, shape, decay, hit, fund; };
 
 struct Param {
     char    name[24];                 // stable key (the init() param name)
@@ -60,6 +88,39 @@ struct Shared {
     volatile int32_t uiAlive;         // UI heartbeat
     volatile int32_t closeRequest;    // host -> UI: please exit
     volatile int32_t uiClosed;        // UI -> host: the user closed the window
+    volatile int32_t switchRequest;   // UI -> host: ++ = go to the classic screen
+
+    Cmd cmds[kCmdSlots];              // UI -> host ring
+    volatile int32_t cmdWrite;
+
+    // Live state, host -> UI, every tick. Each screen uses what it needs.
+    int32_t keyLevel[128];            // piano keys held: velocity 0..127
+    int32_t capDown[256];             // computer keys held, by VK
+    int32_t capNote[256];             // what each key plays (-1 sustain, -2 sostenuto, -3 soft, -999 none)
+    int32_t pedals[3];
+    int32_t stringCount;
+    LiveString strings[kMaxStrings];
+    int32_t bindString, bindFretString, bindFret, cumulative, pinch;
+    int32_t padCount, bindPad;
+    LivePad pads[kMaxPads];
+    float   scope[kScopePoints];
+    int32_t textCount, textSelected;  // MIDI ports
+    char    text[12][64];
+    int32_t chPreset[16], chMute[16], chDrums[16], playChannel, presetExists[128], kitExists[128];
+    float   chVol[16], chPan[16];
+    char    presetName[128][26], kitName[128][26];
+    int32_t deviceIndex[12];          // sound card: the device each text[] line stands for
+    char    status[4][200];           // sound card: status lines
+    int32_t statusBad[4];
+    float   tuneHz, tuneCents;
+    int32_t tuneHave, tunePaused, tuneA4;
+    char    tuneNote[8];
+    int32_t logCount;
+    char    log[10][48];
+    // The MIDI deck strip along the bottom of an engine's screen.
+    int32_t deckPresent, deckPlaying, deckLoop, deckNotes;
+    float   deckPos, deckLen;
+    char    deckFile[96];
 };
 
 inline float curveHz(int i) {         // the frequency of curveDb[i]

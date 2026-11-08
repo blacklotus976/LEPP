@@ -137,7 +137,21 @@ std::map<std::string, std::string> EqEffect::currentSettings() const {
 
 // ── Screen (lepp_fxui.exe "eq") ─────────────────────────────────────────────
 // Param table order: 0..9 bands, 10 q, 11 low cut, 12 high cut, 13 output, 14 on.
-bool EqEffect::createScreen() {
+void EqEffect::drawCustomUI() {
+    static const char* names[kBands] = { "31 Hz", "62 Hz", "125 Hz", "250 Hz", "500 Hz", "1 kHz", "2 kHz", "4 kHz", "8 kHz", "16 kHz" };
+    bool changed = false;
+    std::lock_guard<std::mutex> lk(m_uiMutex);
+    for (int i = 0; i < kBands; ++i) changed |= ImGui::SliderFloat(names[i], &m_gainDb[i], -15.f, 15.f, "%+.1f dB");
+    changed |= ImGui::SliderFloat("Width Q", &m_q, 0.3f, 6.f);
+    changed |= ImGui::SliderFloat("Low cut (0 = off)", &m_hpHz, 0.f, 400.f, "%.0f Hz");
+    changed |= ImGui::SliderFloat("High cut (0 = off)", &m_lpHz, 0.f, 20000.f, "%.0f Hz");
+    changed |= ImGui::SliderFloat("Output", &m_outDb, -24.f, 12.f, "%+.1f dB");
+    bool on = m_on >= 0.5f;
+    if (ImGui::Checkbox("On", &on)) { m_on = on ? 1.f : 0.f; changed = true; }
+    if (changed) m_dirty.store(true, std::memory_order_release);
+}
+
+bool EqEffect::createRaylibScreen() {
     if (m_ui.isOpen()) return true;
     static const char* bandLabels[kBands] = { "31", "62", "125", "250", "500", "1k", "2k", "4k", "8k", "16k" };
     FxUiHost::Callbacks cb;
@@ -172,5 +186,6 @@ bool EqEffect::createScreen() {
         m_dirty.store(true, std::memory_order_release);
     };
     cb.onClosed = [this] { onScreenClosed(); };
+    cb.onSwitch = [this] { requestGraphicsSwitch(); };
     return m_ui.open("eq", std::move(cb));
 }

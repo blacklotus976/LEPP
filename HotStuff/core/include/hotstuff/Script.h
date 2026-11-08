@@ -34,6 +34,12 @@ struct Segment { int phoneme; float t0, t1; };   // ms
 struct Keyframe { float t; uint32_t mask; Pose pose; };
 enum class LfoShape { Sine, Triangle, Square, Saw };
 struct Lfo { int art; LfoShape shape; float hz, depth, offset; };
+// One frame of movement copied from a real voice (tools/speech_copy.py).
+struct TrackFrame { float levelDb; Pose pose; };
+// One frame of a voice as a tube (tools/make_phrase.py, Wakita 1973): the shape of the
+// tube at this moment, how strong, and whether the folds were vibrating.
+constexpr int kShapeSections = 21;   // WordTube::kSections
+struct ShapeFrame { float gain, voiced; float area[kShapeSections]; };
 
 struct Event {
     std::string name;
@@ -49,6 +55,11 @@ struct Event {
     Pose  basePose{};
     std::vector<Keyframe> keys;
     std::vector<Lfo> lfos;
+    std::vector<TrackFrame> track;   // "track file": mouth shape and level every trackStepMs, under the consonant gestures
+    std::vector<ShapeFrame> shapes;  // "shapes file": the words, as the tube's shape over time
+    float shapeStepMs = 5.f;
+    float trackStepMs = 5.f;
+    bool  trackLevelOnly = false;    // "track file level": the phoneme gestures move the mouth, the track only sets the level
 };
 
 struct EventLibrary {

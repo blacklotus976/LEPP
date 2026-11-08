@@ -22,6 +22,8 @@
 #include "IMusicEngine.h"
 #include <filesystem>
 #include "dr_wav.h"
+#include "RtLog.h"
+#include "FxPanel.h"
 #include <chrono>
 
 
@@ -135,6 +137,8 @@ enum ADSRState_THISFILESTUPIDCOMPILERERROR {
 // };
 
 class VoiceManager : public IMusicEngine {
+public:
+    int fixedSampleRate() const override { return SAMPLE_RATE; }   // tuning and envelopes use the constant
 private:
     // Real, confirmed bug (not hypothetical): ControlPanel::wireInputToApi()'s
     // keyboard-hook/MIDI-in path sends names like "note_60" (a raw MIDI note
@@ -383,6 +387,11 @@ VoiceManager() {
 
     // --- UI overrides ---
     void drawCustomUI() override { renderUI(); }
+    bool hasRaylibScreen() const override { return true; }
+    bool createRaylibScreen() override;
+    void destroyRaylibScreen() override { m_ui.close(); }
+    FxUiHost m_ui;
+
     void drawCustomChannelUI() override { renderChannelUI(); }
     void renderUI();
     void renderChannelUI();
@@ -438,9 +447,7 @@ VoiceManager() {
         // 1. Map note name to ID
         auto it = nameToIdMap.find(noteName);
         if (it == nameToIdMap.end()) {
-            std::cerr << "[VoiceManager] noteOn(\"" << noteName << "\") REJECTED: "
-                        "not in sample map. Pick \"Keyboard/MIDI -> LEPPEW\" as the "
-                        "Translation Layer." << std::endl;
+            rtlog::post("[VoiceManager] note rejected (not in sample map, pick the Keyboard/MIDI -> LEPPEW layer): ", noteName.c_str());
             return false;
         }
         // if (it == nameToIdMap.end()) return false;
@@ -770,7 +777,7 @@ VoiceManager() {
             gainIncrement = (targetGain - currentGain) / (float)frameCount;
             // DEBUG 2: Is the gain stuck at zero?
             if (activeCount > 0 && targetGain < 0.0001f) {
-                std::cerr << "CRITICAL: Target Gain is ZERO even with " << activeCount << " active voices!" << std::endl;
+                rtlog::post("[VoiceManager] target gain is zero with active voices");
             }
         }
         // else {
@@ -1059,9 +1066,9 @@ VoiceManager() {
             }
             
         } catch (const std::exception& e) {
-            std::cerr << "[VM_CRASH] Exception in renderBuffer: " << e.what() << std::endl;
+            rtlog::post("[VM_CRASH] Exception in renderBuffer: ", e.what());
         } catch (...) {
-            std::cerr << "[VM_CRASH] Unknown exception in renderBuffer." << std::endl;
+            rtlog::post("[VM_CRASH] Unknown exception in renderBuffer.");
         }
         
 
@@ -1498,6 +1505,29 @@ inline void VoiceManager::renderUI() {
     // Soft pedal parameters (if needed)
     ImGui::SliderFloat("Soft Volume Drop", &softVolumeDrop, 0.0f, 1.0f, "%.2f");
     ImGui::SliderFloat("Soft LPF Cutoff", &softLpfCutoff, 20.0f, 20000.0f, "%.0f");
+}
+
+// ─── Raylib screen: lepp_fxui.exe "panel" ────────────────────────────────────
+inline bool VoiceManager::createRaylibScreen() {
+    using namespace fxpanel;
+    auto flag = [](const char* label, const std::string& group, auto& v) {
+        auto* p = &v;
+        return toggle(label, group, [p] { return *p ? 1.f : 0.f; }, [p](float x) { *p = x > 0.5f ? 1 : 0; });
+    };
+    std::vector<Row> rows = {
+        knob("LPF SMOOTH", "TONE", 0.f, 100.f, [this] { return LPF_SMOOTHING_TIME_MS; }, [this](float v) {
+            LPF_SMOOTHING_TIME_MS = v;
+            samplesToGlide = (v / 1000.0f) * SAMPLE_RATE;
+            LPF_GLIDE_RESPONSIVENESS = 1.0f / samplesToGlide;
+            LPF_GLIDE_FRICTION = 1.0f - LPF_GLIDE_RESPONSIVENESS;
+        }),
+        knob("SOFT DROP", "TONE", softVolumeDrop, 0.f, 1.f),
+        knob("SOFT LPF", "TONE", softLpfCutoff, 20.f, 20000.f),
+        flag("AMP INTERP", "ENGINE", USE_AMP_INTERPOLATION), flag("INTERP", "ENGINE", USE_INTERPOLATION),
+        flag("DYN LPF", "ENGINE", DYNAMIC_OR_STATIC_LPF), flag("STEREO", "ENGINE", USE_STEREO_OUTPUT),
+        flag("ADSR SAMPLE", "ENGINE", UPDATE_ADSR_EVERY_BUFFER_OR_EVERY_SAMPLE), flag("DYN GAIN", "ENGINE", USE_DYNAMIC_GAIN),
+    };
+    return open(m_ui, this, "panel", "LEPP Sampler", std::move(rows));
 }
 
 inline void VoiceManager::renderChannelUI() {

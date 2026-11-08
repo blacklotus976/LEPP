@@ -56,7 +56,8 @@ typedef ptrdiff_t GLsizeiptr;
     X(void, glBlitFramebuffer, (GLint, GLint, GLint, GLint, GLint, GLint, GLint, GLint, GLbitfield, GLenum)) \
     X(void, glDeleteFramebuffers, (GLsizei, const GLuint*)) X(void, glDeleteRenderbuffers, (GLsizei, const GLuint*)) \
     X(void, glDeleteBuffers, (GLsizei, const GLuint*)) X(void, glDeleteVertexArrays, (GLsizei, const GLuint*)) \
-    X(void, glDeleteProgram, (GLuint))
+    X(void, glDeleteProgram, (GLuint)) X(void, glUniform1i, (GLint, GLint)) X(void, glActiveTexture, (GLenum)) \
+    X(void, glTexImage3D, (GLenum, GLint, GLint, GLsizei, GLsizei, GLsizei, GLint, GLenum, GLenum, const void*))
 #define HS_DECL(ret, name, args) typedef ret(APIENTRY* PFN_##name) args; PFN_##name p_##name = nullptr;
 HS_GL_FUNCS(HS_DECL)
 
@@ -124,11 +125,21 @@ struct Mesh {
     }
 };
 
+const char* kFSDepth = R"(#version 130
+out vec4 oColor; void main() { oColor = vec4(0.0); }
+)";
 const char* kVS = R"(#version 130
+invariant gl_Position;
 in vec3 aPos; in vec3 aNrm; in float aMat; in vec2 aUV; in vec3 aRest;
 uniform mat4 uMVP;
+uniform vec4 uJaw;   // cos, sin, hinge y, hinge z; on the lower teeth only (else 1, 0, 0, 0)
 out vec3 vPos; out vec3 vNrm; out float vMat; out vec2 vUV; out vec3 vRest;
-void main() { vPos = aPos; vNrm = aNrm; vMat = aMat; vUV = aUV; vRest = aRest; gl_Position = uMVP * vec4(aPos, 1.0); }
+void main() {
+    vec2 r = aPos.yz - uJaw.zw;
+    vec3 P = vec3(aPos.x, uJaw.z + r.x * uJaw.x - r.y * uJaw.y, uJaw.w + r.x * uJaw.y + r.y * uJaw.x);
+    vNrm = vec3(aNrm.x, aNrm.y * uJaw.x - aNrm.z * uJaw.y, aNrm.y * uJaw.y + aNrm.z * uJaw.x);
+    vPos = P; vMat = aMat; vUV = aUV; vRest = aRest; gl_Position = uMVP * vec4(P, 1.0);
+}
 )";
 // Physically based "beauty shot" shading:
 //  * GGX specular + Schlick Fresnel, energy-aware clear-coat (lipstick gloss,
@@ -145,15 +156,12 @@ in vec3 vPos; in vec3 vNrm; in float vMat; in vec2 vUV; in vec3 vRest;
 uniform vec3 uEye; uniform float uFront; uniform float uAsset; uniform vec4 uLipBox;
 out vec4 oColor;
 const float PI = 3.14159265;
-float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-float vnoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
-    return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }
+uniform sampler3D uNoise;
+// Value noise from one filtered lookup in a tiling random volume (8 sin() hashes per call before).
+float vnoise(vec2 p) { return texture(uNoise, vec3(p, 7.5) / 32.0).r; }
 float fbm(vec2 p) { float a = 0.5, s = 0.0; for (int i = 0; i < 4; ++i) { s += a * vnoise(p); p *= 2.03; a *= 0.5; } return s; }
 // 3-D value noise on the REST position: texture is painted on the flesh and moves with it.
-float hash3(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
-float vnoise3(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
-    return mix(mix(mix(hash3(i), hash3(i + vec3(1, 0, 0)), f.x), mix(hash3(i + vec3(0, 1, 0)), hash3(i + vec3(1, 1, 0)), f.x), f.y),
-               mix(mix(hash3(i + vec3(0, 0, 1)), hash3(i + vec3(1, 0, 1)), f.x), mix(hash3(i + vec3(0, 1, 1)), hash3(i + vec3(1, 1, 1)), f.x), f.y), f.z); }
+float vnoise3(vec3 p) { return texture(uNoise, p / 32.0).r; }
 float fbm3(vec3 p) { float a = 0.5, s = 0.0; for (int i = 0; i < 4; ++i) { s += a * vnoise3(p); p *= 2.03; a *= 0.5; } return s; }
 vec3 bump3(vec3 p, float eps) { float c = vnoise3(p); return vec3(vnoise3(p + vec3(eps, 0, 0)) - c, vnoise3(p + vec3(0, eps, 0)) - c, vnoise3(p + vec3(0, 0, eps)) - c) / eps; }
 float D_ggx(float nh, float r) { float a = r * r, a2 = a * a, d = nh * nh * (a2 - 1.0) + 1.0; return a2 / (PI * d * d); }
@@ -196,10 +204,10 @@ void main() {
     // soft sheen -- the face the lips sit in (lips floating in black read as CG).
     // Warm skin, a little flushed toward the lips (thin skin over blood), with
     // blotchy tone variation and fine pores -- even, pale skin reads as porcelain.
-    float flush = 1.0 - smoothstep(0.4, 2.2, length(vRest.xy * vec2(0.55, 1.0)));
-    vec3 skinAlb = mix(vec3(0.56, 0.34, 0.26), vec3(0.56, 0.27, 0.22), 0.45 * flush)
-                 * (0.90 + 0.14 * fbm3(vRest * 4.0)) * (0.96 + 0.06 * vnoise3(vRest * 90.0));
     if (m == 3) {
+        float flush = 1.0 - smoothstep(0.4, 2.2, length(vRest.xy * vec2(0.55, 1.0)));
+        vec3 skinAlb = mix(vec3(0.56, 0.34, 0.26), vec3(0.56, 0.27, 0.22), 0.45 * flush)
+                     * (0.90 + 0.14 * fbm3(vRest * 4.0)) * (0.96 + 0.06 * vnoise3(vRest * 90.0));
         albedo = skinAlb;
         Nb = normalize(Ng + 0.006 * bump3(vRest * 90.0, 0.2));
         rough = 0.48; coat = 0.12; coatRough = 0.25; sss = 0.7; spec = 0.028; ao = 1.0;
@@ -591,15 +599,21 @@ void Mouth3D::simLoop() {
     if (!std::getenv("HOTSTUFF_LIVE_PHYSICS")) {
         std::string hsk = m_assetPath; const size_t dot = hsk.rfind('.');
         if (dot != std::string::npos) baked = m_asset.loadBake(hsk.substr(0, dot) + ".hsk");
+        if (baked && dot != std::string::npos) m_asset.loadCorrections(hsk.substr(0, dot) + ".hsp");
         std::fprintf(stderr, "[HotStuff] 3D mouth: %s\n", baked ? "baked pose space (real time)" : "live physics");
     }
+    if (std::getenv("HOTSTUFF_NO_CONTACT")) m_asset.resolveBakedContacts = false;   // dev: compare with the contact passes off
     if (baked) m_asset.applyBaked(pose); else m_asset.settle(pose, 0.3f);
     std::vector<std::vector<float>> pos, nrm;
     auto publish = [&]() {
         const auto& parts = m_asset.parts();
         pos.resize(parts.size()); nrm.resize(parts.size());
-        for (size_t i = 0; i < parts.size(); ++i) { pos[i] = parts[i].pos; nrm[i] = parts[i].nrm; }
+        for (size_t i = 0; i < parts.size(); ++i) {
+            if (m_asset.hideCoarseTeeth && (parts[i].material == 1 || parts[i].material == 5)) continue;   // never drawn
+            pos[i] = parts[i].pos; nrm[i] = parts[i].nrm;
+        }
         { std::lock_guard<std::mutex> lk(m_snapMx); m_snapPos.swap(pos); m_snapNrm.swap(nrm); m_snapJaw = m_asset.jawAngle(); }
+        m_snapSeq.fetch_add(1);
         m_simReady.store(true);
     };
     publish();
@@ -607,19 +621,20 @@ void Mouth3D::simLoop() {
     if (baked) {
         // Each control follows the pose through a 20 ms smoothing (fluid, like
         // muscle, never steppy), then the baked shapes are blended.
-        hotstuff::Pose shown = pose;
+        hotstuff::Pose shown = pose, applied = pose;
         while (m_simRun.load()) {
             const auto t0 = clk::now();
             const float dt = std::clamp(std::chrono::duration<float>(t0 - last).count(), 1e-4f, 0.1f);
             last = t0;
             { std::lock_guard<std::mutex> lk(m_poseMx); pose = m_simPose; }
             const float k = 1.f - std::exp(-dt / 0.020f);
-            for (int a = 0; a < hotstuff::ART_COUNT; ++a) shown[a] += (pose[a] - shown[a]) * k;
-            m_asset.applyBaked(shown);
-            publish();
+            float moved = 0.f;
+            for (int a = 0; a < hotstuff::ART_COUNT; ++a) { const float s0 = shown[a]; shown[a] += (pose[a] - shown[a]) * k; moved = std::max(moved, std::fabs(shown[a] - applied[a])); (void)s0; }
+            // A mouth that is not moving costs nothing: same shape, same picture.
+            if (moved > 2e-4f) { m_asset.applyBaked(shown); applied = shown; publish(); }
             m_simMs.store(std::chrono::duration<float, std::milli>(clk::now() - t0).count());
             m_simRate.store(dt);
-            const auto next = t0 + std::chrono::microseconds(8333);           // ~120 updates/s
+            const auto next = t0 + std::chrono::microseconds(2857);           // up to 350 updates/s
             if (clk::now() < next) std::this_thread::sleep_until(next);
         }
         return;
@@ -675,6 +690,28 @@ bool Mouth3D::init() {
     p_glLinkProgram(m_prog);
     GLint ok = 0; p_glGetProgramiv(m_prog, kLINK_STATUS, &ok);
     if (!ok) { m_failed = true; return false; }
+    {   // The depth pre-pass: each pixel is shaded once, for the surface that shows.
+        GLuint zs = compile(kFRAGMENT_SHADER, kFSDepth);
+        if (!zs) { m_failed = true; return false; }
+        m_progZ = p_glCreateProgram();
+        p_glAttachShader(m_progZ, vs); p_glAttachShader(m_progZ, zs);
+        p_glBindAttribLocation(m_progZ, 0, "aPos"); p_glBindAttribLocation(m_progZ, 1, "aNrm"); p_glBindAttribLocation(m_progZ, 2, "aMat"); p_glBindAttribLocation(m_progZ, 3, "aUV"); p_glBindAttribLocation(m_progZ, 4, "aRest");
+        p_glLinkProgram(m_progZ);
+        p_glGetProgramiv(m_progZ, kLINK_STATUS, &ok);
+        if (!ok) { m_failed = true; return false; }
+    }
+    {   // Tiling noise volume, on its own texture unit.
+        std::vector<unsigned char> n(32 * 32 * 32);
+        uint32_t r = 0x1234567u;
+        for (auto& v : n) { r ^= r << 13; r ^= r >> 17; r ^= r << 5; v = (unsigned char)(r >> 24); }
+        glGenTextures(1, &m_noiseTex);
+        p_glActiveTexture(0x84C1);
+        glBindTexture(0x806F, m_noiseTex);
+        p_glTexImage3D(0x806F, 0, 0x8229, 32, 32, 32, 0, 0x1903, GL_UNSIGNED_BYTE, n.data());
+        glTexParameteri(0x806F, GL_TEXTURE_MIN_FILTER, GL_LINEAR); glTexParameteri(0x806F, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+        glTexParameteri(0x806F, GL_TEXTURE_WRAP_S, GL_REPEAT); glTexParameteri(0x806F, GL_TEXTURE_WRAP_T, GL_REPEAT); glTexParameteri(0x806F, 0x8072, GL_REPEAT);
+        p_glActiveTexture(0x84C0);
+    }
     p_glGenVertexArrays(1, &m_vao); p_glGenBuffers(1, &m_vbo); p_glGenBuffers(1, &m_ibo);
     m_ok = true;
     return true;
@@ -685,9 +722,10 @@ void Mouth3D::ensureTarget(int w, int h) {
     if (m_fbo) { p_glDeleteFramebuffers(1, &m_fbo); p_glDeleteFramebuffers(1, &m_fboMs); p_glDeleteRenderbuffers(1, &m_rbColor); p_glDeleteRenderbuffers(1, &m_rbDepth); glDeleteTextures(1, &m_tex); }
     m_w = w; m_h = h;
     p_glGenRenderbuffers(1, &m_rbColor); p_glBindRenderbuffer(kRENDERBUFFER, m_rbColor);
-    p_glRenderbufferStorageMultisample(kRENDERBUFFER, 8, kRGBA8, w, h);
+    const int samples = std::getenv("HOTSTUFF_MSAA") ? std::atoi(std::getenv("HOTSTUFF_MSAA")) : 4;   // dev: frame rate against quality
+    p_glRenderbufferStorageMultisample(kRENDERBUFFER, samples, kRGBA8, w, h);
     p_glGenRenderbuffers(1, &m_rbDepth); p_glBindRenderbuffer(kRENDERBUFFER, m_rbDepth);
-    p_glRenderbufferStorageMultisample(kRENDERBUFFER, 8, kDEPTH_COMPONENT24, w, h);
+    p_glRenderbufferStorageMultisample(kRENDERBUFFER, samples, kDEPTH_COMPONENT24, w, h);
     p_glGenFramebuffers(1, &m_fboMs); p_glBindFramebuffer(kFRAMEBUFFER, m_fboMs);
     p_glFramebufferRenderbuffer(kFRAMEBUFFER, kCOLOR_ATTACHMENT0, kRENDERBUFFER, m_rbColor);
     p_glFramebufferRenderbuffer(kFRAMEBUFFER, kDEPTH_ATTACHMENT, kRENDERBUFFER, m_rbDepth);
@@ -701,14 +739,21 @@ void Mouth3D::ensureTarget(int w, int h) {
 
 unsigned Mouth3D::render(int w, int h, const MouthShape& m, const Pose& pose, float timeSec) {
     if (w < 16 || h < 16) return 0;
+    // Dev: HOTSTUFF_FPS=1 prints frame rate, GPU-inclusive frame cost and sim cost every 2 s.
+    static const bool fpsLog = std::getenv("HOTSTUFF_FPS") != nullptr;
+    using fclk = std::chrono::steady_clock;
+    static fclk::time_point fpsT0 = fclk::now(); static int fpsN = 0; static double fpsBuild = 0, fpsDraw = 0;
+    const auto tFrame0 = fclk::now(); auto tBuilt = tFrame0;
     if (!m_ok && !init()) return 0;
     GLint prevFbo = 0, prevVao = 0, prevProg = 0, vp[4];
     glGetIntegerv(kFRAMEBUFFER_BINDING, &prevFbo); glGetIntegerv(kVERTEX_ARRAY_BINDING, &prevVao);
     glGetIntegerv(kCURRENT_PROGRAM, &prevProg); glGetIntegerv(GL_VIEWPORT, vp);
-    ensureTarget(w, h);
+    const bool sizeChanged = w != m_w || h != m_h;
+    if (sizeChanged) ensureTarget(w, h);
+    else if (!m_fbo) ensureTarget(w, h);
 
     static thread_local Mesh M, Occ;
-    M.clear(); Occ.clear();
+    if (!m_asset.loaded() || !m_simReady.load()) { M.clear(); Occ.clear(); }
     float frontZ = 0.f;
     {
         // Expression for the 3D view only (the sound keeps the unmodified pose):
@@ -716,10 +761,7 @@ unsigned Mouth3D::render(int w, int h, const MouthShape& m, const Pose& pose, fl
         // smile at the corners unless the lips are rounding -- the look of the
         // reference photos. HOTSTUFF_EXPRESSION=0 turns it off.
         static const float expr = std::getenv("HOTSTUFF_EXPRESSION") ? (float)std::atof(std::getenv("HOTSTUFF_EXPRESSION")) : 1.f;
-        hotstuff::Pose shown = pose;
-        shown[hotstuff::LIP_UPPER] = std::max(shown[hotstuff::LIP_UPPER], 0.55f * expr);
-        const float round_ = std::clamp(shown[hotstuff::LIP_ROUND], 0.f, 1.f);
-        shown[hotstuff::LIP_SPREAD] = std::min(1.f, shown[hotstuff::LIP_SPREAD] + 0.2f * expr * (1.f - round_));
+        hotstuff::Pose shown = viewExpression(pose, expr);
         // Dev: hold a fixed pose for screenshots, e.g. HOTSTUFF_POSE=jaw=0,lip_spread=1,lip_upper=1
         if (const char* fp = std::getenv("HOTSTUFF_POSE")) {
             shown = hotstuff::Pose{};
@@ -748,14 +790,20 @@ unsigned Mouth3D::render(int w, int h, const MouthShape& m, const Pose& pose, fl
                 std::string p = m_assetPath; const size_t sl = p.find_last_of("\\/");
                 loadDrawTeeth((sl == std::string::npos ? std::string() : p.substr(0, sl + 1)) + "mouth_cgt.hst");
             }
+            m_asset.hideCoarseTeeth = !m_drawTeeth.empty();
             m_simRun.store(true); m_sim = std::thread(&Mouth3D::simLoop, this);
         }
     }
     // Until the first settle is published, the procedural mouth is drawn.
     const bool useAsset = m_asset.loaded() && m_simReady.load();
+    // Nothing moved since the last picture: it is still right.
+    const uint64_t seq = m_snapSeq.load();
+    if (useAsset && seq == m_drawnSeq && m_tex && w == m_w && h == m_h && m_yaw == m_drawnView[0] && m_pitch == m_drawnView[1] && m_dist == m_drawnView[2]) return m_tex;
+    m_drawnSeq = seq; m_drawnView[0] = m_yaw; m_drawnView[1] = m_pitch; m_drawnView[2] = m_dist;
     std::unique_lock<std::mutex> snapLock(m_snapMx, std::defer_lock);
     if (useAsset) snapLock.lock();          // held only while this frame's mesh is built
-    float lipBox[4] = {-10.f, 10.f, -10.f, 10.f};
+    const float lipBox[4] = {-10.f, 10.f, -10.f, 10.f};
+    float jawNow = 0.f;
     if (useAsset) {
         // The physical mouth: advance the soft-tissue simulation toward the pose
         // (muscles, bone, contact), then hand the embedded surfaces over.
@@ -763,70 +811,66 @@ unsigned Mouth3D::render(int w, int h, const MouthShape& m, const Pose& pose, fl
         // its latest published surfaces.
         m_lastT = timeSec;
         frontZ = -0.6f;
-        // Outline of the lipstick (lipness > 0.5) this frame: the window into the mouth.
-        lipBox[0] = lipBox[2] = 1e9f; lipBox[1] = lipBox[3] = -1e9f;
         const auto& parts = m_asset.parts();
-        for (size_t pi = 0; pi < parts.size() && pi < m_snapPos.size(); ++pi) {
-            const BodyPart& part = parts[pi];
-            const std::vector<float>& P = m_snapPos[pi];
-            if (part.material != 0) continue;
-            for (size_t i = 0; i < part.lipness.size() && 3 * i + 1 < P.size(); ++i) if (part.lipness[i] > 0.5f) {
-                lipBox[0] = std::min(lipBox[0], P[3 * i]);     lipBox[1] = std::max(lipBox[1], P[3 * i]);
-                lipBox[2] = std::min(lipBox[2], P[3 * i + 1]); lipBox[3] = std::max(lipBox[3], P[3 * i + 1]);
-            }
-        }
         static const char* hide = std::getenv("HOTSTUFF_HIDE");      // dev: hide parts by name
+        if (M.idx.empty()) {       // first frame: the fixed part of the mesh (colours, rest shape, triangles)
+            M.clear(); Occ.clear();
+            for (size_t pi = 0; pi < parts.size() && pi < m_snapPos.size(); ++pi) {
+                const BodyPart& part = parts[pi];
+                if (hide && std::strstr(hide, part.name.c_str())) continue;
+                if (!m_drawTeeth.empty() && (part.material == 1 || part.material == 5)) continue;   // drawn from m_drawTeeth
+                // With the sculpted gums, the front of the lining (the pocket between
+                // lips and teeth) is skipped: stretched by a raised lip it showed as a
+                // flat pink band where real gums show.
+                const bool skipFrontWall = !m_drawTeeth.empty() && part.material == 4;
+                Mesh& dst = part.material == 3 ? Occ : M;
+                const uint32_t base = (uint32_t)dst.v.size();
+                for (int i = 0; i < part.nf; ++i)
+                    dst.v.push_back({0, 0, 0, 0, 0, 1, (float)part.material, part.lipness.empty() ? 0.f : part.lipness[i],
+                                     part.edgeDist.empty() ? 0.f : part.edgeDist[i],
+                                     part.restF[3 * i], part.restF[3 * i + 1], part.restF[3 * i + 2]});
+                for (size_t t = 0; t + 2 < part.tris.size(); t += 3) {
+                    // Gums behind the last molars can never be seen through the mouth.
+                    if (part.material == 5 && part.restF[3 * part.tris[t] + 2] < -6.0f && part.restF[3 * part.tris[t + 1] + 2] < -6.0f) continue;
+                    if (skipFrontWall) {                           // only in the gum band: above/below it the lining is what you see
+                        bool front = true;
+                        for (int k = 0; k < 3; ++k) { const float* r = &part.restF[3 * part.tris[t + k]]; front = front && r[2] > -1.6f && r[1] < 1.7f && r[1] > -1.7f && std::fabs(r[0]) < 1.5f; }   // front teeth only: beside them is the cheek
+                        if (front) continue;
+                    }
+                    for (int k = 0; k < 3; ++k) dst.idx.push_back(base + (uint32_t)part.tris[t + k]);
+                }
+            }
+            for (int low = 0; low < 2; ++low) {           // the sculpted teeth never change shape: one static buffer per bone
+                Mesh T;
+                for (const DrawPart& dp : m_drawTeeth) if (dp.lower == (low == 1)) {
+                    const uint32_t base = (uint32_t)T.v.size();
+                    for (size_t i = 0; 3 * i + 2 < dp.rest.size(); ++i)
+                        T.v.push_back({dp.rest[3 * i], dp.rest[3 * i + 1], dp.rest[3 * i + 2], dp.nrm[3 * i], dp.nrm[3 * i + 1], dp.nrm[3 * i + 2], (float)dp.material, dp.u[i], dp.v[i], dp.rest[3 * i], dp.rest[3 * i + 1], dp.rest[3 * i + 2]});
+                    for (size_t t = 0; t + 2 < dp.tris.size(); t += 3) {
+                        if (dp.material == 5 && dp.rest[3 * dp.tris[t] + 2] < -6.0f && dp.rest[3 * dp.tris[t + 1] + 2] < -6.0f) continue;
+                        for (int k = 0; k < 3; ++k) T.idx.push_back(base + (uint32_t)dp.tris[t + k]);
+                    }
+                }
+                p_glGenBuffers(1, &m_vboT[low]); p_glGenBuffers(1, &m_iboT[low]);
+                p_glBindBuffer(kARRAY_BUFFER, m_vboT[low]);
+                p_glBufferData(kARRAY_BUFFER, (GLsizeiptr)(T.v.size() * sizeof(Vtx)), T.v.data(), 0x88E4);
+                p_glBindBuffer(kELEMENT_ARRAY_BUFFER, m_iboT[low]);
+                p_glBufferData(kELEMENT_ARRAY_BUFFER, (GLsizeiptr)(T.idx.size() * 4), T.idx.data(), 0x88E4);
+                m_nT[low] = (int)T.idx.size();
+            }
+            m_idxDirty = true;
+        }
+        size_t atM = 0, atO = 0;
         for (size_t pi = 0; pi < parts.size() && pi < m_snapPos.size(); ++pi) {
             const BodyPart& part = parts[pi];
-            const std::vector<float>& P = m_snapPos[pi];
-            const std::vector<float>& Nn = m_snapNrm[pi];
             if (hide && std::strstr(hide, part.name.c_str())) continue;
-            if (!m_drawTeeth.empty() && (part.material == 1 || part.material == 5)) continue;   // drawn from m_drawTeeth below
-            // With the sculpted gums, the front of the lining (the pocket between
-            // lips and teeth) is skipped: stretched by a raised lip it showed as a
-            // flat pink band where real gums show.
-            const bool skipFrontWall = !m_drawTeeth.empty() && part.material == 4;
-            Mesh& dst = part.material == 3 ? Occ : M;
-            const uint32_t base = (uint32_t)dst.v.size();
-            const size_t nv = std::min(P.size(), Nn.size()) / 3;
-            for (size_t i = 0; i < nv; ++i)
-                dst.v.push_back({P[3 * i], P[3 * i + 1], P[3 * i + 2],
-                                 Nn[3 * i], Nn[3 * i + 1], Nn[3 * i + 2],
-                                 (float)part.material, part.lipness.empty() ? 0.f : part.lipness[i],
-                                 part.edgeDist.empty() ? 0.f : part.edgeDist[i],
-                                 part.restF[3 * i], part.restF[3 * i + 1], part.restF[3 * i + 2]});
-            for (size_t t = 0; t + 2 < part.tris.size(); t += 3) {
-                // Gums behind the last molars can never be seen through the mouth.
-                if (part.material == 5 && part.restF[3 * part.tris[t] + 2] < -6.0f && part.restF[3 * part.tris[t + 1] + 2] < -6.0f) continue;
-                if (skipFrontWall) {                           // only in the gum band: above/below it the lining is what you see
-                    bool front = true;
-                    for (int k = 0; k < 3; ++k) { const float* r = &part.restF[3 * part.tris[t + k]]; front = front && r[2] > -1.6f && r[1] < 1.7f && r[1] > -1.7f && std::fabs(r[0]) < 1.5f; }   // front teeth only: beside them is the cheek
-                    if (front) continue;
-                }
-                for (int k = 0; k < 3; ++k) dst.idx.push_back(base + (uint32_t)part.tris[t + k]);
-            }
+            if (!m_drawTeeth.empty() && (part.material == 1 || part.material == 5)) continue;
+            Vtx* d = part.material == 3 ? &Occ.v[atO] : &M.v[atM];
+            (part.material == 3 ? atO : atM) += part.nf;
+            const float* P = m_snapPos[pi].data(); const float* Nn = m_snapNrm[pi].data();
+            for (int i = 0; i < part.nf; ++i, P += 3, Nn += 3) { d[i].px = P[0]; d[i].py = P[1]; d[i].pz = P[2]; d[i].nx = Nn[0]; d[i].ny = Nn[1]; d[i].nz = Nn[2]; }
         }
-        if (!m_drawTeeth.empty()) {
-            const float* Hg = m_asset.hinge();
-            const float cj = std::cos(m_snapJaw), sj = std::sin(m_snapJaw);   // same rotation as MouthBody::boneXf
-            for (const DrawPart& dp : m_drawTeeth) {
-                const uint32_t base = (uint32_t)M.v.size();
-                for (size_t i = 0; 3 * i + 2 < dp.rest.size(); ++i) {
-                    float x = dp.rest[3 * i], y = dp.rest[3 * i + 1], z = dp.rest[3 * i + 2];
-                    float nx = dp.nrm[3 * i], ny = dp.nrm[3 * i + 1], nz = dp.nrm[3 * i + 2];
-                    if (dp.lower) {
-                        const float yy = y - Hg[1], zz = z - Hg[2];
-                        y = Hg[1] + yy * cj - zz * sj; z = Hg[2] + yy * sj + zz * cj;
-                        const float n1 = ny * cj - nz * sj, n2 = ny * sj + nz * cj; ny = n1; nz = n2;
-                    }
-                    M.v.push_back({x, y, z, nx, ny, nz, (float)dp.material, dp.u[i], dp.v[i], dp.rest[3 * i], dp.rest[3 * i + 1], dp.rest[3 * i + 2]});
-                }
-                for (size_t t = 0; t + 2 < dp.tris.size(); t += 3) {
-                    if (dp.material == 5 && dp.rest[3 * dp.tris[t] + 2] < -6.0f && dp.rest[3 * dp.tris[t + 1] + 2] < -6.0f) continue;
-                    for (int k = 0; k < 3; ++k) M.idx.push_back(base + (uint32_t)dp.tris[t + k]);
-                }
-            }
-        }
+        jawNow = m_snapJaw;
         snapLock.unlock();
     } else {
         // The procedural mouth is only a fallback when the physical one cannot
@@ -835,6 +879,12 @@ unsigned Mouth3D::render(int w, int h, const MouthShape& m, const Pose& pose, fl
         if (!m_asset.loaded()) buildMouth(M, Occ, m, pose, frontZ);
     }
 
+    tBuilt = fclk::now();
+    {
+        static fclk::time_point t0 = fclk::now(); static int n = 0; ++n;
+        const double e = std::chrono::duration<double>(fclk::now() - t0).count();
+        if (e > 0.5) { m_drawFps.store((float)(n / e)); n = 0; t0 = fclk::now(); }
+    }
     p_glBindFramebuffer(kFRAMEBUFFER, m_fboMs);
     glViewport(0, 0, w, h);
     // Inside the mouth, anything with no surface behind it (beside the back
@@ -856,30 +906,72 @@ unsigned Mouth3D::render(int w, int h, const MouthShape& m, const Pose& pose, fl
     (void)timeSec;
 
     p_glBindVertexArray(m_vao);
-    auto draw = [&](const Mesh& mesh) {
-        p_glBindBuffer(kARRAY_BUFFER, m_vbo);
+    if (!m_vboOcc) { p_glGenBuffers(1, &m_vboOcc); p_glGenBuffers(1, &m_iboOcc); m_idxDirty = true; }
+    auto upload = [&](const Mesh& mesh, GLuint vbo, GLuint ibo) {
+        p_glBindBuffer(kARRAY_BUFFER, vbo);
         p_glBufferData(kARRAY_BUFFER, (GLsizeiptr)(mesh.v.size() * sizeof(Vtx)), mesh.v.data(), kDYNAMIC_DRAW);
-        p_glBindBuffer(kELEMENT_ARRAY_BUFFER, m_ibo);
-        p_glBufferData(kELEMENT_ARRAY_BUFFER, (GLsizeiptr)(mesh.idx.size() * 4), mesh.idx.data(), kDYNAMIC_DRAW);
+        if (m_idxDirty || !useAsset) { p_glBindBuffer(kELEMENT_ARRAY_BUFFER, ibo); p_glBufferData(kELEMENT_ARRAY_BUFFER, (GLsizeiptr)(mesh.idx.size() * 4), mesh.idx.data(), kDYNAMIC_DRAW); }
+    };
+    upload(M, m_vbo, m_ibo); upload(Occ, m_vboOcc, m_iboOcc);
+    m_idxDirty = false;
+    auto bindDraw = [&](GLuint vbo, GLuint ibo, int nIdx) {
+        p_glBindBuffer(kARRAY_BUFFER, vbo);
+        p_glBindBuffer(kELEMENT_ARRAY_BUFFER, ibo);
         p_glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, sizeof(Vtx), (void*)0);
         p_glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, sizeof(Vtx), (void*)12);
         p_glVertexAttribPointer(2, 1, GL_FLOAT, GL_FALSE, sizeof(Vtx), (void*)24);
         p_glVertexAttribPointer(3, 2, GL_FLOAT, GL_FALSE, sizeof(Vtx), (void*)28);
         p_glVertexAttribPointer(4, 3, GL_FLOAT, GL_FALSE, sizeof(Vtx), (void*)36);
         p_glEnableVertexAttribArray(0); p_glEnableVertexAttribArray(1); p_glEnableVertexAttribArray(2); p_glEnableVertexAttribArray(3); p_glEnableVertexAttribArray(4);
-        glDrawElements(GL_TRIANGLES, (GLsizei)mesh.idx.size(), GL_UNSIGNED_INT, nullptr);
+        glDrawElements(GL_TRIANGLES, (GLsizei)nIdx, GL_UNSIGNED_INT, nullptr);
     };
-    glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);    // the face mask: depth first (hides the inside beside the lips)
-    draw(Occ);
+    const float* Hg = m_asset.hinge();
+    auto drawAll = [&](GLuint prog) {             // the soft surfaces + the teeth on their bones
+        const GLint uJ = p_glGetUniformLocation(prog, "uJaw");
+        p_glUniform4f(uJ, 1.f, 0.f, 0.f, 0.f);
+        bindDraw(m_vbo, m_ibo, (int)M.idx.size());
+        // The sculpted teeth are closed solids: their far sides are never seen.
+        glEnable(GL_CULL_FACE); glCullFace(GL_BACK);
+        if (useAsset && m_nT[0]) bindDraw(m_vboT[0], m_iboT[0], m_nT[0]);
+        if (useAsset && m_nT[1]) { p_glUniform4f(uJ, std::cos(jawNow), std::sin(jawNow), Hg[1], Hg[2]); bindDraw(m_vboT[1], m_iboT[1], m_nT[1]); p_glUniform4f(uJ, 1.f, 0.f, 0.f, 0.f); }
+        glDisable(GL_CULL_FACE);
+    };
+    // Depth first with an empty shader (the face mask hides the inside beside
+    // the lips), then colour: the costly shader runs only on what shows.
+    p_glUseProgram(m_progZ);
+    p_glUniformMatrix4fv(p_glGetUniformLocation(m_progZ, "uMVP"), 1, GL_FALSE, mvp.m);
+    glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
+    p_glUniform4f(p_glGetUniformLocation(m_progZ, "uJaw"), 1.f, 0.f, 0.f, 0.f);
+    bindDraw(m_vboOcc, m_iboOcc, (int)Occ.idx.size());
+    static const bool noPrepassTeeth = std::getenv("HOTSTUFF_NOZ_TEETH") != nullptr;
+    if (noPrepassTeeth) { p_glUniform4f(p_glGetUniformLocation(m_progZ, "uJaw"), 1.f, 0.f, 0.f, 0.f); bindDraw(m_vbo, m_ibo, (int)M.idx.size()); } else
+    drawAll(m_progZ);
     glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
-    draw(M);
-    if (useAsset) draw(Occ);                                // the face around the lips, in the background colour
+    p_glUseProgram(m_prog);
+    p_glUniform1i(p_glGetUniformLocation(m_prog, "uNoise"), 1);
+    p_glActiveTexture(0x84C1); glBindTexture(0x806F, m_noiseTex); p_glActiveTexture(0x84C0);
+    glDepthMask(GL_FALSE);
+    drawAll(m_prog);
+    if (useAsset) bindDraw(m_vboOcc, m_iboOcc, (int)Occ.idx.size());          // the face around the lips, in the background colour
+    glDepthMask(GL_TRUE);
 
     // Resolve MSAA into the texture ImGui shows.
     p_glBindFramebuffer(kREAD_FRAMEBUFFER, m_fboMs);
     p_glBindFramebuffer(kDRAW_FRAMEBUFFER, m_fbo);
     p_glBlitFramebuffer(0, 0, w, h, 0, 0, w, h, GL_COLOR_BUFFER_BIT, GL_NEAREST);
 
+    if (fpsLog) {
+        if (std::getenv("HOTSTUFF_FPS")[0] != '2') glFinish();   // 2: no wait for the GPU, the true frame rate
+        const auto t = fclk::now();
+        fpsBuild += std::chrono::duration<double, std::milli>(tBuilt - tFrame0).count();
+        fpsDraw += std::chrono::duration<double, std::milli>(t - tBuilt).count();
+        ++fpsN;
+        const double el = std::chrono::duration<double>(t - fpsT0).count();
+        if (el > 2.0) {
+            std::fprintf(stderr, "[HotStuff] %.0f fps | mesh build %.2f ms, draw+GPU %.2f ms | sim %.2f ms | %dx%d, %zu verts %zu tris\n", fpsN / el, fpsBuild / fpsN, fpsDraw / fpsN, m_simMs.load(), w, h, M.v.size(), M.idx.size() / 3);
+            fpsT0 = t; fpsN = 0; fpsBuild = fpsDraw = 0;
+        }
+    }
     p_glBindFramebuffer(kFRAMEBUFFER, (GLuint)prevFbo);
     p_glBindVertexArray((GLuint)prevVao);
     p_glUseProgram((GLuint)prevProg);

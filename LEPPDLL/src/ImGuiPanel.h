@@ -67,6 +67,7 @@
 // already used for the GDI panels).
 #pragma once
 #include "ComponentLifetime.h"
+#include "PanelSwitch.h"
 #include "imgui.h"
 #include "imgui_impl_glfw.h"
 #include "imgui_impl_opengl3.h"
@@ -91,6 +92,7 @@ public:
         if (m_running.exchange(true)) return;
         joinFinished();   // a window closed by its own X left a finished, unjoined thread
         m_title = title; m_w = w; m_h = h;
+        m_switchFn = lepp_panel_switch_fn();
         m_thread = std::thread(&ImGuiPanel::threadMain, this);
     }
     // Always joins: when the user closed the window (its X), the thread already
@@ -125,6 +127,8 @@ protected:
     // unique_ptr gets cleaned up later, from a different thread, once
     // isAlive() is seen to be false (see IVisualizable::createDefaultScreen).
     virtual void onClose() {}
+    // 1 = wait for the monitor. A screen that wants its full frame rate returns 0.
+    virtual int swapInterval() const { return 1; }
 
 private:
     static std::mutex& glfwInitMutex() { static std::mutex m; return m; }
@@ -168,7 +172,7 @@ private:
             return;
         }
         glfwMakeContextCurrent(window);
-        glfwSwapInterval(1);
+        glfwSwapInterval(swapInterval());
 
         IMGUI_CHECKVERSION();
         ImGuiContext* ctx;
@@ -230,6 +234,14 @@ private:
                 ImGuiWindowFlags_NoBringToFrontOnFocus | ImGuiWindowFlags_NoSavedSettings);
             onFrame(io, fbw, fbh);
             ImGui::End();
+            if (m_switchFn) {   // the way back to the raylib screen, on every classic window
+                ImGui::SetNextWindowPos(ImVec2((float)fbw - 8.0f, (float)fbh - 8.0f), 0, ImVec2(1.0f, 1.0f));
+                ImGui::Begin("##graphics", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize |
+                             ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoBackground);
+                static int switchTestFrames = 0;   // tests can't click here: this window reads the real cursor
+                if (ImGui::Button("New graphics") || (std::getenv("LEPP_PANEL_SWITCH") && ++switchTestFrames == 90)) m_switchFn();
+                ImGui::End();
+            }
             ImGui::Render();
 
             glViewport(0, 0, fbw, fbh);
@@ -283,6 +295,7 @@ private:
         if (m_thread.joinable() && m_thread.get_id() != std::this_thread::get_id()) m_thread.join();
     }
 
+    std::function<void()> m_switchFn;
     std::thread       m_thread;
     std::atomic<bool> m_running{false};
     std::string       m_title;

@@ -1,0 +1,60 @@
+event IY
+ duration 900
+ clock free
+ phonemes IY:1
+
+event IH
+ duration 900
+ clock free
+ phonemes IH:1
+
+event EY
+ duration 900
+ clock free
+ phonemes EY:1
+
+event EH
+ duration 900
+ clock free
+ phonemes EH:1
+
+event AE
+ duration 900
+ clock free
+ phonemes AE:1
+
+event AA
+ duration 900
+ clock free
+ phonemes AA:1
+
+event AO
+ duration 900
+ clock free
+ phonemes AO:1
+
+event OW
+ duration 900
+ clock free
+ phonemes OW:1
+
+event UH
+ duration 900
+ clock free
+ phonemes UH:1
+
+event UW
+ duration 900
+ clock free
+ phonemes UW:1
+
+event AH
+ duration 900
+ clock free
+ phonemes AH:1
+
+event ER
+ duration 900
+ clock free
+ phonemes ER:1
+

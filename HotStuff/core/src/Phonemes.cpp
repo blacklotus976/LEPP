@@ -58,6 +58,7 @@ std::vector<PhonemeDef> makeTable() {
     // Alveolar trill (rolled r): the tip, held lightly at the ridge, is pushed
     // off by the air and snaps back (Bernoulli) ~27 times a second -- the
     // tube opens and closes at the ridge (Barry 1997: 25-30 Hz; Sole 2002).
+    {"GH", PKind::Fricative, POSE(0.20f,0.8f,0.9f,0,0,0,0,0.2f,0,0.1f,0,0,0), B(JAW)|BODY|LIPS, true, "velar", 0.18f, 0.5f, 0, 0},   // voiced velar fricative, Greek gamma
     {"RR", PKind::Trill, POSE(0.22f,0,0,0.9f,0.25f,0,0,0,0,0,0,0,0), B(JAW)|TIP, true, "ridge", 0.35f, 0, 0, 0},
     {"R",  PKind::Approximant, POSE(0.20f,-0.2f,0.3f,0.6f,-1.0f,0,0,0.4f,0,0.3f,0,0,0), B(JAW)|TIP|BODY|LIPS, true, "postalv", 0.40f, 0, 0, 0},
     {"W",  PKind::Approximant, POSE(0.12f,-0.7f,1.0f,0,0,0,0,1.0f,0,1.0f,0,0,0), B(JAW)|BODY|LIPS, true, "lips", 0.15f, 0, 0, 0},

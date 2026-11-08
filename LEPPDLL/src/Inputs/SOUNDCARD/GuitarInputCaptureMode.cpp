@@ -593,6 +593,7 @@ void GuitarInputCaptureMode::restartStream() {
 }
 
 void GuitarInputCaptureMode::shutdown() {
+    m_ui.close();
     stop();
     if (m_settingsPanel) { m_settingsPanel->stop(); m_settingsPanel.reset(); }
 }
@@ -1010,4 +1011,102 @@ void GuitarInputCaptureMode::processPacket(const unsigned char* data, uint32_t f
     m_targetDepth.store(bus.targetDepthNow(), std::memory_order_relaxed);
 
     m_packets.fetch_add(1, std::memory_order_relaxed);
+}
+
+
+// ─── Raylib screen: lepp_fxui.exe "soundcard" ────────────────────────────────
+// Every option, stat and tool of GuitarInputSettingsPanel. It writes the same
+// members the classic window writes, so the audio path cannot tell them apart.
+bool GuitarInputCaptureMode::createRaylibScreen() {
+    using namespace fxpanel;
+    static const std::vector<double> srVals = { 0, 44100, 48000, 88200, 96000, 176400, 192000 };
+    static const std::vector<int> bufVals = { 0, 32, 48, 64, 96, 128, 192, 256, 512, 1024 };
+    static const std::vector<int> qVals = { 6, 12, 24 };
+    auto indexOf = [](const auto& list, auto v) { for (size_t i = 0; i < list.size(); ++i) if (std::fabs((double)list[i] - (double)v) < 1.0) return (float)i; return 0.f; };
+    std::vector<Row> rows = {
+        selector("Sample rate", "A", { "Device", "44100", "48000", "88200", "96000", "176400", "192000" },
+                 [this, indexOf] { return indexOf(srVals, m_captureSr.load()); }, [this](float v) { m_captureSr = srVals[(size_t)std::lround(v)]; }),
+        selector("Buffer", "A", { "Auto (min)", "32", "48", "64", "96", "128", "192", "256", "512", "1024" },
+                 [this, indexOf] { return indexOf(bufVals, m_bufferSize.load()); }, [this](float v) { m_bufferSize = bufVals[(size_t)std::lround(v)]; }),
+        selector("Channel", "A", { "Auto", "1 (left)", "2 (right)", "Mix" }, [this] { return (float)m_inputChannel.load() + 1.f; }, [this](float v) { m_inputChannel = (int)std::lround(v) - 1; }),
+        toggle("Exclusive", "A", [this] { return m_wasapiExclusive.load() ? 1.f : 0.f; }, [this](float v) { m_wasapiExclusive = v > 0.5f; }),
+        toggle("RAW", "A", [this] { return m_rawMode.load() ? 1.f : 0.f; }, [this](float v) { m_rawMode = v > 0.5f; }),
+        selector("Quality", "A", { "6", "12", "24" }, [this, indexOf] { return indexOf(qVals, m_bridgeQuality.load()); }, [this](float v) { m_bridgeQuality = qVals[(size_t)std::lround(v)]; }),
+        toggle("Drift always", "A", [this] { return m_bridgeAlwaysOn.load() ? 1.f : 0.f; }, [this](float v) { m_bridgeAlwaysOn = v > 0.5f; }),
+        knob("Margin", "A", 0.f, 50.f, [this] { return (float)m_marginMs.load(); }, [this](float v) { m_marginMs = v; }),
+        knob("Cap", "A", 0.f, 32768.f, [this] { return (float)m_monitorCap.load(); }, [this](float v) { m_monitorCap = (size_t)v; }),
+        knob("TRIM", "A", -12.f, 36.f, [this] { return 20.f * std::log10(std::max(m_inputTrim.load(), 1e-6f)); }, [this](float v) { m_inputTrim = std::pow(10.f, v / 20.f); }),
+        button("Apply", "A", [this] { restartStream(); }),
+    };
+    struct Tools { std::vector<float> buf; PitchDetector pitch; int frame = 0; float hz = 0.f; bool have = false, paused = false; int a4 = 440; std::vector<DeviceInfo> devs; };
+    auto tools = std::make_shared<Tools>();
+    refreshDevices();
+    tools->devs = enumerateInputs();
+    return open(m_ui, this, "soundcard", "LEPP Sound Card Input", std::move(rows),
+        [this, tools](fxui::Shared& s) {
+            s.textCount = std::min<int>((int)tools->devs.size(), 12);
+            s.textSelected = m_chosenDevice.load();
+            for (int i = 0; i < s.textCount; ++i) {
+                const DeviceInfo& d = tools->devs[(size_t)i];
+                s.deviceIndex[i] = d.index;
+                copyText(s.text[i], sizeof(s.text[i]), d.name + "  (" + std::to_string(d.maxInputCh) + " ch, " + std::to_string(d.mixRate) + " Hz)");
+            }
+            s.meterIn = m_peakRaw.exchange(0.f); s.meterOut = m_peakOut.exchange(0.f);
+            s.sampleRate = (float)m_openedRate.load();
+
+            // Status: the same four lines as the classic window
+            char b[200];
+            const bool on = m_running.load();
+            if (on) {
+                const char* mode = m_exclusiveActive.load() ? "EXCLUSIVE" : m_autoConvert.load() ? "shared + Windows SRC" : m_lowLatencyShared.load() ? "shared (low-latency)" : "shared";
+                const double r = m_openedRate.load(); const int per = m_periodFrames.load();
+                sprintf_s(b, "RUNNING  %s%s  |  %.0f Hz  %dch %d-bit %s  |  period %d fr = %.2f ms", mode, m_rawActive.load() ? " RAW" : "", r,
+                          m_openedChannels.load(), m_openedBits.load(), m_openedFloat.load() ? "float" : "int", per, r > 0 ? 1000.0 * per / r : 0.0);
+            } else sprintf_s(b, "STOPPED  %s", lastError().c_str());
+            copyText(s.status[0], sizeof(s.status[0]), b); s.statusBad[0] = !on;
+            const bool mismatch = on && std::fabs(m_openedRate.load() - m_deviceRate.load()) > 0.5;
+            sprintf_s(b, "Driver panel rate: %.0f Hz%s", m_deviceRate.load(), mismatch ? "   <-- different from the stream rate (Windows is converting)" : "   (matches)");
+            copyText(s.status[1], sizeof(s.status[1]), b); s.statusBad[1] = mismatch;
+            static const char* bm[] = { "copy (bypass)", "drift-correct", "convert" };
+            auto& bus = LiveAudioBus::instance();
+            sprintf_s(b, "Converter: %.0f -> %.0f Hz  %s  taps %d  delay %.3f ms  drift %+.1f ppm", m_openedRate.load(), bus.outputRate(),
+                      bm[std::clamp(m_bridgeMode.load(), 0, 2)], m_bridgeTaps.load(), m_bridgeLatencyMs.load(), m_driftPpm.load());
+            copyText(s.status[2], sizeof(s.status[2]), b); s.statusBad[2] = 0;
+            const double es = std::max(1.0, m_openedRate.load());
+            sprintf_s(b, "Bus: depth %zu / target %zu (%.1f ms)  gaps %llu  cap-skips %llu  drops %llu  dev-overruns %llu  pads %llu", bus.depth(), m_targetDepth.load(),
+                      1000.0 * bus.depth() / es, (unsigned long long)bus.underrunEvents(), (unsigned long long)bus.capSkipCount(), (unsigned long long)bus.dropCount(),
+                      (unsigned long long)m_discontinuities.load(), (unsigned long long)m_silencePads.load());
+            copyText(s.status[3], sizeof(s.status[3]), b);
+            s.statusBad[3] = !(bus.underrunEvents() <= 1 && bus.capSkipCount() == 0 && bus.dropCount() == 0 && m_discontinuities.load() == 0);
+
+            // Waveform + tuner, from the same non-consuming tap
+            s.tunePaused = tools->paused; s.tuneA4 = tools->a4;
+            if (!tools->paused) {
+                const size_t N = 4096;
+                if (tools->buf.size() < N) tools->buf.assign(N, 0.f);
+                bus.peekLatest(tools->buf.data(), N);
+                for (int i = 0; i < fxui::kScopePoints; ++i) s.scope[i] = tools->buf[N - (size_t)fxui::kScopePoints * 2 + (size_t)i * 2];
+                if (++tools->frame >= 3) {
+                    tools->frame = 0;
+                    float sq = 0.f; for (size_t i = 0; i < N; ++i) sq += tools->buf[i] * tools->buf[i];
+                    const float rms = std::sqrt(sq / (float)N); float f;
+                    if (rms > 0.004f && tools->pitch.detect(tools->buf.data(), N, std::max(8000.0, m_openedRate.load()), f)) { tools->hz = f; tools->have = true; }
+                    else if (rms <= 0.004f) tools->have = false;
+                }
+            }
+            s.tuneHave = tools->have; s.tuneHz = tools->hz;
+            if (tools->have) {
+                std::string name; int octave; float cents;
+                freqToNote(tools->hz, (float)tools->a4, name, octave, cents);
+                s.tuneCents = cents;
+                copyText(s.tuneNote, sizeof(s.tuneNote), name + std::to_string(octave));
+            }
+        },
+        [this, tools](const fxui::Cmd& c) {
+            if (c.kind == fxui::ScDevice) m_chosenDevice = c.a;
+            else if (c.kind == fxui::ScRefresh) { refreshDevices(); tools->devs = enumerateInputs(); }
+            else if (c.kind == fxui::ScResetStats) { LiveAudioBus::instance().resetStats(); m_discontinuities = 0; m_silencePads = 0; }
+            else if (c.kind == fxui::ScPause) tools->paused = !tools->paused;
+            else if (c.kind == fxui::ScA4) tools->a4 = tools->a4 == 440 ? 432 : 440;
+        });
 }

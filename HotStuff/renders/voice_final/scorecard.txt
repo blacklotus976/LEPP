@@ -1,0 +1,18 @@
+== Vowels in real audio, through the whole engine (independent LPC) ==
+  woman  95.9% formant accuracy, 12/12 vowels heard as themselves
+  man    96.2% formant accuracy, 12/12 vowels heard as themselves
+  girl   95.4% formant accuracy, 11/12 vowels heard as themselves
+  boy    95.9% formant accuracy, 10/12 vowels heard as themselves
+== Words: speech recogniser, same sentences, word match ==
+  last line heard: ['flat tone: when a beautiful day to be alive', 'pure sine: when a beautiful day to be alive', 'guitar: when a beautiful day to be alive']
+  real voice  100%   (peak 0.00)
+  flat tone    99%   (peak 0.58)
+  pure sine    99%   (peak 0.80)
+  guitar       99%   (peak 0.80)
+  guitar pitch kept: median 4.0 cents off
+== Brightness: bands 125 250 500 1k 2k 3k 4k 5.5k Hz, dB ==
+  real  [12, 4, 0, -9, -14, -15, -19, -25] 
+  mouth [11, -13, 0, -9, -11, -15, -24, -32] 
+  mean difference 4.8 dB above 250 Hz
+== Real people (Hillenbrand 1995, tube fit) ==
+  28 talkers: mean 97.4%, median 97.5%, worst 95.5%, at or above 95%: 28 of 28

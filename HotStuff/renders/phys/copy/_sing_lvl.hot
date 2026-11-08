@@ -1,0 +1,4 @@
+event s
+ duration 2580
+ phonemes _:110 S:185 IH:65 NG:65 AH:60 S:130 AO:150 NG:85 F:90 AH:35 R:40 M:75 IY:85 T:75 AH:70 N:75 AA:102 IY:102 T:145 _:835
+ track renders/phys/copy/sing.trkl level

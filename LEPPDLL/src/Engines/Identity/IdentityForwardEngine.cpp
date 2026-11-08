@@ -148,6 +148,15 @@ void IdentityForwardEngine::renderBuffer(float* output, size_t frameCount, long 
     // Pull mono samples from the bus (single pull)
     size_t samplesRead = LiveAudioBus::instance().pull(monoScratch.data(), frameCount);
     (void)samplesRead;
+    {
+        float peak = 0.0f;
+        const size_t step = std::max<size_t>(1, frameCount / 32);
+        for (size_t k = 0; k < frameCount; ++k) {
+            peak = std::max(peak, std::fabs(monoScratch[k]));
+            if (k % step == 0) { m_liveScope[m_liveScopePos] = monoScratch[k]; m_liveScopePos = (m_liveScopePos + 1) % fxui::kScopePoints; }
+        }
+        m_livePeak = peak;
+    }
 
     // AVX‑accelerated mono → stereo expansion (live passthrough)
     size_t i = 0;
@@ -193,4 +202,14 @@ bool IdentityForwardEngine::isScopeVisible() const {
 
 void IdentityForwardEngine::shutdown() {
     showScope(false);
+}
+
+// ─── Raylib screen: lepp_fxui.exe "scope" ────────────────────────────────────
+bool IdentityForwardEngine::createRaylibScreen() {
+    return fxpanel::open(m_ui, this, "scope", "LEPP Live Input", {},
+        [this](fxui::Shared& s) {
+            const int pos = m_liveScopePos;
+            for (int i = 0; i < fxui::kScopePoints; ++i) s.scope[i] = m_liveScope[(pos + i) % fxui::kScopePoints];
+            s.meterIn = s.meterOut = m_livePeak;
+        });
 }

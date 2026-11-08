@@ -133,6 +133,15 @@ public:
 
     void render(float* outputBuffer, unsigned long frameCount);
 
+    // Health of the audio thread, for the UI. load: render time / block length
+    // (1.0 = out of time). takePeaks() reads and resets the peaks.
+    float loadAverage() const { return m_load.load(std::memory_order_relaxed); }
+    float takeLoadPeak() { return m_loadPeak.exchange(0.0f, std::memory_order_relaxed); }
+    uint64_t overruns() const { return m_overruns.load(std::memory_order_relaxed); }
+    uint64_t lockMisses() const { return m_lockMisses.load(std::memory_order_relaxed); }
+    float takeLimiterGain() { return m_limMin.exchange(1.0f, std::memory_order_relaxed); }
+    bool channelFxSkipped() const { return m_channelFxSkipped.load(std::memory_order_relaxed); }
+
     // ── Engine-level default recording (WAV + a parallel note-events TXT) ──
     // Lives here, not in GameEngine, so any orchestrator that owns a bridge
     // (the old GameEngine/VisualTest demo, or the new control panel) gets it
@@ -177,10 +186,12 @@ public:
     // engineMutex in these setters means: once they return, no block of
     // THIS bridge still uses the old pointers.
     struct Group { CoreSynthesisBridge* bridge; lepp_rec::GroupMix* mix; };
-    void setGroups(lepp_rec::GroupMix* mainMix, const std::vector<Group>& groups) {
-        std::lock_guard<std::mutex> lock(engineMutex);
-        m_mainMix = mainMix;
-        m_groups = groups;
+    void setGroups(lepp_rec::GroupMix* mainMix, std::vector<Group> groups) {
+        {   // swap, never copy, under the lock; the old list is freed after it
+            std::lock_guard<std::mutex> lock(engineMutex);
+            m_mainMix = mainMix;
+            m_groups.swap(groups);
+        }
     }
     void setMetronome(lepp_rec::Metronome* m) { std::lock_guard<std::mutex> lock(engineMutex); m_metronome = m; }
     void setTakePlayer(lepp_rec::TakePlayer* p) { std::lock_guard<std::mutex> lock(engineMutex); m_takePlayer = p; }
@@ -213,6 +224,15 @@ public:
     int sampleRate() const { return m_sampleRate; }
 
 private:
+    void renderLocked(float* outputBuffer, unsigned long frameCount);
+    void limitMaster(float* out, unsigned long frameCount);
+    std::atomic<float> m_load{0.0f}, m_loadPeak{0.0f}, m_limMin{1.0f};
+    std::atomic<uint64_t> m_overruns{0}, m_lockMisses{0};
+    std::atomic<bool> m_channelFxSkipped{false};
+    float m_limGain = 1.0f;
+    std::chrono::steady_clock::time_point m_lastStart{};
+    double m_lastBlockSec = 0.0;
+    bool m_lastStartValid = false;
     std::unique_ptr<IMusicEngine> activeEngine;
     // Held by render() for its block, and briefly by swap/effect edits. Note
     // events do NOT take it any more (see the command ring below), so a UI/
@@ -251,6 +271,7 @@ private:
     void applyNoteCommand(const NoteCmd& c);        // caller holds engineMutex
 
     std::atomic<bool> m_recording{false};
+    size_t m_recordGap = 0;            // audio thread: dropped samples still to write as silence
     std::mutex m_recordMutex;          // guards m_wavWriter only -- never taken by render()
     drwav m_wavWriter{};
     std::string m_currentWavPath;
@@ -337,6 +358,10 @@ private:
     lepp_rec::Metronome* m_metronome = nullptr;
     lepp_rec::TakePlayer* m_takePlayer = nullptr;
     lepp_rec::TakeRecorder* m_takeRec = nullptr;
+    void attachDeck(IMusicEngine& engine);
+    void detachDeck(IMusicEngine& engine);
+    std::vector<float> m_cardScratch = std::vector<float>(1u << 16, 0.0f);   // 32k stereo frames: no real block is longer
+    void cardScratchTooSmall(unsigned long) {}                               // such a block simply carries no card input
     lepp_rec::GroupMix* m_ownMix = nullptr;
     static constexpr size_t kGroupChunk = 4096;
     std::vector<float> m_groupScratch = std::vector<float>(kGroupChunk * 2);
@@ -347,7 +372,7 @@ private:
     // Per-channel effects (stages with a channelIndex): the engine renders
     // its channels apart into m_split, each channel runs its own stages, the
     // channels are summed, then the group's ordinary stages run on the sum.
-    static constexpr int    kMaxSplitChannels = 16;
+    static constexpr int    kMaxSplitChannels = 32;
     static constexpr size_t kSplitChunk = 2048;
     std::vector<float> m_split = std::vector<float>((size_t)kMaxSplitChannels * kSplitChunk * 2);
     bool m_hasChannelFx = false;            // guarded by engineMutex

@@ -27,13 +27,17 @@ public:
     bool usingAsset() const { return m_asset.loaded() && m_simReady.load(); }
     // Time the tissue simulation took for its last step (its own thread).
     float simStepMs() const { return m_simMs.load(); }
+    float drawFps() const { return m_drawFps.load(); }            // new pictures of the mouth per second
+    float motionHz() const { const float d = m_simRate.load(); return d > 0.f ? 1.f / d : 0.f; }   // shape updates per second
     float simDtMs() const { return m_simRate.load() * 1000.f; }   // simulated time per step (= wall time between steps)
     const std::string& assetError() const { return m_asset.error(); }
 private:
     bool init();
     void ensureTarget(int w, int h);
     bool m_ok = false, m_failed = false;
-    unsigned m_prog = 0, m_vao = 0, m_vbo = 0, m_ibo = 0;
+    unsigned m_prog = 0, m_progZ = 0, m_noiseTex = 0, m_vao = 0, m_vbo = 0, m_ibo = 0, m_vboOcc = 0, m_iboOcc = 0, m_vboT[2] = {0, 0}, m_iboT[2] = {0, 0};
+    int m_nT[2] = {0, 0}; bool m_idxDirty = true;
+    std::atomic<uint64_t> m_snapSeq{0}; uint64_t m_drawnSeq = ~0ull; float m_drawnView[3] = {0, 0, 0};
     unsigned m_fboMs = 0, m_rbColor = 0, m_rbDepth = 0, m_fbo = 0, m_tex = 0;
     int m_w = 0, m_h = 0;
     float m_yaw = -0.32f, m_pitch = 0.12f, m_dist = 13.5f;
@@ -48,6 +52,7 @@ private:
     std::atomic<bool> m_simRun{false}, m_simReady{false};
     std::atomic<float> m_simMs{0.f};
     std::atomic<float> m_simRate{0.f};
+    std::atomic<float> m_drawFps{0.f};
     std::mutex m_poseMx;
     hotstuff::Pose m_simPose{};
     std::mutex m_snapMx;

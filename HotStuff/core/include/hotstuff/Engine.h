@@ -14,13 +14,16 @@
 // input (seeded noise).
 #pragma once
 #include <atomic>
+#include <array>
 #include <memory>
 #include <mutex>
 #include <string>
 #include <vector>
 #include "hotstuff/Tract.h"
+#include "hotstuff/WordTube.h"
 #include "hotstuff/Geometry.h"
 #include "hotstuff/Script.h"
+#include "hotstuff/VoiceProfile.h"
 
 namespace hotstuff {
 
@@ -103,8 +106,56 @@ struct Settings {
     //   * flutter: real folds never hold a pitch exactly. Klatt's flutter,
     //     three slow sines (4.7, 7.1, 12.7 Hz), up to ~1.5% at 1 -- the input
     //     itself is re-timed, nothing is added.
-    float folds = 0.6f;            // 0 = the raw input .. 1 = fully glottal
+    float folds = 0.3f;            // 0 = the raw input .. 1 = fully glottal. Above ~0.3 the top of /a/ dulls away
+    // Perturbations scale with folds. Rated more natural together than either
+    // alone (Perturbation Measurements on the Naturalness of Synthesized Vowels,
+    // J. Voice 2017). They re-time and re-scale the input; no sound is added.
+    float jitterPct = 0.5f;        // cycle-to-cycle pitch, %
+    float shimmerDb = 0.3f;        // cycle-to-cycle level, dB
+    float vibratoCents = 0.f;      // 0 = a steady tone. Set before prepare().
+    float vibratoHz = 5.5f;
+    // Sing (throat on): the guitar is levelled and overdriven before the mouth, as a
+    // talk-box rig does. A clean plucked string fades and has too few upper
+    // harmonics for formants to act on (measured: no F1/F2 until heavy drive).
+    // The note's pitch is untouched. The idle and blended dry guitar stay clean.
+    float sing = 0.f;              // 0..1
+    // Physical throat (throat on only). Your playing moves the vocal folds:
+    // their opening follows the note, lung pressure follows how hard you play,
+    // and the air is solved through the folds against the sound in the tube.
+    // The note's pitch is the only thing taken from the input as is. Lips
+    // radiate by Flanagan's model, so formants damp as in a real mouth.
+    bool  glottis = false;
+    // The defaults are a young woman's: searched against an independent age and gender model,
+    // with the words kept, and checked against real women's measures (tools/judge_voice.py). Firmer
+    // and shut reads older and more male (Hanson & Chuang 1999); much softer or more open, a child.
+    float foldRest = 0.01f;        // cm^2: opening at the middle of the swing (more = longer open, younger)
+    float foldSwing = 0.10f;       // cm^2: how far they swing
+    float foldSoft = 0.003f;       // cm^2: how gradually they meet: more = softer, less top end, younger
+    float foldChink = 0.02f;       // cm^2: the gap at the back that stays open in most women (Sodersten 1990): more = breathier
+    float foldQ = 2.5f;            // the folds tune to your note, like a singer's muscles: how sharply they ring
+    float foldLowHz = 155.f;       // a woman's folds cannot go lower: notes under this ring an octave up, the same note (0 = never)
+    float micCm = 40.f;            // how close the listener is: nearer = more body, as on a directional mic
+    // The air behind the words (shape tracks): their tube's areas are relative, so the air through
+    // the folds is solved with a fixed load and its own inertia (Titze 2008, Rothenberg 1981).
+    float wordInertance = 0.01f;   // g/cm^4: the air column the pulse must push (more = more lean)
+    float wordLoadZ = 13.3f;       // the tube's entry, rho c / A (A = 3 cm^2)
+    float wordPs = 0.75f;          // lung pressure, in units of 0.8 kPa (6 cm H2O: speech)
+    float wordBreath = 0.01f;     // air noise on the pulse, run by the note (no noise at silence)
+    float wordAir = 0.2f;          // the jet air of the voiceless sounds
+    float wordSustain = 0.35f;     // how much a fading note fades the words (0 = held level, 1 = follows the note)
+    float wordLevel = 4.0f;        // and the level of the words
+    // Whose mouth (null: the built-in shapes). Set body = voice->body with it.
+    std::shared_ptr<const VoiceProfile> voice;
+    float topHz = 7000.f;          // where the radiated sound starts to roll off: lower = less metallic ring
 };
+
+// One person's voice on the settings: anatomy and folds together.
+inline void useVoice(Settings& s, std::shared_ptr<const VoiceProfile> v) {
+    s.voice = v;
+    if (!v) { s.body = Body{}; return; }
+    s.body = v->body; s.glottis = true;
+    s.foldRest = v->larynx.rest; s.foldSwing = v->larynx.swing; s.foldSoft = v->larynx.soft; s.foldChink = v->larynx.gap; s.foldLowHz = v->larynx.low;
+}
 
 // What the UI shows (published by the audio thread, read lock-free).
 struct EngineView {
@@ -198,8 +249,22 @@ private:
     float m_wetMix = 0, m_wetTgt = 0;
     float m_env = 0, m_envSlow = 0;
     float m_preState = 0, m_tiltLp = 0, m_hfLp = 0;
-    std::vector<float> m_flBuf; size_t m_flPos = 0, m_flCenter = 22; double m_flT = 0, m_flD = -1, m_flDInc = 0; int m_flLeft = 0;   // folds: flutter delay line
-    float m_glotLp = 0;
+    std::vector<float> m_flBuf; size_t m_flPos = 0, m_flCenter = 22; double m_flT = 0, m_flD = -1, m_flDInc = 0; int m_flLeft = 0; int m_flTick = 0, m_flTicksPerCycle = 4; float m_jit = 0, m_jitTgt = 0, m_shim = 0, m_shimTgt = 0;   // folds: flutter delay line
+    float m_glotLp = 0, m_singEnv = 0;
+    double m_chaos = 0.37;                                               // the jet: deterministic chaos run by the airflow
+    float m_trackGain = 1.f;
+    float m_foldIc1 = 0.f, m_foldIc2 = 0.f, m_foldUpIc1 = 0.f, m_foldUpIc2 = 0.f, m_foldHz = 220.f, m_foldHzGoal = 220.f, m_foldPk1 = 0.f, m_foldPk = 0.f, m_foldTrim = 1.f; std::array<float, 3> m_ringA{}, m_ringUp{}; bool m_foldUp = false;
+    float m_noteLp = 0.f, m_noteAcc = 0.f; int m_noteN = 0, m_notePos = 0, m_noteHop = 0, m_noteDecim = 12; std::array<float, 256> m_noteBuf{}; void findNote();
+    float m_folU = 0.f, m_folDc = 0.f, m_breathLp = 0.f, m_jetPre = 0.f;
+    // Words from shape tracks: their own tube, shaped frame by frame.
+    WordTube m_wordTube;
+    float m_wordRadPrev = 0.f;
+    float m_cutB0 = 1.f, m_cutB1 = 0.f, m_cutB2 = 0.f, m_cutA1 = 0.f, m_cutA2 = 0.f, m_cutX1 = 0.f, m_cutX2 = 0.f, m_cutY1 = 0.f, m_cutY2 = 0.f;   // low cut, as on a vocal mic
+    float m_shapeMix = 0.f, m_shapeOn = 0.f, m_shapeGain = 0.f, m_shapeGainTgt = 0.f, m_shapeVoiced = 0.f, m_shapeVoicedTgt = 0.f;
+    float m_jetLp1 = 0.f, m_jetLp2 = 0.f;
+    std::vector<float> m_shapeAreas;
+    float m_lungEnv = 0;   // physical throat
+    const Pose& shapeOf(int phoneme, bool modeA) const;
     float m_fricScale = 1;                                                // fricative strength by place                                                  // folds: glottal tilt
     std::vector<float> m_dryDelay; size_t m_dryPos = 0;   // aligns the dry guitar with the mouth (no comb)
     float m_hpState = 0, m_hpPrev = 0, m_hp2State = 0, m_hp2Prev = 0, m_aspLp = 0;

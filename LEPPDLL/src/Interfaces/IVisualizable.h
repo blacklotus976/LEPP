@@ -9,6 +9,12 @@
 #include "ImGuiPanel.h"
 #include "imgui.h"
 #include "IChannel.h"
+#include <algorithm>
+#include <fstream>
+#include <mutex>
+#include <set>
+#include <typeinfo>
+#include <vector>
 
 class DefaultVisualPanel : public ImGuiPanel {
 public:
@@ -44,7 +50,32 @@ private:
 
 class IVisualizable {
 public:
-    virtual ~IVisualizable() = default;
+    virtual ~IVisualizable() {
+        std::lock_guard<std::mutex> lk(switchMutex());
+        auto& q = switchQueue();
+        q.erase(std::remove(q.begin(), q.end(), this), q.end());
+    }
+
+    // ─── NEW / CLASSIC GRAPHICS ─────────────────────────────────────────────
+    // A component with a raylib screen keeps its older one too. The switch on
+    // either window lands here from that window's own thread, which cannot close
+    // itself, so the host thread does it (serviceGraphicsSwitches, every frame,
+    // from Runtime::flushPendingDestroy). The choice is remembered per type.
+    virtual bool screenRefusedClose() { return false; }   // asked once, after destroyRaylibScreen
+    void requestGraphicsSwitch() {
+        std::lock_guard<std::mutex> lk(switchMutex());
+        switchQueue().push_back(this);
+    }
+    static void serviceGraphicsSwitches() {
+        std::vector<IVisualizable*> todo;
+        {
+            std::lock_guard<std::mutex> lk(switchMutex());
+            todo.swap(switchQueue());
+        }
+        for (IVisualizable* v : todo) v->switchGraphicsNow();
+    }
+    // The set holds types switched away from their default.
+    bool usesClassicGraphics() { return startsClassic() != (classicSet().count(typeid(*this).name()) != 0); }
 
     // ─── WRAPPER init – forces showScreen ──────────────────────────────────
     bool init(const std::map<std::string, std::string>& params,
@@ -66,16 +97,22 @@ public:
     virtual void showUI() {
         if (isUIVisible()) return;
         m_userClosed = false;
-        if (createScreen()) {
+        if (hasRaylibScreen() && !usesClassicGraphics() && createRaylibScreen()) {
             m_customScreenVisible = true;
             return;
         }
-        createDefaultScreen();
+        // Whatever classic window opens below picks this up and shows the switch.
+        if (hasRaylibScreen()) lepp_panel_switch_fn() = [this] { requestGraphicsSwitch(); };
+        const bool custom = createScreen();
+        if (!custom) createDefaultScreen();
+        lepp_panel_switch_fn() = nullptr;
         m_customScreenVisible = true;
     }
 
     virtual void hideUI() {
         if (!isUIVisible()) return;
+        destroyRaylibScreen();
+        if (screenRefusedClose()) return;   // the user chose to keep working: still open
         destroyScreen();
         destroyDefaultScreen();
         m_customScreenVisible = false;
@@ -148,10 +185,38 @@ protected:
     virtual bool createChannelScreen() { return false; }
     virtual void destroyChannelScreen() {}
 
+    virtual bool hasRaylibScreen() const { return false; }
+    virtual bool startsClassic() const { return false; }   // the older screen is the default
+    virtual bool createRaylibScreen() { return false; }
+    virtual void destroyRaylibScreen() {}
+
     virtual void drawCustomUI() {}
     virtual void drawCustomChannelUI() {}
 
 private:
+    static std::mutex& switchMutex() { static std::mutex m; return m; }
+    static std::vector<IVisualizable*>& switchQueue() { static std::vector<IVisualizable*> q; return q; }
+    // Types set to classic, kept in lepp_ui_prefs.txt next to the working folder.
+    static std::set<std::string>& classicSet() {
+        static std::set<std::string> s = [] {
+            std::set<std::string> in;
+            std::ifstream f("lepp_ui_prefs.txt");
+            for (std::string line; std::getline(f, line);) if (!line.empty()) in.insert(line);
+            return in;
+        }();
+        return s;
+    }
+    void switchGraphicsNow() {
+        const bool wasOpen = isUIVisible();
+        if (wasOpen) hideUI();
+        auto& s = classicSet();
+        const std::string me = typeid(*this).name();
+        if (!s.erase(me)) s.insert(me);
+        std::ofstream f("lepp_ui_prefs.txt", std::ios::trunc);
+        for (const auto& line : s) f << line << "\n";
+        if (wasOpen) showUI();
+    }
+
     // ─── DEFAULT SCREEN IMPLEMENTATIONS ──────────────────────────────────
     void createDefaultScreen() {
         if (m_defaultPanel && m_defaultPanel->isAlive()) return;

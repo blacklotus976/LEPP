@@ -30,6 +30,9 @@
 #include "SpscQueue.h"
 #include "VST3Loader.h"
 #include "Looper.h"
+#include "CardInput.h"
+#include <atomic>
+#include <thread>
 
 namespace lepp {
 
@@ -186,6 +189,33 @@ public:
     const std::vector<std::shared_ptr<lepp_rec::Clip>>& arrangement() const { return m_arr; }
     lepp_rec::Clip* clip(int id) const;
     bool playTracks(const std::vector<std::pair<int, int>>& sel);
+
+    // ── The sound card as a recording source ─────────────────────────────
+    const std::vector<lepp_rec::CardInput::Device>& cardDevices() {   // asked of Windows once, not per frame
+        if (m_cardDevices.empty()) m_cardDevices = lepp_rec::CardInput::list();
+        return m_cardDevices;
+    }
+    void cardRefreshDevices() { m_cardDevices.clear(); }
+    bool cardOpen(const lepp_rec::CardInput::Device& device, std::string& err);
+    void cardClose();
+    lepp_rec::CardInput& card() { return *m_card; }
+
+    // ── Extra effect places: a clip's own chain, or the card's (clip 0) ──
+    size_t slotAddEffect(int clip, const std::string& name, const std::string& vst3Path, std::string& err);
+    std::vector<size_t> slotEffects(int clip) const;
+    std::string effectName(size_t id) const;
+
+    // ── Editing clips: none of these copies audio, the take stays whole ──
+    int  arrSplit(int clip, long long clipFrame, std::string& err);                  // the new right-hand clip, 0 = failed
+    bool arrCrop(int clip, long long fromFrame, long long toFrame, std::string& err); // keep only this part
+    bool arrCut(int clip, long long fromFrame, long long toFrame, std::string& err);  // take this part out
+    int  arrMerge(const std::vector<int>& clips, std::string& err);                  // one new clip, with gains and effects printed in
+
+    // ── Export: what the clips really sound like, on its own thread ──────
+    // format: 0..4 WAV (LeppSampleFormat), 5 MP3. rate 0 = the recording's own.
+    bool arrExport(const std::vector<int>& clips, const std::string& path, int rate, int format, std::string& err);
+    int  exportState() const { return m_exportState.load(); }   // 0 idle, 1 running, 2 finished, -1 failed
+    std::string exportMessage() const { std::lock_guard<std::mutex> lk(m_exportMutex); return m_exportMessage; }
     size_t takesMemoryBytes() const;
     lepp_rec::Metronome& metronome() { return *m_metronome; }
     lepp_rec::TakePlayer& takePlayer() { return *m_takePlayer; }
@@ -299,6 +329,19 @@ private:
     std::unique_ptr<lepp_rec::Metronome>  m_metronome  = std::make_unique<lepp_rec::Metronome>();
     std::unique_ptr<lepp_rec::TakePlayer> m_takePlayer = std::make_unique<lepp_rec::TakePlayer>();
     std::unique_ptr<lepp_rec::TakeRecorder> m_takeRec = std::make_unique<lepp_rec::TakeRecorder>();
+    std::unique_ptr<lepp_rec::CardInput> m_card = std::make_unique<lepp_rec::CardInput>();
+    struct SlotFx { size_t id = 0; int clip = 0; std::shared_ptr<ISoundEffect> fx; };
+    std::vector<SlotFx> m_slotFx;
+    uint64_t m_cardLostAtStart = 0;
+    std::vector<lepp_rec::CardInput::Device> m_cardDevices;
+    void slotRebuild(int clip);
+    void dropClipFx(int clip);
+    struct RenderJob;
+    bool buildRenderJob(const lepp_rec::Clip& c, int rate, RenderJob& job, std::string& err) const;
+    std::thread m_exportThread;
+    std::atomic<int> m_exportState{0};
+    mutable std::mutex m_exportMutex;
+    std::string m_exportMessage;
     std::vector<std::shared_ptr<Take>> m_takes;
     std::vector<std::shared_ptr<lepp_rec::Clip>> m_arr;
     int m_nextClipId = 1;
@@ -321,6 +364,9 @@ private:
     std::vector<std::unique_ptr<EngineGroup>> m_retiredGroups;   // freed in flushPendingDestroy()
     int m_nextGroupId = 1;
     EngineGroup* findGroup(int id) const;
+    mutable std::mutex m_groupListMutex;   // m_groups changes vs. a game's note thread
+    class GameHostImpl;
+    std::shared_ptr<GameHostImpl> m_gameHost;   // shared: the class is private to Runtime.cpp
     std::map<std::string, std::string> engineParams(const std::string& engineName, int rate) const;
     std::string buildGroupEngine(EngineGroup& g, const std::string& engineName);
     std::string buildGroupInput(EngineGroup& g, const std::string& inputName);
@@ -342,7 +388,9 @@ private:
     };
     std::vector<EffectEntry> m_effects;
     size_t m_nextEffectId = 1;
-    std::unique_ptr<ISoundEffect> createEffect(const EffectEntry& e, std::string& err) const;
+    static constexpr int kSlotGroup = -1;   // an effect on a clip or on the card, not in a bridge
+    std::unique_ptr<ISoundEffect> createEffect(const EffectEntry& e, std::string& err, int rate = 0) const;
+    std::unique_ptr<ISoundEffect> copySlotEffect(const EffectEntry& e, int rate, std::string& err) const;
     void rebuildEffects();               // re-create the chain in a freshly installed API
     // Last-used effect settings: "<name>_lepp_config" next to the loadable
     // (lepp.dll for built-ins, the .vst3 for plugins), or %APPDATA%\LEPP\effects

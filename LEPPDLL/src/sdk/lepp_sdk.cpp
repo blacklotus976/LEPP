@@ -112,6 +112,20 @@ int lepp_current_music_engine_is_vst3(LeppRuntime* rt) {
 int lepp_get_sample_rate(LeppRuntime* rt) {
     return (rt && rt->rt.api()) ? rt->rt.api()->getSampleRate() : 0;
 }
+void lepp_audio_stats(LeppRuntime* rt, float* loadAvg, float* loadPeak, unsigned long long* overruns,
+                      unsigned long long* lockMisses, float* limiterDb) {
+    float la = 0.0f, lp = 0.0f, db = 0.0f; unsigned long long o = 0, m = 0;
+    if (rt && rt->rt.api()) {
+        auto& b = rt->rt.api()->bridge();
+        la = b.loadAverage(); lp = b.takeLoadPeak(); o = b.overruns(); m = b.lockMisses();
+        db = 20.0f * std::log10(std::max(1e-4f, b.takeLimiterGain()));
+    }
+    if (loadAvg) *loadAvg = la;
+    if (loadPeak) *loadPeak = lp;
+    if (overruns) *overruns = o;
+    if (lockMisses) *lockMisses = m;
+    if (limiterDb) *limiterDb = db;
+}
 int lepp_engine_is_raw_aware(LeppRuntime* rt) {
     if (!rt) return 0;
     IMusicEngine* eng = rt->rt.engine();

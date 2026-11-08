@@ -128,7 +128,8 @@ bool AmpEffect::init(const std::map<std::string, std::string>& p, int sampleRate
     sr = (srIt != p.end()) ? std::stod(srIt->second) : (double)sampleRate;
     
     auto get = [&](const std::string& k, const std::string& d) {
-        auto it = p.find(k); return (it != p.end()) ? it->second : d;
+        // An empty saved value means "unset": it must not blank the amp model / cab.
+        auto it = p.find(k); return (it != p.end() && !it->second.empty()) ? it->second : d;
     };
 
     // Works at any rate. The per-sample time constants below were tuned at
@@ -321,9 +322,16 @@ const AmpUiMeta* ampMeta(const char* n) {
 float uiValueOf(const AmpEffect::UIParam& p) { return p.iptr ? (float)*p.iptr : (p.ptr ? *p.ptr : 0.f); }
 } // namespace
 
-bool AmpEffect::createScreen() {
+bool AmpEffect::createRaylibScreen() {
     if (m_ui.isOpen()) return true;
     m_uiTable = uiParams();
+    // The screen builds its sections and pedals from the table's order, so use
+    // kAmpMeta's: each pedal's on/off first, then that pedal's knobs.
+    auto metaIndex = [](const UIParam& p) {
+        const AmpUiMeta* m = ampMeta(p.name);
+        return m ? m - kAmpMeta : (std::ptrdiff_t)std::size(kAmpMeta);
+    };
+    std::stable_sort(m_uiTable.begin(), m_uiTable.end(), [&](const UIParam& a, const UIParam& b) { return metaIndex(a) < metaIndex(b); });
     FxUiHost::Callbacks cb;
     cb.describe = [this](fxui::Shared& s) {
         sprintf_s(s.title, "LEPP  %s", voicingSummary().c_str());
@@ -361,10 +369,25 @@ bool AmpEffect::createScreen() {
     };
     cb.onTap = [this] { tapTempo(); };
     cb.onClosed = [this] { IVisualizable::onScreenClosed(); };
+    cb.onSwitch = [this] { requestGraphicsSwitch(); };
     return m_ui.open("amp", std::move(cb));
 }
 
-void AmpEffect::destroyScreen() { m_ui.close(); }
+void AmpEffect::destroyRaylibScreen() { m_ui.close(); }
+
+// Classic: plain sliders in the default ImGui window.
+void AmpEffect::drawCustomUI() {
+    ImGui::TextUnformatted(voicingSummary().c_str());
+    ImGui::Separator();
+    for (const UIParam& p : uiParams()) {
+        const AmpUiMeta* m = ampMeta(p.name);
+        float v = uiValueOf(p);
+        if (!ImGui::SliderFloat(m ? m->label : p.name, &v, p.lo, p.hi)) continue;
+        std::lock_guard<std::mutex> lk(m_uiMutex);
+        if (p.iptr) *p.iptr = (int)std::lround(v); else if (p.ptr) *p.ptr = v;
+        m_uiDirty.store(true, std::memory_order_release);
+    }
+}
 
 void AmpEffect::applyModel() {
     int   stages = (int)preampStages;
@@ -785,6 +808,15 @@ void AmpEffect::tapTempo() {
 // ── Main ────────────────────────────────────────────────────────────────────────
 void AmpEffect::process(float* buffer, size_t frameCount) {
     ampEnableFTZ();                               // no denormal CPU spikes on tails
+
+    // Nothing coming in and every tail long gone: the whole chain is idle, so an
+    // amp on a quiet group costs nothing. 8 s covers the longest reverb or delay.
+    {
+        bool silent = true;
+        for (size_t i = 0; i < frameCount * 2 && silent; ++i) silent = buffer[i] == 0.0f;
+        m_silentFrames = silent ? m_silentFrames + (long long)frameCount : 0;
+        if (m_silentFrames > (long long)(8.0 * sr)) { meterInPeak = meterOutPeak = 0.0f; return; }
+    }
 
     // Rebuild filter coeffs after a UI change — but NEVER block the audio thread.
     // try_lock: if the UI thread happens to hold the lock this block, keep the

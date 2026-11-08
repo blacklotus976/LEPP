@@ -185,7 +185,7 @@ int lepp_take_start_overdub(LeppRuntime* rt, int countInBars, int stems, int ove
     if (!rt) return 0;
     if (!rt->rt.api()) return fail(rt, "No audio API running.");
     if (rt->rt.isRecording()) return fail(rt, "A take is already recording.");
-    return rt->rt.startTake(lepp_rec::SampleFormat::Float32, std::clamp(countInBars, 0, 8), stems != 0, std::clamp(overdub, 0, 2))
+    return rt->rt.startTake(lepp_rec::SampleFormat::Float32, std::clamp(countInBars, 0, 8), stems != 0, std::clamp(overdub, 0, 3))
         ? ok(rt) : fail(rt, "Could not start the take.");
 }
 int lepp_take_count(LeppRuntime* rt) { return rt ? (int)rt->rt.takes().size() : 0; }
@@ -284,7 +284,7 @@ int lepp_arr_clip_id(LeppRuntime* rt, int index) {
 int lepp_arr_clip_take(LeppRuntime* rt, int id)  { auto* c = clipOf(rt, id); return c ? c->takeId : 0; }
 int lepp_arr_clip_track(LeppRuntime* rt, int id) { auto* c = clipOf(rt, id); return c ? c->trackIndex : -1; }
 const char* lepp_arr_clip_name(LeppRuntime* rt, int id) { auto* c = clipOf(rt, id); t_clipName = c ? c->track->name : ""; return t_clipName.c_str(); }
-long long lepp_arr_clip_frames(LeppRuntime* rt, int id) { auto* c = clipOf(rt, id); return c ? (long long)c->track->frames : 0; }
+long long lepp_arr_clip_frames(LeppRuntime* rt, int id) { auto* c = clipOf(rt, id); return c ? c->length() : 0; }
 void      lepp_arr_set_offset(LeppRuntime* rt, int id, long long f) { if (auto* c = clipOf(rt, id)) c->offset.store(f); }
 long long lepp_arr_offset(LeppRuntime* rt, int id)                  { auto* c = clipOf(rt, id); return c ? c->offset.load() : 0; }
 void      lepp_arr_set_loop(LeppRuntime* rt, int id, int on)        { if (auto* c = clipOf(rt, id)) c->loop.store(on != 0); }
@@ -325,3 +325,103 @@ int lepp_effect_add_vst3_to_channel(LeppRuntime* rt, int id, int channel, const 
     ok(rt);
     return (int)fx;
 }
+
+// ── Sound card, extra effect places, clip editing, export, MIDI deck ─────
+#include "MidiDeck.h"
+namespace { thread_local std::string t_cardName, t_cardCur, t_fxName, t_exportMsg; }
+int lepp_card_device_count(LeppRuntime* rt) { return rt ? (int)rt->rt.cardDevices().size() : 0; }
+const char* lepp_card_device_name(LeppRuntime* rt, int index) {
+    t_cardName.clear();
+    if (rt) { const auto& d = rt->rt.cardDevices(); if (index >= 0 && index < (int)d.size()) t_cardName = d[(size_t)index].name; }
+    return t_cardName.c_str();
+}
+int lepp_card_open(LeppRuntime* rt, int index) {
+    if (!rt) return 0;
+    if (index < 0) { rt->rt.cardClose(); return ok(rt); }
+    const auto& d = rt->rt.cardDevices();
+    if (index >= (int)d.size()) return fail(rt, "No such input.");
+    std::string err;
+    return rt->rt.cardOpen(d[(size_t)index], err) ? ok(rt) : fail(rt, err);
+}
+const char* lepp_card_current(LeppRuntime* rt) { t_cardCur = (rt && rt->rt.card().isOpen()) ? rt->rt.card().deviceName() : ""; return t_cardCur.c_str(); }
+void  lepp_card_set_gain(LeppRuntime* rt, float g) { if (rt) rt->rt.card().gain.store(std::clamp(g, 0.0f, 4.0f)); }
+float lepp_card_gain(LeppRuntime* rt) { return rt ? rt->rt.card().gain.load() : 0.0f; }
+void  lepp_card_set_monitor(LeppRuntime* rt, int on) { if (rt) rt->rt.card().monitor.store(on != 0); }
+int   lepp_card_monitor(LeppRuntime* rt) { return (rt && rt->rt.card().monitor.load()) ? 1 : 0; }
+float lepp_card_peak(LeppRuntime* rt, int ch) {
+    if (!rt) return 0.0f;
+    auto& a = ch ? rt->rt.card().peakR : rt->rt.card().peakL;
+    const float v = a.load();
+    a.store(v * 0.85f);
+    return v;
+}
+void lepp_metronome_set_in_take(LeppRuntime* rt, int on) { if (rt) rt->rt.metronome().intoTake.store(on != 0); }
+int  lepp_metronome_in_take(LeppRuntime* rt) { return (rt && rt->rt.metronome().intoTake.load()) ? 1 : 0; }
+int lepp_fx_slot_add(LeppRuntime* rt, int clip, const char* name) {
+    if (!rt || !name) return 0;
+    std::string err;
+    const size_t id = rt->rt.slotAddEffect(clip, name, "", err);
+    if (!id) return fail(rt, err);
+    ok(rt);
+    return (int)id;
+}
+int lepp_fx_slot_add_vst3(LeppRuntime* rt, int clip, const char* path, const char* cls) {
+    if (!rt || !path || !cls) return 0;
+    std::string err;
+    const size_t id = rt->rt.slotAddEffect(clip, cls, path, err);
+    if (!id) return fail(rt, err);
+    ok(rt);
+    return (int)id;
+}
+int lepp_fx_slot_count(LeppRuntime* rt, int clip) { return rt ? (int)rt->rt.slotEffects(clip).size() : 0; }
+int lepp_fx_slot_id(LeppRuntime* rt, int clip, int index) {
+    if (!rt) return 0;
+    const auto v = rt->rt.slotEffects(clip);
+    return index >= 0 && index < (int)v.size() ? (int)v[(size_t)index] : 0;
+}
+const char* lepp_fx_slot_name(LeppRuntime* rt, int id) { t_fxName = rt ? rt->rt.effectName((size_t)id) : ""; return t_fxName.c_str(); }
+void lepp_arr_set_into_take(LeppRuntime* rt, int id, int on) { if (auto* c = clipOf(rt, id)) c->intoTake.store(on != 0); }
+int  lepp_arr_into_take(LeppRuntime* rt, int id) { auto* c = clipOf(rt, id); return (c && c->intoTake.load()) ? 1 : 0; }
+long long lepp_arr_trim_in(LeppRuntime* rt, int id) { auto* c = clipOf(rt, id); return c ? c->trimIn.load() : 0; }
+int lepp_arr_split(LeppRuntime* rt, int id, long long f) {
+    if (!rt) return 0;
+    std::string err;
+    const int n = rt->rt.arrSplit(id, f, err);
+    if (!n) return fail(rt, err);
+    ok(rt);
+    return n;
+}
+int lepp_arr_crop(LeppRuntime* rt, int id, long long a, long long b) { if (!rt) return 0; std::string err; return rt->rt.arrCrop(id, a, b, err) ? ok(rt) : fail(rt, err); }
+int lepp_arr_cut(LeppRuntime* rt, int id, long long a, long long b) { if (!rt) return 0; std::string err; return rt->rt.arrCut(id, a, b, err) ? ok(rt) : fail(rt, err); }
+int lepp_arr_merge(LeppRuntime* rt, const int* clips, int n) {
+    if (!rt || !clips) return 0;
+    std::string err;
+    const int id = rt->rt.arrMerge(std::vector<int>(clips, clips + n), err);
+    if (!id) return fail(rt, err);
+    ok(rt);
+    return id;
+}
+int lepp_arr_export(LeppRuntime* rt, const int* clips, int n, const char* path, int rate, int format) {
+    if (!rt || !path) return 0;
+    std::vector<int> list;
+    if (clips && n > 0) list.assign(clips, clips + n);
+    std::string err;
+    return rt->rt.arrExport(list, path, rate, format, err) ? ok(rt) : fail(rt, err);
+}
+int lepp_arr_export_state(LeppRuntime* rt) { return rt ? rt->rt.exportState() : 0; }
+const char* lepp_arr_export_message(LeppRuntime* rt) { t_exportMsg = rt ? rt->rt.exportMessage() : ""; return t_exportMsg.c_str(); }
+namespace { std::shared_ptr<MidiDeck> deckOf(LeppRuntime* rt, int group) { IMusicEngine* e = rt ? rt->rt.groupEngine(group) : nullptr; return e ? e->midiDeck : nullptr; } }
+int lepp_deck_load(LeppRuntime* rt, int group, const char* path) {
+    auto d = deckOf(rt, group);
+    if (!d || !path) return fail(rt, "This engine has no MIDI deck.");
+    std::string err;
+    return d->load(path, err) ? ok(rt) : fail(rt, err);
+}
+void lepp_deck_play(LeppRuntime* rt, int group) { if (auto d = deckOf(rt, group)) d->play(); }
+void lepp_deck_stop(LeppRuntime* rt, int group) { if (auto d = deckOf(rt, group)) d->stop(); }
+int  lepp_deck_playing(LeppRuntime* rt, int group) { auto d = deckOf(rt, group); return d && d->playing() ? 1 : 0; }
+void  lepp_card_set_latency_ms(LeppRuntime* rt, float ms) { if (rt) rt->rt.card().latencyMs.store(std::clamp(ms, 0.0f, 1000.0f)); }
+float lepp_card_latency_ms(LeppRuntime* rt) { return rt ? rt->rt.card().latencyMs.load() : 0.0f; }
+int   lepp_card_raw(LeppRuntime* rt) { return (rt && rt->rt.card().rawMode.load()) ? 1 : 0; }
+long long lepp_card_lost(LeppRuntime* rt) { return rt ? (long long)rt->rt.card().lostFrames() : 0; }
+void lepp_card_refresh(LeppRuntime* rt) { if (rt) rt->rt.cardRefreshDevices(); }

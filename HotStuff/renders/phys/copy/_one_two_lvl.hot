@@ -1,0 +1,4 @@
+event s
+ duration 2510
+ phonemes _:110 W:75 AH:80 N:340 TH:-250 T:125 UW:260 R:70 IY:85 F:135 AO:105 R:65 F:130 AA:110 IY:110 V:125 _:835
+ track renders/phys/copy/one_two.trkl level

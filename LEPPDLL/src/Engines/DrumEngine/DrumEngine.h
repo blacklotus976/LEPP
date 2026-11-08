@@ -16,6 +16,7 @@
 // that key STRIKES it. Configure/create drums live in the DrumPanel.
 #pragma once
 #include "IMusicEngine.h"
+#include "FxPanel.h"
 #include "AmpDsp.h"
 #include <Windows.h>
 #include <vector>
@@ -28,8 +29,11 @@
 
 class DrumPanel;
 
+#include "ENGINES_PARAMS.h"
 class DrumEngine : public IMusicEngine {
 public:
+    int fixedSampleRate() const override { return SAMPLE_RATE; }   // tuning and envelopes use the constant
+
     DrumEngine();
     ~DrumEngine() override;
 
@@ -111,6 +115,10 @@ public:
 protected:
     bool createScreen() override;
     void destroyScreen() override;
+    bool hasRaylibScreen() const override { return true; }
+    bool createRaylibScreen() override;
+    void destroyRaylibScreen() override { m_ui.close(); }
+    FxUiHost m_ui;
 
 
 private:

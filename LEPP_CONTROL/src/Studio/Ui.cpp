@@ -1,5 +1,6 @@
 // Ui.cpp -- see Ui.h.
 #include "Ui.h"
+#include "../../../LEPPDLL/tools/fxui/RaylibCompat.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>

@@ -1,6 +1,7 @@
 // #pragma once
 
 // #include "IMusicEngine.h"
+#include "FxPanel.h"
 // #include "Config.h"
 // #include "ENGINES_PARAMS.h"
 // #include "maximilian.h"
@@ -246,6 +247,8 @@
 
 
 class MaxiEngine : public IMusicEngine {
+public:
+    int fixedSampleRate() const override { return SAMPLE_RATE; }   // tuning and envelopes use the constant
 private:
     std::unordered_set<std::string> validNotes;
     
@@ -437,6 +440,11 @@ public:
     
     // --- UI overrides ---
     void drawCustomUI() override { renderUI(); }
+    bool hasRaylibScreen() const override { return true; }
+    bool createRaylibScreen() override;
+    void destroyRaylibScreen() override { m_ui.close(); }
+    FxUiHost m_ui;
+
     void drawCustomChannelUI() override { renderChannelUI(); }
     void renderUI();
     void renderChannelUI();
@@ -849,3 +857,29 @@ inline void MaxiEngine::renderChannelUI() {
 2) make al haradcoded values dynamic parameters
 3) i can't remember the rest now
 */
+
+
+// ─── Raylib screen: lepp_fxui.exe "panel" ────────────────────────────────────
+inline bool MaxiEngine::createRaylibScreen() {
+    using namespace fxpanel;
+    auto env = [this](float& field, float lo, float hi, const char* label) {
+        float* p = &field;
+        return knob(label, "ENVELOPE", lo, hi, [p] { return *p; }, [this, p](float v) {
+            *p = v;
+            for (int i = 0; i < MAX_POLYPHONY; ++i) {
+                maxiEnvelopes[i].setAttack(defAttack); maxiEnvelopes[i].setDecay(defDecay);
+                maxiEnvelopes[i].setSustain(defSustain); maxiEnvelopes[i].setRelease(defRelease);
+            }
+        });
+    };
+    std::vector<Row> rows = {
+        knob("VOLUME", "MASTER", masterVolume, 0.f, 1.f),
+        selector("WAVE", "MASTER", { "Sine", "Saw", "Square", "Triangle", "Noise" }, [this] { return (float)waveType; }, [this](float v) { waveType = (int)std::lround(v); }),
+        toggle("SOFT PEDAL", "MASTER", [this] { return pedalSoft ? 1.f : 0.f; }, [this](float v) { pedalSoft = v > 0.5f; }),
+        env(defAttack, 0.f, 200.f, "ATTACK"), env(defDecay, 0.f, 200.f, "DECAY"), env(defSustain, 0.f, 1.f, "SUSTAIN"), env(defRelease, 0.f, 1000.f, "RELEASE"),
+        knob("CUTOFF", "FILTER", filterCutoff, 20.f, 20000.f), knob("RESONANCE", "FILTER", filterResonance, 0.5f, 10.f),
+        knob("RATE", "LFO", lfoFreq, 0.f, 20.f), knob("PITCH", "LFO", lfoPitchDepth, 0.f, 12.f), knob("AMP", "LFO", lfoAmpDepth, 0.f, 1.f),
+        knob("GLIDE", "LFO", glideTimeMs, 0.f, 500.f),
+    };
+    return open(m_ui, this, "panel", "LEPP Synth", std::move(rows));
+}

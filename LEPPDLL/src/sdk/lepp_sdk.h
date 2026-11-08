@@ -83,6 +83,12 @@ LEPP_SDK_API const char* lepp_current_audio_api(LeppRuntime* rt);
 LEPP_SDK_API const char* lepp_current_music_engine(LeppRuntime* rt);
 LEPP_SDK_API int         lepp_current_music_engine_is_vst3(LeppRuntime* rt);
 LEPP_SDK_API int         lepp_get_sample_rate(LeppRuntime* rt);
+// Audio thread health. Load: render time / block length, 1.0 = out of time;
+// peak is since the last call. overruns: late or too-slow blocks (dropouts).
+// lockMisses: blocks silenced because a UI edit held the engine lock.
+// limiterDb: deepest master limiter reduction since the last call (0 = none).
+LEPP_SDK_API void        lepp_audio_stats(LeppRuntime* rt, float* loadAvg, float* loadPeak, unsigned long long* overruns,
+                                          unsigned long long* lockMisses, float* limiterDb);
 // Whether the CURRENTLY ACTIVE engine accepts the raw event path below
 // (IMusicEngine::isRawAware()) -- an external caller should check this
 // before relying on lepp_note_on/off actually doing anything.
@@ -420,6 +426,46 @@ LEPP_SDK_API int         lepp_arr_muted(LeppRuntime* rt, int clipId);
 LEPP_SDK_API void        lepp_arr_set_gain(LeppRuntime* rt, int clipId, float gain);   // 0..2
 LEPP_SDK_API float       lepp_arr_gain(LeppRuntime* rt, int clipId);
 LEPP_SDK_API void        lepp_arr_play(LeppRuntime* rt);                                // from timeline 0
+// Sound card as a recording source. Open it and every take gets its own card track.
+LEPP_SDK_API int         lepp_card_device_count(LeppRuntime* rt);
+LEPP_SDK_API void        lepp_card_refresh(LeppRuntime* rt);                            // a card was plugged in or out
+LEPP_SDK_API const char* lepp_card_device_name(LeppRuntime* rt, int index);
+LEPP_SDK_API int         lepp_card_open(LeppRuntime* rt, int index);                    // -1 = closed
+LEPP_SDK_API const char* lepp_card_current(LeppRuntime* rt);                            // "" = closed
+LEPP_SDK_API void        lepp_card_set_gain(LeppRuntime* rt, float gain);               // 0..4
+LEPP_SDK_API float       lepp_card_gain(LeppRuntime* rt);
+LEPP_SDK_API void        lepp_card_set_monitor(LeppRuntime* rt, int on);
+LEPP_SDK_API int         lepp_card_monitor(LeppRuntime* rt);
+LEPP_SDK_API float       lepp_card_peak(LeppRuntime* rt, int channel);
+LEPP_SDK_API void        lepp_card_set_latency_ms(LeppRuntime* rt, float ms);           // how late the input arrives
+LEPP_SDK_API float       lepp_card_latency_ms(LeppRuntime* rt);
+LEPP_SDK_API int         lepp_card_raw(LeppRuntime* rt);                                // 1 = no Windows processing on it
+LEPP_SDK_API long long   lepp_card_lost(LeppRuntime* rt);
+LEPP_SDK_API void        lepp_metronome_set_in_take(LeppRuntime* rt, int on);           // the click stays in the take's Mix
+LEPP_SDK_API int         lepp_metronome_in_take(LeppRuntime* rt);
+// A clip's own effects; clip 0 = the card's. Use lepp_effect_ui / lepp_effect_remove on the ids.
+LEPP_SDK_API int         lepp_fx_slot_add(LeppRuntime* rt, int clip, const char* name);
+LEPP_SDK_API int         lepp_fx_slot_add_vst3(LeppRuntime* rt, int clip, const char* path, const char* cls);
+LEPP_SDK_API int         lepp_fx_slot_count(LeppRuntime* rt, int clip);
+LEPP_SDK_API int         lepp_fx_slot_id(LeppRuntime* rt, int clip, int index);
+LEPP_SDK_API const char* lepp_fx_slot_name(LeppRuntime* rt, int effectId);
+// Clips: played into the take, or only heard, while recording (overdub mode 3).
+LEPP_SDK_API void        lepp_arr_set_into_take(LeppRuntime* rt, int clip, int on);
+LEPP_SDK_API int         lepp_arr_into_take(LeppRuntime* rt, int clip);
+LEPP_SDK_API long long   lepp_arr_trim_in(LeppRuntime* rt, int clip);
+LEPP_SDK_API int         lepp_arr_split(LeppRuntime* rt, int clip, long long clipFrame);
+LEPP_SDK_API int         lepp_arr_crop(LeppRuntime* rt, int clip, long long fromFrame, long long toFrame);
+LEPP_SDK_API int         lepp_arr_cut(LeppRuntime* rt, int clip, long long fromFrame, long long toFrame);
+LEPP_SDK_API int         lepp_arr_merge(LeppRuntime* rt, const int* clips, int count);
+// clips NULL/0 = every clip not muted. format 0..4 = WAV, 5 = MP3. rate 0 = as recorded. Runs on its own thread.
+LEPP_SDK_API int         lepp_arr_export(LeppRuntime* rt, const int* clips, int count, const char* path, int rate, int format);
+LEPP_SDK_API int         lepp_arr_export_state(LeppRuntime* rt);                        // 0 idle, 1 running, 2 finished, -1 failed
+LEPP_SDK_API const char* lepp_arr_export_message(LeppRuntime* rt);
+// The MIDI deck on an engine's screen. Group 0 = the main engine.
+LEPP_SDK_API int         lepp_deck_load(LeppRuntime* rt, int group, const char* path);
+LEPP_SDK_API void        lepp_deck_play(LeppRuntime* rt, int group);
+LEPP_SDK_API void        lepp_deck_stop(LeppRuntime* rt, int group);
+LEPP_SDK_API int         lepp_deck_playing(LeppRuntime* rt, int group);
 // Playback of chosen tracks (summed); lepp_take_play_* below control it.
 LEPP_SDK_API int         lepp_take_select_playback(LeppRuntime* rt, const int* takeIds, const int* tracks, int count);
 LEPP_SDK_API void        lepp_take_play_selected(LeppRuntime* rt);
