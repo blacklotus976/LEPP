@@ -28,6 +28,7 @@
 #include "ISoundEffect.h"
 #include "AmpDsp.h"
 #include "AntiAlias.h"
+#include "AmpPedals.h"
 #include <array>
 #include <vector>
 #include <memory>
@@ -64,6 +65,26 @@ public:
     std::map<std::string, std::string> currentSettings() const override;   // every knob, as init() params
     std::mutex        m_uiMutex;                      // guards a knob write vs. the audio rebuild
     std::atomic<bool> m_uiDirty{false};              // set by the panel; process() rebuilds on it
+    // ── The signal chain: every pedal and the amp itself, in the order the sound
+    // goes through them. Pedals before AMP feed its input, pedals after it sit in
+    // its effects loop. The UI thread changes it; the audio thread picks the new
+    // order up at the top of a block, never in the middle of one.
+    enum Slot : int { SComp, SWah, SOd, SFuzz, SOct, SAmp, SMod, SDelay, SReverb, SGate, SBoost, STuner, SVol, SWhammy, SHarm, SEnvf, SVibe, SRotary, SRing, SCrush, STape, SShim, SAcou, STalk, kSlots };
+    static const std::array<int, 24>& defaultChain();
+    static const char* slotKey(int s);
+    std::array<int, kSlots> chainOrder() const;
+    void setChainOrder(const std::array<int, kSlots>& order);      // UI thread
+    void moveSlot(int from, int to);                                // UI thread
+    // Presets: one JSON file each in %APPDATA%\LEPP\amp_presets, every knob and the pedal order.
+    static std::string presetDir();
+    std::vector<std::string> presetNames() const;
+    bool storePreset(const std::string& name, std::string& msg);
+    bool loadPreset(const std::string& name, std::string& msg);
+    bool deletePreset(const std::string& name, std::string& msg);
+    void applySettings(const std::map<std::string, std::string>& s);   // knobs and order, live, no allocation on the audio side
+    std::string m_presetStatus, m_presetNameFromUi;
+    bool m_presetsDirty = true;
+    float tunerHz() const { return m_tuner.hz.load(); }
     float meterIn()  const { return meterInPeak; }    // input peak, for the panel's VU meter
     float meterOut() const { return meterOutPeak; }   // output peak (post-limiter)
     // ─── IVisualizable ──────────────────────────────────────────────────────
@@ -110,6 +131,8 @@ private:
     // stages never see the noise floor to amplify/color into audible hiss).
     float gateThreshold = 0.0f;     // 0 = off
     // per-block constants of the per-sample core (set at the top of process())
+    bool  m_blockCore = true;   // the AVX block core (0 = the per-sample reference)
+    bool  m_adaa = true;        // antiderivative anti-aliasing on the preamp stages (on top of oversampling)
     float m_tanhBias = 0.0f, m_gateAtk = 1.0f, m_gateRel = 1.0f;
     float m_normD = -1.0f, m_norm = 1.0f;   // softClip normaliser cached per drive value
     bool  m_classA = false;
@@ -161,7 +184,12 @@ private:
     float  wahPhase = 0.0f, wahEnv = 0.0f;
     bool   wahActive = false;
     Biquad wahFilt;
-    float  wahBypass = 1.0f;   // toggle, 1=on (in addition to wahDepth==0 already disabling it)
+    float  m_wahMakeup = 2.5f;
+    float  m_mixDry = 0.7071f, m_mixWet = 0.7071f;
+    float  m_tremNorm = 1.0f;
+    bool   m_presOn = false, m_resOn = false;   // presence / resonance away from 0 dB   // equal-power dry/wet of the modulation pedal
+    float  wahBypass = 1.0f;
+    float  wahAuto = 0.0f;     // 0 the sweep follows the LFO, 1 your picking   // toggle, 1=on (in addition to wahDepth==0 already disabling it)
 
     // ── Output ────────────────────────────────────────────────────────────────
     float outputVolume = 0.7f;
@@ -173,6 +201,7 @@ private:
     float compRelease  = 80.0f;   // ms  (NEW — was tied to attack)
     float compMix      = 0.5f;    // 0..1
     float compEnv      = 0.0f;
+    float compMakeup   = 0.0f;    // dB, after the squeeze
 
     // ── Boost (clean pre-gain) ─────────────────────────────────────────────────
     float boostGain    = 1.0f;    // 1..10 linear
@@ -193,6 +222,7 @@ private:
     float delayTime    = 500.0f;  // ms
     float delayFeedback= 0.3f;    // 0..0.9
     float delayMix     = 0.3f;    // 0..1
+    float delayToneHz  = 4000.0f; // the repeats' tone
     std::vector<float> delayBufL, delayBufR;
     int   delayPosL = 0, delayPosR = 0;
     float delaySmS = -1.0f;          // delay time in samples, glided toward the knob (< 0 = snap on first block)
@@ -213,6 +243,7 @@ private:
     int   reverbType   = 0;       // 0:Spring 1:Hall 2:Plate 3:Room
     float reverbDecay  = 2.0f;    // 0.5..5
     float reverbPreDelay= 20.0f;  // ms
+    float reverbTone = 0.5f;   // 0 darker .. 1 brighter than its type
     float reverbMix    = 0.3f;    // 0..1
     CombBank8 combBankL, combBankR;              // 8 Freeverb combs per side, one AVX2 lane each
     int combSizesL[8] = {}, combSizesR[8] = {};
@@ -238,6 +269,14 @@ private:
 
     // ── Per-effect ENABLE (1 = on). Names kept for config back-compat. ────────
     float compBypass   = 1.0f;
+    float fuzzBypass   = 0.0f;     // FUZZ: two stacked hard-driven stages, tone tilt
+    float fuzzSustain  = 6.0f, fuzzTone = 5.0f, fuzzLevel = 0.25f, fuzzBass = 120.0f, fuzzClip = 3.0f;
+    aa::OversamplerN m_fuzzOs, m_octOs;   // the fuzz's and the octave's own 4x
+    Biquad fuzzHp, fuzzLo, fuzzHi;
+    float octBypass    = 0.0f;     // OCTAVE: analog-style -1 (flip-flop divider) and +1 (rectifier)
+    float octDown = 0.6f, octUp = 0.0f, octDry = 0.7f, octTrackHz = 280.0f, octToneHz = 900.0f;
+    Biquad octTrack, octSmooth, octUpHp;
+    float octEnv = 0.0f; int octSign = 0; bool octFlip = false;
     float modBypass    = 1.0f;
     float delayBypass  = 1.0f;
     float reverbBypass = 1.0f;
@@ -257,6 +296,8 @@ private:
     void  applyModel();
     void  rebuildFilters();
     void  buildReverb();
+    void  coreBlock(float* v, int n);   // the oversampled core, one base sample's worth at a time
+    float gateBase(float x);        // the input gate, base rate
     float preamp(float x);          // bright → N stages → gate (core rate)
     float powerAndStack(float x);   // tone stack → GEQ/cut/OD → power → NFB (core rate)
     inline float ampCore(float x) { return powerAndStack(preamp(x)); }
@@ -266,6 +307,29 @@ private:
     void  processDelay(float* buf, size_t n);
     void  processReverb(float* buf, size_t n);
     void  applyCabinet(float* buf, size_t n);
+    void  runSlot(int slot, float* buf, size_t n);
+    void  processWah(float* buf, size_t n);
+    void  processOd(float* buf, size_t n);
+    void  processFuzz(float* buf, size_t n);
+    void  processOctave(float* buf, size_t n);
+    void  runAmp(float* buf, size_t n);
+    void  updateWah(const float* buf, size_t start, size_t len);
+    std::array<int, kSlots> m_chain = defaultChain();     // audio thread
+    std::array<int, kSlots> m_chainUi = defaultChain();   // UI side, under m_uiMutex
+    pedals::Gate m_gate; pedals::Boost m_boost; pedals::Tuner m_tuner; pedals::Volume m_vol;
+    pedals::Whammy m_whammy; pedals::Harmony m_harm; pedals::EnvFilter m_envf; pedals::Vibe m_vibe;
+    pedals::Rotary m_rotary; pedals::Ring m_ring; pedals::Crush m_crush; pedals::Tape m_tape; pedals::Shimmer m_shim;
+    pedals::Acoustic m_acou; pedals::TalkBox m_talk;
+    // Footswitches never click: a pedal switched on or off crossfades over 12 ms.
+    std::array<float, kSlots> m_fade{};      // 0 off .. 1 on, per slot
+    std::vector<float> m_dry;                // the dry copy during a crossfade
+    bool m_force = false;                    // the built-in pedals run while their switch says off
+    bool slotOn(int s) const;
+    void setForce(int s, bool on);
+    void resetSlot(int s);
+    void runSlotSmooth(int s, float* buf, size_t n);
+    int  m_phTick = 0; float m_phC = 0.6f;   // the phaser's coefficient, refreshed every 16 samples
+    std::atomic<bool> m_chainDirty{false};
 
     // ── Screen (separate raylib process, see FxUiShared.h) ──────────────────────
     long long m_silentFrames = 0;

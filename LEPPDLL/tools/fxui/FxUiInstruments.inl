@@ -9,7 +9,7 @@
 //   "scope"  IdentityForwardEngine: the live input
 //   "panel"  anything else        : groups of knobs from the parameter table
 
-void pushCmd(int kind, int a = 0, int b = 0, float f = 0.f) {
+void pushCmd(int kind, int a, int b, float f) {
     const int w = g->cmdWrite;
     g->cmds[(unsigned)w % fxui::kCmdSlots] = fxui::Cmd{ kind, a, b, f };
     std::atomic_thread_fence(std::memory_order_release);
@@ -25,7 +25,7 @@ int midiOf(float hz) { return hz > 0 ? (int)std::lround(69.0 + 12.0 * std::log2(
 
 Color kInk = rgb(226, 220, 205), kDim = rgb(140, 136, 126), kAccent = rgb(245, 170, 60), kLive = rgb(70, 225, 150);
 
-bool pillButton(Rectangle r, const char* label, bool lit = false, Color litColor = rgb(245, 170, 60)) {
+bool pillButton(Rectangle r, const char* label, bool lit, Color litColor) {
     const bool hot = hit(r);
     DrawRectangleRounded(Rectangle{ r.x, r.y + 2, r.width, r.height }, 0.35f, 8, rgb(0, 0, 0, 130));
     DrawRectangleRounded(r, 0.35f, 8, lit ? litColor : hot ? rgb(66, 66, 72) : rgb(44, 44, 50));

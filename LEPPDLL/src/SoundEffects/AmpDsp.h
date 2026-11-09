@@ -30,6 +30,8 @@ struct Biquad {
         return (float)y;
     }
     inline void reset() { z1 = z2 = 0.0; }
+    // New coefficients, the same memory: a knob move does not restart the filter (that clicked).
+    inline void setCoefs(const Biquad& n) { b0 = n.b0; b1 = n.b1; b2 = n.b2; a1 = n.a1; a2 = n.a2; }
 
     // identity filter (used when a stage is disabled, e.g. cab/presence off)
     static Biquad identity() { return Biquad{}; }

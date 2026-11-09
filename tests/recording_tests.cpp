@@ -549,7 +549,7 @@ static void testStudio() {
 
     // Overdub "alone": the base (take 1's piano) is heard but NOT in the new Mix.
     player.setTracks({take1[2]});
-    player.intoRecording.store(false);
+    player.intoMode.store(0);   // heard only
     ramArm = mainB.currentFrame() + 300;
     player.startAt(ramArm);
     startTake(ramArm);
@@ -559,7 +559,7 @@ static void testStudio() {
     CHECK(heardBase && constant(*alone[0], 0.3f), "overdub ALONE: base heard (0.5 out), new Mix holds only the live 0.3");
 
     // Overdub "with base": the new Mix contains it, from its first frame.
-    player.intoRecording.store(true);
+    player.intoMode.store(1);   // every clip into the new Mix
     ramArm = mainB.currentFrame() + 300;
     player.startAt(ramArm);
     startTake(ramArm);
@@ -592,7 +592,7 @@ static void testClips() {
     auto a = std::make_shared<lepp_rec::Clip>(); a->track = rampTrack(100);
     pl.setClips({a});
     std::vector<float> out(2 * 64);
-    auto run = [&](long long blockStart) { std::fill(out.begin(), out.end(), 0.0f); pl.process(out.data(), 64, blockStart); };
+    auto run = [&](long long blockStart) { std::fill(out.begin(), out.end(), 0.0f); pl.begin(64, blockStart); pl.mix(out.data(), 64, true); pl.mix(out.data(), 64, false); pl.end(64); };
 
     // offset 10: frames 0..9 silent, frame 10 = clip frame 0 (value 1)
     a->offset.store(10); pl.play(); run(0);
@@ -636,7 +636,7 @@ static void testLoopsIntoTake() {
     lepp_rec::TakePlayer pl;
     auto c = std::make_shared<lepp_rec::Clip>(); c->track = rampTrack(300); c->offset.store(20);
     pl.setClips({c});
-    pl.intoRecording.store(true);
+    pl.intoMode.store(1);
     lepp_rec::TakeRecorder rec;
     br.setTakePlayer(&pl); br.setTakeRecorder(&rec);
     std::vector<float> buf(2 * BLOCK);
@@ -812,6 +812,7 @@ static void testAmpStability() {
 }
 
 int main() {
+    std::setvbuf(stdout, nullptr, _IONBF, 0);   // a crash must not swallow what was printed
     testHalfBand();
     testLoopLengthAndPlayback();
     testWavFormats();

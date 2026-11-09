@@ -16,6 +16,7 @@
 #include <array>
 #include <atomic>
 #include <mutex>
+#include <vector>
 
 class EqEffect : public ISoundEffect {
 public:
@@ -36,6 +37,8 @@ public:
     bool createRaylibScreen() override;
     void destroyRaylibScreen() override { m_ui.close(); }
     void drawCustomUI() override;
+    void drawCustomUIInner();
+    std::string m_eqPendingLoad, m_eqPendingDelete;
 
     // Magnitude response in dB at `hz` for the current settings (UI curve).
     float responseDb(double hz) const;
@@ -51,6 +54,15 @@ private:
     float m_lpHz = 0.f;                     // 0 = off
     float m_outDb = 0.f;
     float m_on = 1.f;                       // 0 = whole EQ bypassed
+    float m_onMix = 1.f;                    // what is heard: 0 dry .. 1 EQ, follows m_on over 12 ms
+    std::vector<float> m_dry;
+    bool m_inFade = false;                  // the fade runs the EQ once inside itself               // the dry copy while it fades
+    // presets (UI thread)
+public:
+    void applySettings(const std::map<std::string, std::string>& s);
+private:
+    std::string m_presetStatus, m_presetName;
+    bool m_presetsDirty = true;
 
     // Audio state
     std::array<Biquad, kBands> m_bandL, m_bandR;

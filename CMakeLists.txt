@@ -79,6 +79,13 @@ target_compile_definitions(ab_render PRIVATE __WINDOWS_MM__ LEPP_BUILDING_CORE)
 
 add_dependencies(ab_render lepp_example_sine)
 
+# --- amp_bench: the guitar amp's latency, CPU and health at every sample rate.
+add_executable(amp_bench tests/amp_bench.cpp)
+target_sources(amp_bench PRIVATE ${LEPP_SDK_SOURCES})
+target_link_libraries(amp_bench PRIVATE lepp_core_objs)
+target_include_directories(amp_bench PRIVATE ${CMAKE_SOURCE_DIR}/LEPPDLL/src ${CMAKE_SOURCE_DIR}/LEPPDLL/src/sdk)
+target_compile_definitions(amp_bench PRIVATE __WINDOWS_MM__ LEPP_BUILDING_CORE _USE_MATH_DEFINES)
+
 # --- recording_tests: looper, WAV formats, amp aliasing (tests/recording_tests.cpp)
 add_executable(recording_tests tests/recording_tests.cpp)
 target_link_libraries(recording_tests PRIVATE lepp_core_objs)

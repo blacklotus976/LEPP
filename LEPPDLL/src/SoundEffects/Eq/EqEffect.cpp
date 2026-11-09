@@ -1,4 +1,5 @@
 #include "EqEffect.h"
+#include "FxPresets.h"
 #include <algorithm>
 #include <cmath>
 #include <complex>
@@ -30,6 +31,8 @@ bool EqEffect::init(const std::map<std::string, std::string>& p, int sampleRate)
     m_outDb = std::clamp(getF(p, "output_db", 0.f), -24.f, 12.f);
     m_on    = getF(p, "on", 1.f) >= 0.5f ? 1.f : 0.f;
     m_meterDecay = (float)std::pow(0.999, 44100.0 / m_sr);
+    m_dry.assign(16384 * 2, 0.f);
+    m_onMix = m_on >= 0.5f ? 1.f : 0.f;
     rebuild();
     m_outSmooth.init(m_outGain, (float)(1.0 - std::pow(1.0 - 0.004, 44100.0 / m_sr)));
     reset();
@@ -86,6 +89,22 @@ void EqEffect::process(float* buf, size_t n) {
         if (lk.owns_lock()) { m_dirty.store(false, std::memory_order_relaxed); rebuild(); }
     }
     float pin = 0.f, pout = 0.f;
+    const float target = m_on >= 0.5f ? 1.f : 0.f;
+    if (!m_inFade && m_onMix != target && m_dry.size() >= 2 * n) {   // switching: the EQ'd and the dry sound crossfade, S-shaped
+        std::copy(buf, buf + 2 * n, m_dry.begin());
+        const float keep = m_on; m_on = 1.f; m_inFade = true;
+        process(buf, n);                                 // the EQ'd version (state keeps running)
+        m_on = keep; m_inFade = false;
+        const float step = 1.f / (0.012f * (float)m_sr);
+        for (size_t i = 0; i < n; ++i) {
+            m_onMix = target > m_onMix ? std::min(target, m_onMix + step) : std::max(target, m_onMix - step);
+            const float s = 0.5f - 0.5f * std::cos(3.14159265f * m_onMix);
+            buf[2 * i]     = m_dry[2 * i]     + (buf[2 * i]     - m_dry[2 * i])     * s;
+            buf[2 * i + 1] = m_dry[2 * i + 1] + (buf[2 * i + 1] - m_dry[2 * i + 1]) * s;
+        }
+        return;
+    }
+    if (!m_inFade) m_onMix = target;
     if (m_on < 0.5f) {
         for (size_t i = 0; i < 2 * n; ++i) pin = std::max(pin, std::fabs(buf[i]));
         pout = pin;
@@ -135,9 +154,24 @@ std::map<std::string, std::string> EqEffect::currentSettings() const {
     return out;
 }
 
+void EqEffect::applySettings(const std::map<std::string, std::string>& p) {
+    std::lock_guard<std::mutex> lk(m_uiMutex);
+    auto f = [&](const std::string& k, float lo, float hi, float& v) { auto it = p.find(k); if (it != p.end()) try { v = std::clamp(std::stof(it->second), lo, hi); } catch (...) {} };
+    for (int i = 0; i < kBands; ++i) f(bandKey(i), -15.f, 15.f, m_gainDb[(size_t)i]);
+    f("q", 0.3f, 6.f, m_q); f("low_cut_hz", 0.f, 400.f, m_hpHz); f("high_cut_hz", 0.f, 20000.f, m_lpHz); f("output_db", -24.f, 12.f, m_outDb); f("on", 0.f, 1.f, m_on);
+    m_dirty.store(true, std::memory_order_release);
+}
+
 // ── Screen (lepp_fxui.exe "eq") ─────────────────────────────────────────────
 // Param table order: 0..9 bands, 10 q, 11 low cut, 12 high cut, 13 output, 14 on.
 void EqEffect::drawCustomUI() {
+    drawCustomUIInner();
+    std::string msg;   // the presets clicked above, done with the lock released
+    if (!m_eqPendingLoad.empty()) { std::map<std::string, std::string> s; if (fxpresets::load("eq", m_eqPendingLoad, s, msg)) applySettings(s); m_presetStatus = msg; }
+    if (!m_eqPendingDelete.empty()) { fxpresets::remove("eq", m_eqPendingDelete, msg); m_presetStatus = msg; }
+    m_eqPendingLoad.clear(); m_eqPendingDelete.clear();
+}
+void EqEffect::drawCustomUIInner() {
     static const char* names[kBands] = { "31 Hz", "62 Hz", "125 Hz", "250 Hz", "500 Hz", "1 kHz", "2 kHz", "4 kHz", "8 kHz", "16 kHz" };
     bool changed = false;
     std::lock_guard<std::mutex> lk(m_uiMutex);
@@ -149,6 +183,22 @@ void EqEffect::drawCustomUI() {
     bool on = m_on >= 0.5f;
     if (ImGui::Checkbox("On", &on)) { m_on = on ? 1.f : 0.f; changed = true; }
     if (changed) m_dirty.store(true, std::memory_order_release);
+    // presets (the lock is held: applySettings takes it itself, so act after it is released)
+    ImGui::Separator();
+    static char name[48] = "";
+    ImGui::SetNextItemWidth(200); ImGui::InputText("##eqpname", name, sizeof name); ImGui::SameLine();
+    std::string msg; std::string loadName, delName;
+    if (ImGui::Button("Store current settings")) { fxpresets::store("eq", name, currentSettings(), msg); m_presetStatus = msg; }
+    for (const auto& n : fxpresets::names("eq")) {
+        ImGui::PushID(n.c_str());
+        ImGui::TextUnformatted(n.c_str()); ImGui::SameLine(240);
+        if (ImGui::SmallButton("Load")) loadName = n;
+        ImGui::SameLine();
+        if (ImGui::SmallButton("Delete")) delName = n;
+        ImGui::PopID();
+    }
+    if (!m_presetStatus.empty()) ImGui::TextDisabled("%s", m_presetStatus.c_str());
+    m_eqPendingLoad = loadName; m_eqPendingDelete = delName;
 }
 
 bool EqEffect::createRaylibScreen() {
@@ -174,6 +224,24 @@ bool EqEffect::createRaylibScreen() {
         s.meterIn = m_meterIn; s.meterOut = m_meterOut; s.sampleRate = (float)m_sr;
         for (int i = 0; i < fxui::kCurvePoints; ++i) s.curveDb[i] = responseDb(fxui::curveHz(i));
         s.curveSeq = s.curveSeq + 1;
+        char nm[48]; std::memcpy(nm, s.ampPresetName, sizeof nm); nm[47] = 0; m_presetName = nm;
+        if (m_presetsDirty) {   // the stored presets, and what happened, to the screen
+            m_presetsDirty = false;
+            const auto names = fxpresets::names("eq");
+            s.ampPresetCount = (int32_t)std::min<size_t>(names.size(), 40);
+            for (int k = 0; k < s.ampPresetCount; ++k) strncpy_s(s.presetList[k], sizeof(s.presetList[k]), names[(size_t)k].c_str(), _TRUNCATE);
+            strncpy_s(s.presetStatus, sizeof(s.presetStatus), m_presetStatus.c_str(), _TRUNCATE);
+            strncpy_s(s.presetDir, sizeof(s.presetDir), fxpresets::dir("eq").c_str(), _TRUNCATE);
+        }
+    };
+    cb.onCommand = [this](const fxui::Cmd& c) {
+        const auto names = fxpresets::names("eq");
+        std::string msg;
+        if (c.kind == fxui::AmpPresetStore) fxpresets::store("eq", m_presetName, currentSettings(), msg);
+        else if (c.kind == fxui::AmpPresetLoad && c.a >= 0 && c.a < (int)names.size()) { std::map<std::string, std::string> s; if (fxpresets::load("eq", names[(size_t)c.a], s, msg)) applySettings(s); }
+        else if (c.kind == fxui::AmpPresetDelete && c.a >= 0 && c.a < (int)names.size()) fxpresets::remove("eq", names[(size_t)c.a], msg);
+        else return;
+        m_presetStatus = msg; m_presetsDirty = true;
     };
     cb.onChange = [this](int idx, float v) {
         std::lock_guard<std::mutex> lk(m_uiMutex);

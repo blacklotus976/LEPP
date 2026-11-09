@@ -18,6 +18,9 @@
 // These filters reach the requested stopband (default 100 dB) right at the
 // band edge. No allocation after init(); header-only.
 #pragma once
+#include <immintrin.h>
+#include <cstring>
+#include <cstdint>
 #include <cmath>
 #include <vector>
 #include <algorithm>
@@ -240,8 +243,27 @@ public:
 
     template <class F>
     inline float process(float x, F&& f) { return run(0, x, f); }
+    // The same filtering as process(), split in two so the nonlinear part can
+    // work on all the high-rate samples of one base sample at once (AVX):
+    // upBlock writes factor() samples, in the order process() would visit them;
+    // downBlock takes them back. Each filter sees the same sequence as before.
+    inline void upBlock(float x, float* out) { int k = 0; upRec(0, x, out, k); }
+    inline float downBlock(const float* in) { int k = 0; return downRec(0, in, k); }
 
 private:
+    inline void upRec(int lvl, float x, float* out, int& k) {
+        if (lvl == m_stages) { out[k++] = x; return; }
+        float a, b;
+        if (m_min) m_i[lvl].up(x, a, b); else m_s[lvl].up(x, a, b);
+        upRec(lvl + 1, a, out, k);
+        upRec(lvl + 1, b, out, k);
+    }
+    inline float downRec(int lvl, const float* in, int& k) {
+        if (lvl == m_stages) return in[k++];
+        const float ya = downRec(lvl + 1, in, k);
+        const float yb = downRec(lvl + 1, in, k);
+        return m_min ? m_i[lvl].down(ya, yb) : m_s[lvl].down(ya, yb);
+    }
     template <class F>
     inline float run(int lvl, float x, F& f) {
         if (lvl == m_stages) return f(x);
@@ -262,9 +284,76 @@ private:
 // large number whose DIFFERENCE is wanted, so float would cancel badly.
 
 // tanh, antiderivative F(x) = log(cosh(x)), evaluated without overflow.
+// Same result as a + log1p(exp(-2a)) - ln2 to ~1e-15, without the C library's
+// general-purpose exp/log1p (this runs for every stage, 8x per sample): exp by
+// 2^k times a short Taylor polynomial, log1p(t) on t in [0, 1] by its atanh series.
+inline double expNonPositive(double x) {          // e^x for x <= 0
+    if (x < -700.0) return 0.0;
+    const double k = std::floor(x * 1.4426950408889634 + 0.5);
+    const double r = (x - k * 0.693145751953125) - k * 1.4286068203094172321e-6;   // ln2 split: r exact to ~1e-17
+    // |r| <= 0.347: Taylor to r^12, error < 3e-16
+    double p = 1.0 / 479001600.0;
+    p = p * r + 1.0 / 39916800.0; p = p * r + 1.0 / 3628800.0; p = p * r + 1.0 / 362880.0; p = p * r + 1.0 / 40320.0;
+    p = p * r + 1.0 / 5040.0;     p = p * r + 1.0 / 720.0;     p = p * r + 1.0 / 120.0;    p = p * r + 1.0 / 24.0;
+    p = p * r + 1.0 / 6.0;        p = p * r + 0.5;             p = p * r + 1.0;            p = p * r + 1.0;
+    // scale by 2^k straight into the exponent bits (k >= -1010 here)
+    const int64_t bits = (int64_t)(k + 1023.0) << 52;
+    double s; std::memcpy(&s, &bits, sizeof s);
+    return p * s;
+}
+inline double log1pUnit(double t) {               // log(1 + t) for t in [0, 1]
+    const double z = t / (2.0 + t), z2 = z * z;   // z <= 1/3: each term is 9x smaller
+    double s = 0.037037037037037035;
+    s = s * z2 + 0.040000000000000001;
+    s = s * z2 + 0.043478260869565216;
+    s = s * z2 + 0.047619047619047616;
+    s = s * z2 + 0.052631578947368418;
+    s = s * z2 + 0.058823529411764705;
+    s = s * z2 + 0.066666666666666666;
+    s = s * z2 + 0.076923076923076927;
+    s = s * z2 + 0.090909090909090912;
+    s = s * z2 + 0.1111111111111111;
+    s = s * z2 + 0.14285714285714285;
+    s = s * z2 + 0.20000000000000001;
+    s = s * z2 + 0.33333333333333331;
+    s = s * z2 + 1.0;
+    return 2.0 * z * s;
+}
 inline double logCosh(double x) {
     const double a = std::fabs(x);
-    return a + std::log1p(std::exp(-2.0 * a)) - 0.69314718055994530942;
+    return a + (a > 20.0 ? expNonPositive(-2.0 * a) : log1pUnit(expNonPositive(-2.0 * a))) - 0.69314718055994530942;
+}
+
+// logCosh of n values at once: four per AVX2 instruction, the same algorithm
+// as the scalar one above (results agree to ~1e-15).
+inline void logCoshBatch(const double* x, double* F, int n) {
+    int i = 0;
+#if defined(__AVX2__)
+    const __m256d sign = _mm256_set1_pd(-0.0), ln2 = _mm256_set1_pd(0.69314718055994530942);
+    for (; i + 4 <= n; i += 4) {
+        const __m256d a = _mm256_andnot_pd(sign, _mm256_loadu_pd(x + i));
+        __m256d e = _mm256_max_pd(_mm256_mul_pd(a, _mm256_set1_pd(-2.0)), _mm256_set1_pd(-700.0));
+        // exp(e), e <= 0
+        const __m256d k = _mm256_floor_pd(_mm256_fmadd_pd(e, _mm256_set1_pd(1.4426950408889634), _mm256_set1_pd(0.5)));
+        const __m256d r = _mm256_fnmadd_pd(k, _mm256_set1_pd(1.4286068203094172321e-6), _mm256_fnmadd_pd(k, _mm256_set1_pd(0.693145751953125), e));
+        static const double c[13] = { 1.0 / 479001600.0, 1.0 / 39916800.0, 1.0 / 3628800.0, 1.0 / 362880.0, 1.0 / 40320.0, 1.0 / 5040.0,
+                                      1.0 / 720.0, 1.0 / 120.0, 1.0 / 24.0, 1.0 / 6.0, 0.5, 1.0, 1.0 };
+        __m256d p = _mm256_set1_pd(c[0]);
+        for (int j = 1; j < 13; ++j) p = _mm256_fmadd_pd(p, r, _mm256_set1_pd(c[j]));
+        const __m128i ki = _mm_add_epi32(_mm256_cvtpd_epi32(k), _mm_set1_epi32(1023));
+        const __m256d scale = _mm256_castsi256_pd(_mm256_slli_epi64(_mm256_cvtepi32_epi64(ki), 52));
+        const __m256d t = _mm256_mul_pd(p, scale);
+        // log1p(t), t in [0, 1]
+        const __m256d z = _mm256_div_pd(t, _mm256_add_pd(_mm256_set1_pd(2.0), t)), z2 = _mm256_mul_pd(z, z);
+        __m256d s = _mm256_set1_pd(1.0 / 27.0);
+        for (int kk = 25; kk >= 3; kk -= 2) s = _mm256_fmadd_pd(s, z2, _mm256_set1_pd(1.0 / kk));
+        s = _mm256_fmadd_pd(s, z2, _mm256_set1_pd(1.0));
+        const __m256d l = _mm256_mul_pd(_mm256_mul_pd(_mm256_set1_pd(2.0), z), s);
+        const __m256d big = _mm256_cmp_pd(a, _mm256_set1_pd(20.0), _CMP_GT_OQ);
+        _mm256_storeu_pd(F + i, _mm256_sub_pd(_mm256_add_pd(a, _mm256_blendv_pd(l, t, big)), ln2));
+    }
+#endif
+    for (; i < n; ++i) F[i] = logCosh(x[i]);
 }
 
 struct AdaaTanh {

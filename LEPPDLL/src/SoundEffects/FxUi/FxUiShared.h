@@ -21,8 +21,8 @@
 namespace fxui {
 
 constexpr uint32_t kMagic   = 0x5546584Cu;   // "LXFU"
-constexpr uint32_t kVersion = 2;
-constexpr int kMaxParams  = 96;
+constexpr uint32_t kVersion = 5;
+constexpr int kMaxParams  = 160;
 constexpr int kMaxOptions = 12;
 constexpr int kCurvePoints = 256;            // EQ response, log-spaced 20 Hz .. 20 kHz
 
@@ -43,6 +43,7 @@ enum FretCmd { FretPress = 10, FretAddString, FretRemoveString, FretAddFret, Fre
 enum KeyCmd { KeyNote = 30, KeyBind, MidiPort, MidiRefresh, MidiNote };
 enum SoundCardCmd { ScDevice = 60, ScRefresh, ScResetStats, ScPause, ScA4 };
 enum SfCmd { SfPreset = 50, SfVolume, SfMute, SfPan, SfDrums, SfPlayChannel };
+enum AmpCmd { AmpMove = 80, AmpPresetStore, AmpPresetLoad, AmpPresetDelete };   // move: a from, b to. store: the name in presetName. load/delete: a = index
 enum DeckCmd { DeckLoad = 70, DeckPlay, DeckStop, DeckLoop, DeckSeek };
 enum DrumCmd { DrumHit = 40, DrumBind, DrumAdd, DrumRemove, DrumGeometry };
 
@@ -121,6 +122,15 @@ struct Shared {
     int32_t deckPresent, deckPlaying, deckLoop, deckNotes;
     float   deckPos, deckLen;
     char    deckFile[96];
+    // The amp's signal chain, in order: one key per slot ("comp", "amp", "delay"...).
+    int32_t chainCount;
+    char    chainKey[32][8];
+    // Presets: UI -> host the name to store; host -> UI what is stored, and what happened.
+    char    ampPresetName[48];
+    int32_t ampPresetCount;
+    char    presetList[40][48];
+    char    presetStatus[96];
+    char    presetDir[160];
 };
 
 inline float curveHz(int i) {         // the frequency of curveDb[i]
