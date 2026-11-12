@@ -104,5 +104,35 @@ private:
     void drawWave(int take, int track, long long start, long long frames, Rectangle r, Color c);
     void openStore();
     void drawStoreModal();
+    // ── The take editor (a track in RAM, edited in a popup) ──
+    struct TakeEditor {
+        bool open = false, askDone = false, askDiscard = false, changed = false;
+        int take = 0, track = 0, rate = 48000;
+        std::string name;
+        std::vector<float> buf;                       // interleaved stereo, the edited audio
+        std::vector<std::vector<float>> undo;         // earlier versions (a few)
+        std::vector<float> pkMin, pkMax;              // 256-frame peaks of buf (redone after each edit)
+        long long selA = 0, selB = 0;                 // selection, frames
+        long long viewA = 0, viewB = 0;               // the visible part, frames
+        bool dragging = false;
+        int audition = 0;                             // a temporary take being played (deleted after)
+    } m_ed;
+    bool m_followInput = true;       // record at the incoming sound's own rate (the Rack box: "follow input")
+    int  m_followTried = 0;          // the last rate we asked for (never retried in a loop)
+    int  m_storeRate = 0;            // STORE: 0 = as recorded, else convert to this
+    void followInputRate();
+    bool m_moveClips = false;        // the Move button: on = drag clips, off = click sets the playback cursor
+    long long m_cursor = 0;          // where Play starts (timeline frame)
+    int m_realizeClip = 0;           // the looping clip being realized (0 = no question showing)
+    long long m_realizeEnd = 0;      // until where (timeline frame)
+    void drawRealizeModal();
+    void realizeLoop(int clipId, long long endFrame);
+    int m_mergeAsk = 0;   // 1 = merging ticked clips, 2 = merging ticked RAM tracks: the question is showing
+    void openEditor(int take, int track);
+    void mergeRamTracks(bool replaceFirst);
+    void drawEditorModal();
+    void edPeaks();
+    void edPush();
+    void edStopAudition();
     void drawLibrary(Rectangle r);
 };

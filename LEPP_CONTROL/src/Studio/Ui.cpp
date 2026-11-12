@@ -643,10 +643,12 @@ int stomp(Rectangle r, const std::string& name, bool lit, Color body) {
     const Vector2 fs{ r.x + r.width * 0.5f, r.y + r.height - 15 };
     DrawCircleV(fs, 9, Color{ 160, 160, 164, 255 });
     DrawCircleGradient((int)fs.x, (int)fs.y, 7, Color{ 225, 225, 228, 255 }, Color{ 120, 120, 124, 255 });
-    // the "remove" screw in the corner
-    const Rectangle rm{ r.x + r.width - 16, r.y + r.height - 16, 14, 14 };
+    // the remove button
+    const Rectangle rm{ r.x + r.width - 22, r.y + 3, 19, 19 };
     const bool rh = hovered(rm);
-    screw({ rm.x + 7, rm.y + 7 }, rh ? 5.5f : 4.0f);
+    DrawRectangleRounded(rm, 0.25f, 4, rh ? Color{ 230, 60, 50, 255 } : Color{ 120, 30, 28, 255 });
+    DrawLineEx({ rm.x + 5, rm.y + 5 }, { rm.x + 14, rm.y + 14 }, 2.0f, WHITE);
+    DrawLineEx({ rm.x + 14, rm.y + 5 }, { rm.x + 5, rm.y + 14 }, 2.0f, WHITE);
     if (rh) tooltip("Remove this effect");
     if (rh && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) return 2;
     if (h && !rh && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) return 1;

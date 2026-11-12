@@ -9,6 +9,8 @@
 #include <ctime>
 #include <iostream>
 #include "WinOs.h"
+#include <thread>
+#include <shobjidl.h>
 #include "ControlConfig.h"
 
 namespace os {
@@ -75,15 +77,38 @@ std::string saveFile(const std::string& suggested, const char* filter, const cha
 }
 
 std::string pickFolder(const char* title) {
-    BROWSEINFOA bi{};
-    bi.lpszTitle = title;
-    bi.ulFlags = BIF_RETURNONLYFSDIRS | BIF_NEWDIALOGSTYLE;
-    PIDLIST_ABSOLUTE pidl = SHBrowseForFolderA(&bi);
-    if (!pidl) return "";
-    char path[MAX_PATH] = {};
-    const bool ok = SHGetPathFromIDListA(pidl, path) != 0;
-    CoTaskMemFree(pidl);
-    return ok ? std::string(path) : std::string();
+    // The old SHBrowseForFolder needs an STA COM thread; Studio's main thread is
+    // not one, so the dialog could hang. The modern folder dialog runs on its
+    // OWN thread set up for it, and we wait for the answer.
+    std::string result;
+    std::wstring wtitle;
+    for (const char* c = title ? title : ""; *c; ++c) wtitle.push_back((wchar_t)(unsigned char)*c);
+    std::thread t([&] {
+        if (FAILED(CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE))) return;
+        IFileOpenDialog* dlg = nullptr;
+        if (SUCCEEDED(CoCreateInstance(CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&dlg))) && dlg) {
+            DWORD opt = 0; dlg->GetOptions(&opt);
+            dlg->SetOptions(opt | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM | FOS_PATHMUSTEXIST);
+            if (!wtitle.empty()) dlg->SetTitle(wtitle.c_str());
+            if (SUCCEEDED(dlg->Show(GetForegroundWindow()))) {
+                IShellItem* item = nullptr;
+                if (SUCCEEDED(dlg->GetResult(&item)) && item) {
+                    PWSTR w = nullptr;
+                    if (SUCCEEDED(item->GetDisplayName(SIGDN_FILESYSPATH, &w)) && w) {
+                        // ANSI, like the old picker: the rest of Studio opens paths with the narrow (A) APIs
+                        const int n = WideCharToMultiByte(CP_ACP, 0, w, -1, nullptr, 0, nullptr, nullptr);
+                        if (n > 1) { result.resize((size_t)n); WideCharToMultiByte(CP_ACP, 0, w, -1, result.data(), n, nullptr, nullptr); result.pop_back(); }
+                        CoTaskMemFree(w);
+                    }
+                    item->Release();
+                }
+            }
+            dlg->Release();
+        }
+        CoUninitialize();
+    });
+    t.join();
+    return result;
 }
 
 void openInExplorer(const std::string& path) {

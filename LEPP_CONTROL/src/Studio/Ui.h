@@ -97,7 +97,7 @@ bool knob(const char* id, Vector2 center, float radius, float& v, float lo, floa
 bool combo(const char* id, Rectangle r, const std::string& current, const std::vector<std::string>& options,
            std::string& picked, const std::vector<std::string>* disabledNotes = nullptr);
 bool textInput(const char* id, Rectangle r, std::string& s);
-// A stompbox pedal: returns 1 = body clicked, 2 = the remove screw clicked.
+// A stompbox pedal: returns 1 = body clicked, 2 = the red x (remove) clicked.
 int stomp(Rectangle r, const std::string& name, bool lit, Color body);
 void tooltip(const std::string& s);      // shown if the LAST widget/rect checked with hovered() is hovered
 void tooltipFor(Rectangle r, const std::string& s);
