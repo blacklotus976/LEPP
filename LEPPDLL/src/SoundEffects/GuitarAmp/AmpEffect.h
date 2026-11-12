@@ -322,6 +322,11 @@ private:
     pedals::Acoustic m_acou; pedals::TalkBox m_talk;
     // Footswitches never click: a pedal switched on or off crossfades over 12 ms.
     std::array<float, kSlots> m_fade{};      // 0 off .. 1 on, per slot
+    float ampOn = 1.0f;        // AMP ON: 0 = the whole effect passes the input through
+    float ampStageOn = 1.0f;   // AMP STAGE: 0 = preamp, tone stack and power skipped; pedals and cabinet still run
+    float m_ampFade = 1.0f;
+    std::vector<float> m_dryAll;
+    void processOn(float* buffer, size_t frameCount);
     std::vector<float> m_dry;                // the dry copy during a crossfade
     bool m_force = false;                    // the built-in pedals run while their switch says off
     bool slotOn(int s) const;

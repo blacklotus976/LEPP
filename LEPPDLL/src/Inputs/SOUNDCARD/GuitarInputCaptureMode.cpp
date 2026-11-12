@@ -190,6 +190,14 @@ protected:
         if (srIdx == 0) sprintf_s(sb, "Device (%.0f Hz)", P->m_deviceRate.load()); else sprintf_s(sb, "%.0f Hz (forced)", srVals[srIdx]);
         if (button(cx, y - 2, 200, sb)) P->m_captureSr = srVals[(srIdx + 1) % srCount];
 
+        // ─── Sample format (exclusive) ────────────────────────────────────────
+        y += 30;
+        label("Sample format", 16, y, "How the card hands over each sample (exclusive mode). Auto = the best it accepts. Everything becomes 32-bit float inside LEPP.");
+        static const char* fmtNames[] = { "Auto (best)", "32-bit float", "32-bit int", "24-bit in 32", "24-bit packed", "16-bit" };
+        const int fSel = std::clamp(P->m_captureFormat.load(), 0, 5);
+        if (button(cx, y - 2, 160, fmtNames[fSel])) P->m_captureFormat = (fSel + 1) % 6;
+        { char ob[64]; sprintf_s(ob, "now: %d-bit %s", P->m_openedBits.load(), P->m_openedFloat.load() ? "float" : "int"); text(dc, cx + 172, y, ob, RGB(150, 180, 210), 11); }
+
         // ─── Buffer ───────────────────────────────────────────────────────────
         y += 30;
         label("Buffer (frames)", 16, y, "WASAPI period. Auto = the device minimum. Smaller = less delay, more risk of dropouts.");
@@ -550,6 +558,10 @@ bool GuitarInputCaptureMode::init(const std::map<std::string, std::string>& para
     { double sr = num("engine_sample_rate", 0.0); if (sr >= 8000.0 && sr <= 384000.0) m_engineTargetSr = sr; }
 
     m_wasapiExclusive = boolp("wasapi_exclusive", true);
+    {   // capture_format: auto | float32 | int32 | int24in32 | int24 | int16
+        const std::string cf = lower(get("capture_format", "auto"));
+        m_captureFormat = cf == "float32" ? 1 : cf == "int32" ? 2 : cf == "int24in32" ? 3 : cf == "int24" ? 4 : cf == "int16" ? 5 : 0;
+    }
     m_rawMode         = boolp("raw_mode", true);
     m_bufferSize      = (int)std::max(0.0, num("buffer_size", 0.0));
     m_inputTrim       = (float)num("input_trim", 1.0);
@@ -720,9 +732,11 @@ void GuitarInputCaptureMode::captureThreadMain(std::string deviceId, std::shared
 
         // ── 1. EXCLUSIVE: the hardware runs at `rate`, our format, no mixer ──
         if (m_wasapiExclusive.load()) {
-            struct Cand { WORD bits, valid; bool f; };
-            const Cand cands[] = { {32, 32, true}, {32, 24, false}, {24, 24, false}, {32, 32, false}, {16, 16, false} };
+            struct Cand { WORD bits, valid; bool f; int id; };   // id = the "Sample format" choice (0 = auto: try all, best first)
+            const Cand cands[] = { {32, 32, true, 1}, {32, 24, false, 3}, {24, 24, false, 4}, {32, 32, false, 2}, {16, 16, false, 5} };
+            const int wantFmt = m_captureFormat.load();
             for (const auto& c : cands) {
+                if (wantFmt != 0 && c.id != wantFmt) continue;
                 WAVEFORMATEXTENSIBLE f = makeFormat(rate, ch, c.bits, c.valid, c.f, chMask);
                 if (ac->IsFormatSupported(AUDCLNT_SHAREMODE_EXCLUSIVE, &f.Format, nullptr) != S_OK) continue;
                 const int bufFrames = m_bufferSize.load();

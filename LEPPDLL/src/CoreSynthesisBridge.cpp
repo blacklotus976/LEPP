@@ -1,5 +1,6 @@
 #include "Recording/MidiDeck.h"
 #include "Recording/CardInput.h"
+#include "LiveAudioBus.h"
 #include "CoreSynthesisBridge.h"
 #include <iostream>
 #include <cstring>
@@ -634,7 +635,73 @@ struct ScopedFlushDenormals {
 };
 }
 
+// The output asks for `frameCount` frames on ITS clock. With a live input
+// running, the input card is the master clock (InputClock.h): the engine renders
+// on the card's clock and ONE converter here, at the very end, takes it to the
+// output's clock -- steered by how full the input's buffer is. Takes, stems and
+// every effect therefore hold exactly the card's samples. Without a live input
+// this is a plain call: no converter, no delay.
 void CoreSynthesisBridge::render(float* outputBuffer, unsigned long frameCount) {
+    auto& clk = lepp_rec::inputClock();
+    const bool top = (m_ownMix == nullptr);
+    if (!top) { renderEngine(outputBuffer, frameCount); return; }
+    // Who is master this block: the card input if it is open, else the guitar bus
+    // if something is pulling from it. A master that stops pulling hands back.
+    // An input counts only while it really DELIVERS sound (each input bumps its
+    // own counter on every pull that gave audio, master or not). Quiet for 50
+    // blocks = not a master; it becomes one again the moment it delivers. So the
+    // master changes only on a real change -- never back and forth.
+    lepp_rec::CardInput* card = m_takeRec ? m_takeRec->card.load(std::memory_order_acquire) : nullptr;
+    const uint64_t cardA = clk.cardAlive.load(std::memory_order_relaxed), busA = clk.busAlive.load(std::memory_order_relaxed);
+    m_cardQuiet = cardA != m_lastCardAlive ? 0 : std::min(m_cardQuiet + 1, 1000);
+    m_busQuiet  = busA  != m_lastBusAlive  ? 0 : std::min(m_busQuiet + 1, 1000);
+    m_lastCardAlive = cardA; m_lastBusAlive = busA;
+    int owner = 0;
+    if (card && card->isOpen() && m_cardQuiet <= 50) owner = lepp_rec::InputClock::Card;
+    else if (LiveAudioBus::instance().isActive() && !LiveAudioBus::instance().hasDirectProducer() && m_busQuiet <= 50) owner = lepp_rec::InputClock::Bus;
+    clk.owner.store(owner, std::memory_order_relaxed);
+    if (owner == 0) {
+        if (m_lastOwner != 0) { m_lastOwner = 0; m_outPpm.store(0.0, std::memory_order_relaxed); }
+        renderEngine(outputBuffer, frameCount);
+        return;
+    }
+    constexpr size_t kChunk = 2048;
+    if (m_outConvRate != m_sampleRate || m_lastOwner != owner) {   // once per rate / master: small allocation on this thread
+        const size_t inMax = kChunk + kChunk / 50 + 256;
+        m_outConvL.configure(m_sampleRate, m_sampleRate, 12, inMax, false);
+        m_outConvR.configure(m_sampleRate, m_sampleRate, 12, inMax, false);
+        m_engBuf.assign(2 * inMax, 0.0f);
+        m_convInL.assign(inMax, 0.0f); m_convInR.assign(inMax, 0.0f);
+        m_convOutL.assign(kChunk, 0.0f); m_convOutR.assign(kChunk, 0.0f);
+        m_outDrift.reset(5000.0);
+        m_outConvRate = m_sampleRate;
+        m_ownerQuiet = 0;
+    }
+    m_lastOwner = owner;
+    // depth > target: the card delivers faster than the output plays -> the
+    // engine renders a little more per output block (consumes the card faster).
+    const double dt = (double)frameCount / std::max(1, m_sampleRate);
+    const double trim = m_outDrift.update(clk.depth.load(std::memory_order_relaxed), clk.target.load(std::memory_order_relaxed), dt,
+                                          clk.rate.load(std::memory_order_relaxed));
+    m_outConvL.setDriftTrim(trim); m_outConvR.setDriftTrim(trim);
+    m_outPpm.store(trim * 1e6, std::memory_order_relaxed);
+    for (unsigned long at = 0; at < frameCount;) {
+        const size_t k = std::min<size_t>(frameCount - at, kChunk);
+        const size_t need = std::min(m_outConvL.inputNeededFor(k), m_convInL.size());
+        if (need) {
+            renderEngine(m_engBuf.data(), (unsigned long)need);
+            for (size_t i = 0; i < need; ++i) { m_convInL[i] = m_engBuf[2 * i]; m_convInR[i] = m_engBuf[2 * i + 1]; }
+            m_outConvL.feed(m_convInL.data(), need); m_outConvR.feed(m_convInR.data(), need);
+        }
+        const size_t got = std::min(m_outConvL.generate(m_convOutL.data(), k), m_outConvR.generate(m_convOutR.data(), k));
+        float* o = outputBuffer + 2 * at;
+        for (size_t i = 0; i < got; ++i) { o[2 * i] = m_convOutL[i]; o[2 * i + 1] = m_convOutR[i]; }
+        for (size_t i = got; i < k; ++i) { o[2 * i] = 0.0f; o[2 * i + 1] = 0.0f; }   // never happens: need was computed for k
+        at += k;
+    }
+}
+
+void CoreSynthesisBridge::renderEngine(float* outputBuffer, unsigned long frameCount) {
     using Clock = std::chrono::steady_clock;
     const auto t0 = Clock::now();
     const bool top = (m_ownMix == nullptr);       // a group's bridge is measured as part of its parent
@@ -653,11 +720,26 @@ void CoreSynthesisBridge::render(float* outputBuffer, unsigned long frameCount) 
     // counted, instead of an unbounded wait for a UI thread.
     std::unique_lock<std::mutex> lock(engineMutex, std::defer_lock);
     bool locked = false;
-    for (int i = 0; i < 2000 && !(locked = lock.try_lock()); ++i) _mm_pause();
+    // Wait at most a quarter of this block's time for a UI edit to finish
+    // (was a fixed ~2000 spins, about 0.1 ms: a UI thread paused by Windows
+    // mid-edit made the whole block silent, a crack).
+    {
+        const auto giveUp = t0 + std::chrono::duration_cast<Clock::duration>(std::chrono::duration<double>(0.25 * blockSec));
+        for (int i = 0; !(locked = lock.try_lock()); ++i) {
+            _mm_pause();
+            if ((i & 63) == 63 && Clock::now() > giveUp) break;
+        }
+    }
     if (locked) {
         renderLocked(outputBuffer, frameCount);
+        if (frameCount) { m_lastOut[0] = outputBuffer[2 * frameCount - 2]; m_lastOut[1] = outputBuffer[2 * frameCount - 1]; }
     } else {
-        std::memset(outputBuffer, 0, frameCount * 2 * sizeof(float));
+        // Still taken: no step to silence (a click) -- the sound fades out over 64 samples.
+        for (unsigned long i = 0; i < frameCount; ++i) {
+            const float g = std::max(0.0f, 1.0f - (float)(i + 1) / 64.0f);
+            outputBuffer[2 * i] = m_lastOut[0] * g; outputBuffer[2 * i + 1] = m_lastOut[1] * g;
+        }
+        m_lastOut[0] = m_lastOut[1] = 0.0f;
         m_globalSampleCounter.fetch_add(frameCount, std::memory_order_relaxed);
         m_lockMisses.fetch_add(1, std::memory_order_relaxed);
     }
@@ -670,27 +752,17 @@ void CoreSynthesisBridge::render(float* outputBuffer, unsigned long frameCount) 
     if (load > 1.0) m_overruns.fetch_add(1, std::memory_order_relaxed);
 }
 
-// Safety net on the final mix only: untouched below the ceiling (bit-identical),
-// over it the gain drops at once and recovers over 80 ms, so summed groups duck
-// together instead of being squared off by the output clamp. Takes are captured
-// before this, so they keep the real levels. A NaN/inf from any effect becomes
-// silence here rather than a full-scale bang.
+// Safety net on the final mix only: a 1.5 ms look-ahead limiter (see
+// LookaheadLimiter.h). Below the ceiling it is a pure 1.5 ms delay; over it the
+// volume dips smoothly just before the peak instead of chopping the wave, so
+// overlapping loud parts no longer crunch. Takes are captured before this, so
+// they keep the real levels. A NaN/inf from any effect becomes silence here.
 void CoreSynthesisBridge::limitMaster(float* out, unsigned long frameCount) {
-    constexpr float kCeiling = 0.98f;
-    const float rel = 1.0f - std::exp(-1.0f / (0.080f * (float)std::max(1, m_sampleRate)));
-    float g = m_limGain, minG = 1.0f;
-    for (unsigned long i = 0; i < frameCount; ++i) {
-        float l = out[2 * i], r = out[2 * i + 1];
-        if (!std::isfinite(l)) l = 0.0f;
-        if (!std::isfinite(r)) r = 0.0f;
-        const float peak = std::max(std::fabs(l), std::fabs(r));
-        const float want = peak > kCeiling ? kCeiling / peak : 1.0f;
-        g = want < g ? want : g + (want - g) * rel;
-        if (g > 0.99999f) g = 1.0f;
-        out[2 * i] = l * g; out[2 * i + 1] = r * g;
-        minG = std::min(minG, g);
+    if (m_limRate != m_sampleRate) {   // first block, or a new rate: ~1 KB once, on this thread (the only user)
+        m_lim.init(std::max(1, m_sampleRate));
+        m_limRate = m_sampleRate;
     }
-    m_limGain = g;
+    const float minG = m_lim.process(out, frameCount);
     if (minG < m_limMin.load(std::memory_order_relaxed)) m_limMin.store(minG, std::memory_order_relaxed);
 }
 

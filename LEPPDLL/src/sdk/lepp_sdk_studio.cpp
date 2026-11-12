@@ -2,6 +2,7 @@
 // (the Recording screen). Same conventions as lepp_sdk_ext.cpp: setters return
 // 1/0 and leave the reason in lepp_last_error(); strings returned as const
 // char* stay valid until the next call of the same function.
+#include "../LiveAudioBus.h"
 #include "lepp_sdk.h"
 #include "lepp_sdk_internal.h"
 #include <algorithm>
@@ -137,6 +138,8 @@ void  lepp_metronome_set_beats_per_bar(LeppRuntime* rt, int b) { if (rt) rt->rt.
 int   lepp_metronome_beats_per_bar(LeppRuntime* rt)            { return rt ? rt->rt.metronome().beatsPerBar.load() : 4; }
 void  lepp_metronome_set_gain(LeppRuntime* rt, float g)        { if (rt) rt->rt.metronome().gain.store(std::clamp(g, 0.0f, 1.0f)); }
 float lepp_metronome_gain(LeppRuntime* rt)                     { return rt ? rt->rt.metronome().gain.load() : 0.0f; }
+void  lepp_metronome_set_accents(LeppRuntime* rt, unsigned int m) { if (rt) rt->rt.metronome().accents.store(m & 0xFFFFu); }
+unsigned int lepp_metronome_accents(LeppRuntime* rt) { return rt ? rt->rt.metronome().accents.load() : 1u; }
 int   lepp_metronome_beat(LeppRuntime* rt)                     { return rt ? rt->rt.metronome().lastBeat.load() : -1; }
 
 // ── Takes ────────────────────────────────────────────────────────────────
@@ -294,6 +297,9 @@ int       lepp_arr_muted(LeppRuntime* rt, int id)                   { auto* c = 
 void      lepp_arr_set_gain(LeppRuntime* rt, int id, float g)       { if (auto* c = clipOf(rt, id)) c->gain.store(std::clamp(g, 0.0f, 2.0f)); }
 float     lepp_arr_gain(LeppRuntime* rt, int id)                    { auto* c = clipOf(rt, id); return c ? c->gain.load() : 0.0f; }
 void      lepp_arr_play(LeppRuntime* rt)                            { if (rt) rt->rt.arrPlay(); }
+void      lepp_arr_play_from(LeppRuntime* rt, long long f)          { if (rt) rt->rt.arrPlayFrom(f); }
+void      lepp_arr_toggle_clip(LeppRuntime* rt, int id)             { if (rt) rt->rt.arrToggleClip(id); }
+int       lepp_arr_solo_clip(LeppRuntime* rt)                       { return rt ? rt->rt.arrSoloClip() : 0; }
 
 // ── Per-group layer, GraphicsInfo source, per-channel effects ────────────
 int lepp_group_set_layer(LeppRuntime* rt, int id, const char* name) {
@@ -424,4 +430,56 @@ void  lepp_card_set_latency_ms(LeppRuntime* rt, float ms) { if (rt) rt->rt.card(
 float lepp_card_latency_ms(LeppRuntime* rt) { return rt ? rt->rt.card().latencyMs.load() : 0.0f; }
 int   lepp_card_raw(LeppRuntime* rt) { return (rt && rt->rt.card().rawMode.load()) ? 1 : 0; }
 long long lepp_card_lost(LeppRuntime* rt) { return rt ? (long long)rt->rt.card().lostFrames() : 0; }
+int lepp_card_set_rate(LeppRuntime* rt, int hz) {
+    if (!rt) return 0;
+    auto& c = rt->rt.card();
+    c.setCardRate(std::clamp(hz, 0, 384000));
+    if (!c.isOpen()) return ok(rt);
+    const auto dev = c.device();
+    std::string err;
+    return rt->rt.cardOpen(dev, err) ? ok(rt) : fail(rt, err);
+}
+int lepp_card_set_format(LeppRuntime* rt, int f) {
+    if (!rt) return 0;
+    auto& c = rt->rt.card();
+    c.setFormat(std::clamp(f, 0, 5));
+    if (!c.isOpen()) return ok(rt);
+    const auto dev = c.device();
+    std::string err;
+    return rt->rt.cardOpen(dev, err) ? ok(rt) : fail(rt, err);
+}
+int lepp_card_format(LeppRuntime* rt) { return rt ? rt->rt.card().format() : 0; }
+int lepp_card_opened_bits(LeppRuntime* rt) { return (rt && rt->rt.card().isOpen()) ? rt->rt.card().openedBits.load() : 0; }
+int lepp_card_opened_float(LeppRuntime* rt) { return (rt && rt->rt.card().isOpen() && rt->rt.card().openedFloat.load()) ? 1 : 0; }
+int lepp_card_rate(LeppRuntime* rt) { return rt ? rt->rt.card().cardRate() : 0; }
+int lepp_card_capture_rate(LeppRuntime* rt) { return (rt && rt->rt.card().isOpen()) ? rt->rt.card().captureRate.load() : 0; }
+int lepp_card_exclusive(LeppRuntime* rt) { return (rt && rt->rt.card().isOpen() && rt->rt.card().exclusiveMode.load()) ? 1 : 0; }
+long long lepp_card_underruns(LeppRuntime* rt) { return rt ? (long long)rt->rt.card().underruns() : 0; }
+float lepp_card_drift_ppm(LeppRuntime* rt) { return rt ? (float)rt->rt.card().driftPpm() : 0.0f; }
+float lepp_card_buffer_ms(LeppRuntime* rt) { return rt ? (float)rt->rt.card().bufferMs() : 0.0f; }
 void lepp_card_refresh(LeppRuntime* rt) { if (rt) rt->rt.cardRefreshDevices(); }
+
+// ── The take editor ──────────────────────────────────────────────────────
+long long lepp_take_track_read(LeppRuntime* rt, int id, int track, long long start, long long frames, float* out) {
+    return rt ? rt->rt.takeRead(id, track, start, frames, out) : 0;
+}
+int lepp_take_track_rate(LeppRuntime* rt, int id, int track) { return rt ? rt->rt.takeRate(id, track) : 0; }
+int lepp_take_add_audio(LeppRuntime* rt, const char* name, int rate, const float* st, long long frames) {
+    if (!rt) return 0;
+    const int id = rt->rt.takeAddAudio(name ? name : "Edited", rate, st, frames, "edited in the take editor");
+    return id ? (ok(rt), id) : fail(rt, "Nothing to add.");
+}
+int lepp_take_replace_track(LeppRuntime* rt, int id, int track, const float* st, long long frames) {
+    if (!rt) return 0;
+    std::string err;
+    return rt->rt.takeReplaceTrack(id, track, st, frames, err) ? ok(rt) : fail(rt, err);
+}
+
+int lepp_arr_merge_keep(LeppRuntime* rt, const int* clips, int count) {
+    if (!rt || !clips) return 0;
+    std::string err;
+    const int id = rt->rt.arrMerge(std::vector<int>(clips, clips + std::max(0, count)), err, true);
+    return id ? (ok(rt), id) : fail(rt, err);
+}
+void lepp_store_set_rate(LeppRuntime* rt, int hz) { if (rt) rt->rt.setStoreRate(std::clamp(hz, 0, 384000)); }
+int lepp_live_input_rate(LeppRuntime* rt) { auto& b = LiveAudioBus::instance(); return (rt && b.isActive() && !b.hasDirectProducer()) ? (int)b.inputRate() : 0; }

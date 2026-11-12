@@ -172,6 +172,17 @@ public:
     const std::vector<std::shared_ptr<Take>>& takes() const { return m_takes; }   // newest first
     std::shared_ptr<Take> take(int id) const;
     bool deleteTake(int id);
+    // The take editor (Studio): read a track's samples, add edited audio as a
+    // new take in RAM, or put edited audio in place of a track (its clips are
+    // rebuilt on the new audio at the same place, volume, mute, loop and REC).
+    long long takeRead(int id, int track, long long start, long long frames, float* stereoOut) const;
+    // STORE at another rate (0 = as recorded): converted with the engine's best converter.
+    void setStoreRate(int hz) { m_storeRate = hz; }
+    int  storeRate() const { return m_storeRate; }
+    int  m_storeRate = 0;
+    int  takeRate(int id, int track) const;
+    int  takeAddAudio(const std::string& name, int rate, const float* stereo, long long frames, const std::string& info);
+    bool takeReplaceTrack(int id, int track, const float* stereo, long long frames, std::string& err);
     bool saveTrack(int takeId, int track, const std::string& path, lepp_rec::SampleFormat fmt, std::string& err) const;
     // Sums the chosen tracks into one WAV, each starting at its `offset`
     // (frames; the arrangement position, or 0). Negative offsets cut the head.
@@ -185,6 +196,9 @@ public:
     int  arrAddTrack(int takeId, int track, std::string& err);    // clip id, 0 = failed
     int  arrImportWav(const std::string& path, std::string& err); // loads into RAM as a take + clip
     bool arrRemove(int clipId);
+    void arrPlayFrom(long long frame);                            // the whole list, from this timeline frame
+    void arrToggleClip(int clipId);                               // this clip alone: play / pause / resume
+    int  arrSoloClip() const;
     void arrPlay();                                               // from timeline 0
     const std::vector<std::shared_ptr<lepp_rec::Clip>>& arrangement() const { return m_arr; }
     lepp_rec::Clip* clip(int id) const;
@@ -209,7 +223,7 @@ public:
     int  arrSplit(int clip, long long clipFrame, std::string& err);                  // the new right-hand clip, 0 = failed
     bool arrCrop(int clip, long long fromFrame, long long toFrame, std::string& err); // keep only this part
     bool arrCut(int clip, long long fromFrame, long long toFrame, std::string& err);  // take this part out
-    int  arrMerge(const std::vector<int>& clips, std::string& err);                  // one new clip, with gains and effects printed in
+    int arrMerge(const std::vector<int>& clips, std::string& err, bool keepOriginals = false);                  // one new clip, with gains and effects printed in
 
     // ── Export: what the clips really sound like, on its own thread ──────
     // format: 0..4 WAV (LeppSampleFormat), 5 MP3. rate 0 = the recording's own.

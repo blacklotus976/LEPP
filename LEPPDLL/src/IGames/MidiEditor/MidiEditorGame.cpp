@@ -1060,6 +1060,20 @@ private:
 // ───────────────────────── MidiEditorGame ───────────────────────────────────
 
 MidiEditorGame::MidiEditorGame() { m_soundingChannel.fill(-1); }
+
+// ── TEMPORARILY DISABLED (not ready to show yet) ────────────────────────────
+// Both screens refuse to open and say so. Nothing else is removed: set this to
+// false to bring the editor back exactly as it was.
+static constexpr bool kMidiEditorUnderConstruction = true;
+static void showUnderConstruction() {
+    static std::atomic<bool> showing{ false };
+    if (showing.exchange(true)) return;   // one message at a time
+    std::thread([] {
+        MessageBoxW(nullptr, L"Unable to load the MIDI Editor.\n\nIt is under construction by Claude.\nIt will be back soon.",
+                    L"MIDI Editor - under construction", MB_OK | MB_ICONINFORMATION | MB_TOPMOST | MB_SETFOREGROUND);
+        showing.store(false);
+    }).detach();   // never blocks the host's UI or audio
+}
 MidiEditorGame::~MidiEditorGame() { shutdown(); }
 
 // ───────────────────────── the raylib editor window ─────────────────────────
@@ -1091,6 +1105,7 @@ static std::string dllDir() {
 }
 
 bool MidiEditorGame::createRaylibScreen() {
+    if (kMidiEditorUnderConstruction) { showUnderConstruction(); return false; }
     if (m_link && m_link->running.load()) return true;
     destroyRaylibScreen();
     static std::atomic<int> counter{0};
@@ -1310,6 +1325,7 @@ void MidiEditorGame::shutdown() {
 }
 
 bool MidiEditorGame::createScreen() {
+    if (kMidiEditorUnderConstruction) { showUnderConstruction(); return false; }
     if (!m_panel) m_panel = std::make_unique<Panel>(this);
     m_panel->start("MIDI Editor", 1500, 750); // wider default -- the pitch axis now covers all 88 keys
     return true;

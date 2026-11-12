@@ -91,6 +91,10 @@ public:
 
     Mode   mode() const { return m_mode; }
     int    taps() const { return m_taps; }
+    // Files (not live): the first output is the FIRST input sample, exactly --
+    // no built-in delay. Call right after configure(). Outputs then sit at input
+    // times 0, step, 2 step... (the end needs taps of padding to come out).
+    void alignToFirstSample() { if (m_mode != Mode::Bypass) m_pos = (double)m_histLen; }
     double latencySamplesIn() const { return m_mode == Mode::Bypass ? 0.0 : (double)m_taps / 2.0; }
     double latencyMs() const { return 1000.0 * latencySamplesIn() / m_src; }
     double ratio() const { return m_nominalStep * (1.0 + m_trim); }
@@ -165,7 +169,7 @@ public:
     }
 
 private:
-    static constexpr double kMaxTrim = 0.002;   // +-2000 ppm hard ceiling
+    static constexpr double kMaxTrim = 0.01;    // +-10000 ppm hard ceiling (cheap onboard chips run 1500 ppm off: measured on a Realtek)
     static constexpr int    kPhases  = 512;
 
     void appendHistory(const float* in, size_t n) {

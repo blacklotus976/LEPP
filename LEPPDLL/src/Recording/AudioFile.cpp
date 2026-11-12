@@ -3,6 +3,8 @@
 #define NOMINMAX
 #endif
 #include "AudioFile.h"
+#include "LookaheadLimiter.h"
+#include "../LiveClockBridge.h"
 #include <windows.h>
 #include <mfapi.h>
 #include <mfidl.h>
@@ -71,47 +73,46 @@ bool writeMp3File(const std::string& path, const std::vector<float>& stereo, int
     return ok;
 }
 
+// The same look-ahead limiter as the speakers, on a whole file: its 1.5 ms
+// delay is taken back out, so the file stays in time.
 float limitLikeSpeakers(std::vector<float>& s, int rate) {
-    constexpr float kCeiling = 0.98f;
-    const float rel = 1.0f - std::exp(-1.0f / (0.080f * (float)std::max(1, rate)));
-    float g = 1.0f, lowest = 1.0f;
-    for (size_t i = 0; i + 1 < s.size(); i += 2) {
-        float l = s[i], r = s[i + 1];
-        if (!std::isfinite(l)) l = 0.0f;
-        if (!std::isfinite(r)) r = 0.0f;
-        const float peak = std::max(std::fabs(l), std::fabs(r));
-        const float want = peak > kCeiling ? kCeiling / peak : 1.0f;
-        g = want < g ? want : g + (want - g) * rel;
-        if (g > 0.99999f) g = 1.0f;
-        s[i] = l * g; s[i + 1] = r * g;
-        lowest = std::min(lowest, g);
-    }
+    LookaheadLimiter lim;
+    lim.init(rate);
+    const size_t L = (size_t)lim.latency(), frames = s.size() / 2;
+    s.resize(s.size() + 2 * L, 0.0f);                 // flush the last L samples out
+    const float lowest = lim.process(s.data(), frames + L);
+    s.erase(s.begin(), s.begin() + (std::ptrdiff_t)(2 * L));
+    s.resize(2 * frames);
     return lowest;
 }
 
 std::vector<float> resampleStereo(const std::vector<float>& in, int from, int to) {
     if (from == to || from <= 0 || to <= 0) return in;
+    // The engine's own converter (LiveClockBridge, best quality: 24 zero
+    // crossings, measured -90..-147 dB): AVX, a minute of 192 kHz in well under
+    // a second. Its fixed delay (half the filter) is removed, so the file stays
+    // exactly in time. (The old per-sample Kaiser recomputation took minutes.)
     const size_t frames = in.size() / 2;
     const size_t outFrames = (size_t)((double)frames * to / from);
-    std::vector<float> out(outFrames * 2);
-    // Kaiser-windowed sinc, cut just under the lower Nyquist so nothing folds back.
-    const double ratio = (double)to / from, cutoff = std::min(1.0, ratio) * 0.97;
-    const int half = (int)std::ceil(32.0 / std::min(1.0, cutoff));
-    const auto bessel = [](double x) { double s = 1, t = 1; for (int k = 1; k < 24; ++k) { t *= (x / (2.0 * k)) * (x / (2.0 * k)); s += t; } return s; };
-    const double beta = 9.0, denom = bessel(beta), pi = 3.14159265358979323846;
-    for (size_t o = 0; o < outFrames; ++o) {
-        const double pos = (double)o / ratio;
-        const long long c = (long long)std::floor(pos);
-        double l = 0, r = 0;
-        for (long long i = c - half + 1; i <= c + half; ++i) {
-            if (i < 0 || i >= (long long)frames) continue;
-            const double d = pos - (double)i, a = d * cutoff;
-            const double sinc = std::fabs(a) < 1e-9 ? 1.0 : std::sin(pi * a) / (pi * a);
-            const double u = d / half, w = std::fabs(u) >= 1.0 ? 0.0 : bessel(beta * std::sqrt(1.0 - u * u)) / denom;
-            const double k = sinc * w * cutoff;
-            l += in[(size_t)i * 2] * k; r += in[(size_t)i * 2 + 1] * k;
+    constexpr size_t kChunk = 4096;
+    LiveClockBridge bl, br;
+    bl.configure(from, to, 24, kChunk, false); br.configure(from, to, 24, kChunk, false);
+    bl.alignToFirstSample(); br.alignToFirstSample();   // output 0 = input sample 0: the file stays exactly in time
+    const size_t drop = 0;
+    const size_t pad = (size_t)bl.taps() + 16;
+    std::vector<float> L(kChunk), R(kChunk), oL(bl.maxOut(kChunk) + 16), oR(oL.size());
+    std::vector<float> out(outFrames * 2, 0.0f);
+    size_t made = 0, written = 0;
+    for (size_t at = 0; at < frames + pad && written < outFrames; at += kChunk) {
+        const size_t n = std::min(kChunk, frames + pad - at);
+        for (size_t i = 0; i < n; ++i) { const size_t f = at + i; L[i] = f < frames ? in[2 * f] : 0.0f; R[i] = f < frames ? in[2 * f + 1] : 0.0f; }
+        const size_t gl = bl.process(L.data(), n, oL.data()), gr = br.process(R.data(), n, oR.data());
+        const size_t g = std::min(gl, gr);
+        for (size_t i = 0; i < g; ++i, ++made) {
+            if (made < drop) continue;
+            if (written >= outFrames) break;
+            out[2 * written] = oL[i]; out[2 * written + 1] = oR[i]; ++written;
         }
-        out[o * 2] = (float)l; out[o * 2 + 1] = (float)r;
     }
     return out;
 }

@@ -78,6 +78,7 @@ public:
     std::atomic<bool>       m_openUi{ false };
 
     void restartStream();
+    std::atomic<int>  m_captureFormat{ 0 };   // 0 auto, 1 f32, 2 i32, 3 i24-in-32, 4 i24, 5 i16
 
     // ── IVisualizable ────────────────────────────────────────────────────────
     bool createScreen() override;

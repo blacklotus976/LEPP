@@ -688,6 +688,18 @@ void drawEq() {
         const Vector2 c{ rack.x + rack.width - 150 + ((int)k % 2) * 90.f, yy + ((int)k / 2) * 100.f };
         control(shape[k], c, plate, 22);
     }
+    // HUM remover: the empty column under the title (mains frequency + how many multiples)
+    {
+        std::vector<int> hum;
+        for (int i = 0; i < g->paramCount; ++i) if (std::strcmp(g->params[i].group, "HUM") == 0) hum.push_back(i);
+        if (!hum.empty()) {
+            const Rectangle box{ rack.x + 40, rack.y + 230, 130, 260 };
+            DrawRectangleRounded(box, 0.08f, 6, rgb(185, 187, 192));
+            DrawRectangleRoundedLinesEx(box, 0.08f, 6, 1.5f, rgb(120, 120, 126));
+            text("HUM REMOVER", box.x + box.width * 0.5f, box.y + 10, 12, rgb(40, 40, 46));
+            for (size_t k = 0; k < hum.size(); ++k) control(hum[k], Vector2{ box.x + box.width * 0.5f, box.y + 70 + (float)k * 110.f }, plate, 22);
+        }
+    }
     for (Vector2 c : { Vector2{ rack.x + 34, rack.y + 14 }, Vector2{ rack.x + rack.width - 34, rack.y + 14 },
                        Vector2{ rack.x + 34, rack.y + rack.height - 14 }, Vector2{ rack.x + rack.width - 34, rack.y + rack.height - 14 } }) screw(c);
 }

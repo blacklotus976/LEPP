@@ -190,6 +190,23 @@ struct Track {
         if (!v.empty() && std::all_of(v.begin(), v.end(), [](float x) { return x == 0.0f; })) std::vector<float>().swap(v);
     }
     // Stopped takes only: what arrived `n` frames late moves back into time. The length stays.
+    // Places where the sound sat FLAT at a high level for 4+ samples: clipped
+    // before it got here (the sound card's converter, or 16/24-bit). A wave
+    // that is only over 1.0 in float is not counted: it is not damaged.
+    size_t flatTops() const {
+        size_t runs = 0;
+        for (int ch = 0; ch < 2; ++ch) {
+            int len = 0; float prev = 0.0f;
+            for (size_t f = 0; f < frames; ++f) {
+                const float x = sample(f, ch);
+                const bool flat = std::fabs(x) >= 0.98f && std::fabs(x - prev) < 1e-6f;
+                len = flat ? len + 1 : 0;
+                if (len == 3) ++runs;   // 4 equal samples in a row
+                prev = x;
+            }
+        }
+        return runs;
+    }
     void moveEarlier(size_t n) {
         std::lock_guard<std::mutex> lk(m);
         if (n == 0 || frames == 0) return;
@@ -436,6 +453,7 @@ public:
     std::atomic<bool>  enabled{false};
     std::atomic<float> bpm{100.0f};
     std::atomic<int>   beatsPerBar{4};
+    std::atomic<uint32_t> accents{1u};       // bit k = beat k of the bar is accented (high click). Default: beat 1
     std::atomic<float> gain{0.5f};
     std::atomic<long long> anchorFrame{0};   // a downbeat (beat 0 of a bar)
     std::atomic<int>   lastBeat{-1};          // beat-in-bar of the last block, -1 = off
@@ -460,7 +478,7 @@ public:
             const long long beat = (long long)std::floor(t / fpb);
             const double inBeat = t - (double)beat * fpb;
             if (inBeat >= clickLen) continue;
-            const bool down = (beat % bpb) == 0;
+            const bool down = ((accents.load(std::memory_order_relaxed) >> (beat % bpb)) & 1u) != 0;
             const double f = down ? 1760.0 : 1180.0;
             const double env = std::exp(-inBeat / (0.006 * sr));
             const float s = (float)(std::sin(6.283185307 * f * inBeat / sr) * env) * g * (down ? 1.0f : 0.7f);
@@ -567,15 +585,18 @@ public:
         setTracks({t});
         return true;
     }
-    void play()                   { resetFx(); m_startAt.store(-1); m_pos.store(0); m_playing.store(true); }
+    void play()                   { resetFx(); m_startAt.store(-1); m_pos.store(0); m_ramp.store(kRamp); m_playing.store(true); }   // from the start: no fade (keeps the first attack)
     void startAt(long long frame) { resetFx(); m_pos.store(0); m_startAt.store(frame); m_playing.store(true); }
     void stop()                   { m_playing.store(false); }
+    void playFrom(long long f)    { resetFx(); m_startAt.store(-1); m_pos.store(std::max<long long>(0, f)); m_ramp.store(f > 0 ? 0 : kRamp); m_playing.store(true); }   // mid-way: a 2 ms fade-in
+    void resume()                 { m_startAt.store(-1); m_playing.store(true); }   // pause = stop(); the position stays
+    std::atomic<int> soloClip{0};   // not recording: only this clip plays (its MUTE ignored: you asked for it). 0 = the whole list
     bool playing() const          { return m_playing.load(); }
     bool hasTracks() const {
         std::lock_guard<std::mutex> lk(m_swap);
         auto p = m_pending ? m_pending : m_active;
         if (!p) return false;
-        for (auto& c : *p) if (!c->muted.load()) return true;
+        for (auto& c : *p) if (!c->muted.load() || c->intoTake.load()) return true;   // muted but REC: still written
         return false;
     }
     long long position() const    { return m_pos.load(); }
@@ -587,7 +608,7 @@ public:
         if (p) for (auto& c : *p) len = std::max<long long>(len, c->offset.load() + c->length());
         return len;
     }
-    void seek(long long f) { resetFx(); m_pos.store(std::max<long long>(0, f)); }
+    void seek(long long f) { resetFx(); m_pos.store(std::max<long long>(0, f)); m_ramp.store(0); }   // a jump fades in over 2 ms (no click)
     std::atomic<float> gain{1.0f};
     // Into a take's Mix: 0 none, 1 every clip, 2 the clips ticked "record".
     std::atomic<int> intoMode{0};
@@ -615,9 +636,22 @@ public:
         const long long p = m_pos.load(std::memory_order_relaxed);   // timeline frame at buf[m_first]
         const long long n = (long long)(frames - m_first);
         const float master = gain.load(std::memory_order_relaxed);
+        const int solo = soloClip.load(std::memory_order_relaxed);
+        const long long rampAt = m_ramp.load(std::memory_order_relaxed);
+        // MUTE only silences the speakers: a muted clip with REC on was added for the
+        // take to capture, and is taken back out here, after the capture.
+        if (!intoTakePart && m_undoUsed) {
+            for (size_t i = 0; i < frames * 2; ++i) buf[i] -= m_undo[i];
+            m_undoUsed = false;
+        }
         for (const auto& c : *m_active) {
+            if (solo != 0 && c->id != solo) continue;
             const bool in = mode == 1 || (mode == 2 && c->intoTake.load(std::memory_order_relaxed));
-            if (in != intoTakePart || c->muted.load(std::memory_order_relaxed)) continue;
+            if (in != intoTakePart) continue;
+            const bool mutedNow = c->muted.load(std::memory_order_relaxed) && solo == 0;
+            const bool undo = mutedNow && intoTakePart && frames <= kUndoFrames;
+            if (mutedNow && !undo) continue;
+            if (undo && !m_undoUsed) { std::fill(m_undo.begin(), m_undo.begin() + (std::ptrdiff_t)(frames * 2), 0.0f); m_undoUsed = true; }
             const long long len = c->length(), off = c->offset.load(std::memory_order_relaxed);
             if (len <= 0) continue;
             const bool loop = c->loop.load(std::memory_order_relaxed);
@@ -648,7 +682,10 @@ public:
                     if (++local >= len && loop) local = 0;
                 }
                 if (hasFx) c->fx.process(m_scratch, k);
+                if (rampAt < kRamp)   // just after a start or a jump: fade in (sample index relative to the jump)
+                    for (size_t j = 0; j < k; ++j) { const long long q = rampAt + (long long)(i + j - m_first); if (q < kRamp) { const float r = (float)std::max<long long>(q, 0) / (float)kRamp; m_scratch[2 * j] *= r; m_scratch[2 * j + 1] *= r; } }
                 for (size_t j = 0; j < k; ++j) { buf[2 * (i + j)] += m_scratch[2 * j] * g; buf[2 * (i + j) + 1] += m_scratch[2 * j + 1] * g; }
+                if (undo) for (size_t j = 0; j < k; ++j) { m_undo[2 * (i + j)] += m_scratch[2 * j] * g; m_undo[2 * (i + j) + 1] += m_scratch[2 * j + 1] * g; }
                 i += k;
                 if (!loop && local >= len + tail) break;
             }
@@ -659,11 +696,15 @@ public:
         const long long p = m_pos.load(std::memory_order_relaxed), n = (long long)(frames - m_first);
         long long last = 0;
         bool anyLoop = false;
+        const int solo = soloClip.load(std::memory_order_relaxed);
+        const bool writing = intoMode.load(std::memory_order_relaxed) != 0;
         for (const auto& c : *m_active) {
-            anyLoop = anyLoop || (c->loop.load(std::memory_order_relaxed) && !c->muted.load(std::memory_order_relaxed));
+            if (solo != 0 && c->id != solo) continue;
+            anyLoop = anyLoop || (c->loop.load(std::memory_order_relaxed) && (solo != 0 || !c->muted.load(std::memory_order_relaxed) || (writing && c->intoTake.load(std::memory_order_relaxed))));
             last = std::max(last, c->offset.load(std::memory_order_relaxed) + c->length() + c->tailFrames());
         }
         m_pos.store(p + n, std::memory_order_relaxed);
+        { const long long r = m_ramp.load(std::memory_order_relaxed); if (r < kRamp) m_ramp.store(r + n, std::memory_order_relaxed); }
         if (!anyLoop && p + n >= last) m_playing.store(false, std::memory_order_relaxed);
     }
     static float edgeGain(long long local, long long len) {   // a cut never clicks
@@ -674,6 +715,11 @@ public:
 private:
     static constexpr size_t kChunk = 1024;
     static constexpr long long kEdge = 96;
+    static constexpr long long kRamp = 96;              // 2 ms at 48 kHz: the fade-in after a start or a jump
+    std::atomic<long long> m_ramp{ kRamp };
+    static constexpr size_t kUndoFrames = 32768;
+    std::vector<float> m_undo = std::vector<float>(kUndoFrames * 2, 0.0f);
+    bool m_undoUsed = false;
     void resetFx() {
         std::lock_guard<std::mutex> lk(m_swap);
         auto p = m_pending ? m_pending : m_active;

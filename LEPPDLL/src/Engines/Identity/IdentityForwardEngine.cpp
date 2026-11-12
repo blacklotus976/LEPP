@@ -161,11 +161,15 @@ void IdentityForwardEngine::renderBuffer(float* output, size_t frameCount, long 
     // AVX‑accelerated mono → stereo expansion (live passthrough)
     size_t i = 0;
     for (; i + 7 < frameCount; i += 8) {
+        // unpacklo/hi work inside each 128-bit half: lo = a0a0 a1a1 | a4a4 a5a5,
+        // hi = a2a2 a3a3 | a6a6 a7a7. Storing them as they are put the samples in
+        // the order 0 1 4 5 2 3 6 7 -- a scrambled wave = harsh fizz on every note
+        // (silence stayed silent). The two halves are put back in order first.
         __m256 mono = _mm256_loadu_ps(&monoScratch[i]);
         __m256 lo = _mm256_unpacklo_ps(mono, mono);
         __m256 hi = _mm256_unpackhi_ps(mono, mono);
-        _mm256_storeu_ps(&output[2 * i], lo);
-        _mm256_storeu_ps(&output[2 * i + 8], hi);
+        _mm256_storeu_ps(&output[2 * i],     _mm256_permute2f128_ps(lo, hi, 0x20));   // a0a0 a1a1 a2a2 a3a3
+        _mm256_storeu_ps(&output[2 * i + 8], _mm256_permute2f128_ps(lo, hi, 0x31));   // a4a4 a5a5 a6a6 a7a7
     }
     for (; i < frameCount; ++i) {
         float s = monoScratch[i];

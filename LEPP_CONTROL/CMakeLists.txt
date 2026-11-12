@@ -70,3 +70,7 @@ target_link_options(LEPP_Studio PRIVATE /DELAYLOAD:lepp.dll)
 target_include_directories(LEPP_Studio PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/src/Studio
     ${CMAKE_CURRENT_SOURCE_DIR}/src/ControlPanel)
+
+# --- lepp_soak.exe: the overnight hardware test (see tests/SOAK_TEST.md).
+add_executable(lepp_soak src/Soak/SoakMain.cpp)
+target_link_libraries(lepp_soak PRIVATE lepp)

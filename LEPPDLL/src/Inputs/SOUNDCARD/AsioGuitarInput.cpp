@@ -3,6 +3,8 @@
 #include "AsioShared.h"
 #include "ASIO/host/asiodrivers.h"
 #include "LiveAudioBus.h"
+#include "AsioAPI.h"
+#include "../../AudioAPIs/AudioApiSettingsPanel.h"
 #include <iostream>
 #include <algorithm>
 #include <cctype>
@@ -20,11 +22,12 @@ ASIOCallbacks   g_callbacks;
 }
 
 AsioGuitarInput::AsioGuitarInput() = default;
-AsioGuitarInput::~AsioGuitarInput() { stop(); }
+AsioGuitarInput::~AsioGuitarInput() { m_panel.reset(); stop(); }
 
 bool AsioGuitarInput::init(const std::map<std::string, std::string>& params) {
     auto get = [&](const char* k, const std::string& d) { auto it = params.find(k); return it != params.end() ? it->second : d; };
-    m_driverName = get("driver_name", "ASIO 2.0 - ESI UGM192");
+    m_params = params;
+    m_driverName = get("driver_name", "auto");   // auto = the hardware's own driver (never ASIO4ALL / FlexASIO)
     m_rateParam  = lowerStr(get("sample_rate", "device"));
     try { m_requestedBuffer = std::max(0L, std::stol(get("buffer_size", "0"))); } catch (...) { m_requestedBuffer = 0; }
     const std::string ch = lowerStr(get("input_channel", "auto"));
@@ -66,6 +69,13 @@ void AsioGuitarInput::driverThread(void* openedEvent, bool* openedOk) {
             HANDLE h = (HANDLE)m_wake;
             const DWORD r = MsgWaitForMultipleObjects(1, &h, FALSE, 200, QS_ALLINPUT);
             if (r == WAIT_OBJECT_0 + 1) { MSG msg; while (PeekMessageW(&msg, nullptr, 0, 0, PM_REMOVE)) { TranslateMessage(&msg); DispatchMessageW(&msg); } }
+            if (m_resetReq.exchange(false) && !m_quit.load()) {
+                // What the driver asked for: stop, close and open it again with its new settings.
+                if (m_wake) ResetEvent((HANDLE)m_wake);
+                closeDriver();
+                Sleep(50);
+                if (!openDriver()) std::cerr << "[AsioGuitarInput] the driver did not come back after its reset request" << std::endl;
+            }
         }
     }
     closeDriver();
@@ -80,10 +90,14 @@ bool AsioGuitarInput::openDriver() {
     }
     auto fail = [&](const std::string& why) { std::cerr << "[AsioGuitarInput] " << why << std::endl; return false; };
 
-    if (!loadAsioDriver(const_cast<char*>(m_driverName.c_str()))) {
+    std::string drv = m_driverName;
+    if (drv.empty() || lowerStr(drv) == "auto") drv = AsioAPI::autoDriver();
+    if (drv.empty() || !loadAsioDriver(const_cast<char*>(drv.c_str()))) {
         AsioShared::releaseDriver(2);
-        return fail("could not load driver '" + m_driverName + "'");
+        m_status = "could not load ASIO driver '" + drv + "'";
+        return fail(m_status);
     }
+    m_openedDriver = drv;
     m_driverLoaded = true;
     ASIODriverInfo info = {0};
     info.asioVersion = 2;
@@ -148,7 +162,14 @@ bool AsioGuitarInput::openDriver() {
 
     long inLat = 0, outLat = 0;
     ASIOGetLatencies(&inLat, &outLat);
-    std::cout << "[AsioGuitarInput] '" << m_driverName << "' " << (int)m_rate << " Hz, buffer " << m_bufferSize
+    {
+        char st[200];
+        const long ty = m_types[0];
+        const char* fmt = ty == ASIOSTFloat32LSB ? "32-bit float" : ty == ASIOSTInt32LSB ? "32-bit int" : ty == ASIOSTInt32LSB24 ? "24-bit in 32" : ty == ASIOSTInt24LSB ? "24-bit packed" : ty == ASIOSTInt16LSB ? "16-bit" : "other";
+        snprintf(st, sizeof st, "%s: %d Hz, %s (set by the driver), buffer %ld frames, input latency %.1f ms", m_openedDriver.c_str(), (int)m_rate, fmt, m_bufferSize, 1000.0 * inLat / m_rate);
+        m_status = st;
+    }
+    std::cout << "[AsioGuitarInput] '" << m_openedDriver << "' " << (int)m_rate << " Hz, buffer " << m_bufferSize
               << " fr, input latency " << (1000.0 * inLat / m_rate) << " ms, channel "
               << (m_inputMode < 0 ? "auto" : std::to_string(m_inputMode + 1)) << " -> LiveAudioBus" << std::endl;
     return true;
@@ -194,7 +215,14 @@ void AsioGuitarInput::cbSampleRateChanged(double rate) {
     std::cerr << "[AsioGuitarInput] driver rate changed to " << rate << " Hz" << std::endl;
     LiveAudioBus::instance().setInputRate(rate);   // the bus re-converts; nothing to restart
 }
-long AsioGuitarInput::cbMessage(long selector, long value, void*, double*) { return AsioShared::hostMessage(selector, value); }
+long AsioGuitarInput::cbMessage(long selector, long value, void*, double*) {
+    if ((selector == kAsioResetRequest || selector == kAsioResyncRequest) && s_self) {
+        s_self->m_resetReq.store(true);                       // done on the driver thread, never inside this callback
+        if (s_self->m_wake) SetEvent((HANDLE)s_self->m_wake);
+        return 1L;
+    }
+    return AsioShared::hostMessage(selector, value);
+}
 
 std::any AsioGuitarInput::passInfo() const {
     std::map<std::string, std::string> info;
@@ -204,3 +232,51 @@ std::any AsioGuitarInput::passInfo() const {
     info["buffer"] = std::to_string(m_bufferSize);
     return info;
 }
+
+// ── Settings screen ─────────────────────────────────────────────────────
+void AsioGuitarInput::restartWith(const std::map<std::string, std::string>& params) {
+    std::lock_guard<std::mutex> lk(m_restartMx);   // the screen thread; never the audio or driver thread
+    stop();
+    init(params);
+    start();
+}
+bool AsioGuitarInput::createScreen() {
+    if (m_panel) return false;
+    auto cur = [&](const char* k, const std::string& d) { auto it = m_params.find(k); return it != m_params.end() ? it->second : d; };
+    using F = AudioApiSettingsPanel::Field;
+    F drv{ "driver_name", "ASIO driver", "auto = the hardware's own driver (never ASIO4ALL / FlexASIO)." };
+    drv.values = { "auto" }; drv.labels = { "auto (hardware driver)" };
+    for (const auto& d : AsioAPI::installedDrivers()) { drv.values.push_back(d); drv.labels.push_back(d); }
+    AudioApiSettingsPanel::select(drv, cur("driver_name", "auto"));
+    F sr{ "sample_rate", "Sample rate", "The rate the card records at. device = whatever the card is set to. Any rate works: it is converted to LEPP's Out rate." };
+    sr.values = { "device", "44100", "48000", "88200", "96000", "176400", "192000" };
+    sr.labels = { "Card's own rate", "44100 Hz", "48000 Hz", "88200 Hz", "96000 Hz", "176400 Hz", "192000 Hz" };
+    AudioApiSettingsPanel::select(sr, cur("sample_rate", "device"));
+    F buf{ "buffer_size", "Buffer (frames)", "Smaller = less delay. 0 = the driver's own setting. Raise it if the status shows gaps." };
+    buf.values = { "0", "32", "48", "64", "96", "128", "192", "256", "512", "1024", "2048" };
+    buf.labels = { "Driver default", "32", "48", "64", "96", "128", "192", "256", "512", "1024", "2048" };
+    AudioApiSettingsPanel::select(buf, cur("buffer_size", "0"));
+    F ch{ "input_channel", "Guitar input", "Which input the guitar is in. auto = the louder one (switches only on a clear 6 dB winner)." };
+    ch.values = { "auto", "1", "2" }; ch.labels = { "auto", "Input 1", "Input 2" };
+    AudioApiSettingsPanel::select(ch, cur("input_channel", "auto"));
+    F gain{ "input_gain_db", "Gain (dB)", "Digital gain after the card. It cannot undo clipping inside the card." };
+    gain.values = { "-12", "-6", "0", "6", "12", "18", "24" }; gain.labels = gain.values;
+    AudioApiSettingsPanel::select(gain, cur("input_gain_db", "0"));
+    m_panel = std::make_unique<AudioApiSettingsPanel>("AsioGuitarInput", std::vector<F>{ drv, sr, buf, ch, gain }, [this] {
+        auto& bus = LiveAudioBus::instance();
+        char b[220]; std::vector<std::string> st{ m_status };
+        snprintf(b, sizeof b, "into LEPP: %.0f Hz -> %.0f Hz, %s, drift %+.0f ppm", bus.inputRate(), bus.outputRate(), bus.converterMode() == 2 ? "converting the rate" : "same rate, drift corrected", bus.driftPpm());
+        st.push_back(b);
+        snprintf(b, sizeof b, "gaps %llu (missing %llu samples), dropped %llu, latency skips %llu", (unsigned long long)bus.underrunEvents(), (unsigned long long)bus.underrunCount(), (unsigned long long)bus.dropCount(), (unsigned long long)bus.capSkipCount());
+        st.push_back(b);
+        return st; });
+    m_panel->setInputMode("INPUT_MODES", "guitar input settings (ASIO)", [this] {
+        auto p = m_params;
+        AudioApiSettings::applyTo("INPUT_MODES", "AsioGuitarInput", p);
+        restartWith(p);
+        AudioApiSettings::setStatus(m_running ? "Applied." : m_status);
+    });
+    m_panel->start("ASIO guitar input", 820, 400);
+    return true;
+}
+void AsioGuitarInput::destroyScreen() { m_panel.reset(); }

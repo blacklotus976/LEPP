@@ -1004,6 +1004,7 @@ bool Runtime::startTake(lepp_rec::SampleFormat fmt, int countInBars, bool stems,
                 std::to_string(m_metronome->beatsPerBar.load()) + "/bar";
     if (countInBars > 0) info += ", count-in " + std::to_string(countInBars) + " bar(s)";
     if (m_looper->state() != lepp_rec::Looper::State::Empty) info += ", looper running (in the mix)";
+    m_takePlayer->soloClip.store(0);
     if (overdub > 0) arrChanged();   // the arrangement is the base
     const bool base = overdub > 0 && m_takePlayer->hasTracks();
     if (base) info += overdub == 3 ? ", overdub (ticked clips in the mix)" : overdub == 2 ? ", overdub WITH the base in the mix" : ", overdub (base heard, not recorded)";
@@ -1039,10 +1040,12 @@ void Runtime::stopTake() {
     if (mixTrack && cardTrack) {
         // Input arrives later than what was playing: put it back in time, then into the Mix.
         const int sr = std::max(1, cardTrack->sampleRate);
-        cardTrack->moveEarlier((size_t)std::max(0.0f, m_card->latencyMs.load()) * (size_t)sr / 1000);
+        cardTrack->moveEarlier((size_t)((std::max(0.0f, m_card->latencyMs.load()) + m_card->bufferMs()) * sr / 1000.0));   // the ring's margin too
         mixTrack->addFrom(*cardTrack);
         const uint64_t lost = m_card->lostFrames() - m_cardLostAtStart;
         if (lost && !m_takes.empty()) m_takes.front()->info += ", WARNING: sound card lost " + std::to_string(lost) + " frames";
+        const size_t flat = cardTrack->flatTops();
+        if (flat && !m_takes.empty()) m_takes.front()->info += ", CLIPPED at the input " + std::to_string(flat) + " times (turn the guitar down)";
     }
     m_mainMix->ram.stop();
     for (auto& g : m_groups) g->mix->ram.stop();
@@ -1121,8 +1124,12 @@ bool Runtime::saveTrack(int takeId, int track, const std::string& path, lepp_rec
         for (size_t i = 0; i < tr.frames; ++i) { data[2 * i] = tr.sample(i, 0); data[2 * i + 1] = tr.sample(i, 1); }
         notes = tr.notes;
     }
-    const float lowest = lepp_rec::limitLikeSpeakers(data, tr.sampleRate);
-    if (!writeWav(path, data, tr.sampleRate, fmt, err)) return false;
+    // Another rate asked for at STORE: converted here (the take in RAM stays as recorded).
+    int rate = tr.sampleRate;
+    if (m_storeRate > 0 && m_storeRate != rate) { data = lepp_rec::resampleStereo(data, rate, m_storeRate); rate = m_storeRate; }
+    // A float file holds the real levels (over full scale too): only integer files are limited.
+    const float lowest = lepp_rec::isFloat(fmt) ? 1.0f : lepp_rec::limitLikeSpeakers(data, rate);
+    if (!writeWav(path, data, rate, fmt, err)) return false;
     // The log: what this is, how it was made, and its notes (seconds from the start).
     std::ofstream log(withoutWav(path) + ".txt");
     if (log.is_open()) {
@@ -1157,7 +1164,8 @@ bool Runtime::mixdown(const std::vector<MixSel>& sel, const std::string& path, l
         names += "  " + t->stamp + "  " + tr.name + "  at " + std::to_string((double)m.offset / tr.sampleRate) + " s\n";
     }
     if (sr == 0) { err = "Nothing selected."; return false; }
-    const float lowest = lepp_rec::limitLikeSpeakers(sum, sr);
+    if (m_storeRate > 0 && m_storeRate != sr) { sum = lepp_rec::resampleStereo(sum, sr, m_storeRate); sr = m_storeRate; }   // STORE at another rate
+    const float lowest = lepp_rec::isFloat(fmt) ? 1.0f : lepp_rec::limitLikeSpeakers(sum, sr);   // float keeps the real levels
     float peak = 0.0f;
     for (float v : sum) peak = std::max(peak, std::fabs(v));
     if (!writeWav(path, sum, sr, fmt, err)) return false;
@@ -1178,6 +1186,7 @@ bool Runtime::playTracks(const std::vector<std::pair<int, int>>& sel) {
             list.push_back(t->tracks[(size_t)idx]);
     }
     const bool any = !list.empty();
+    m_takePlayer->soloClip.store(0);
     m_takePlayer->setTracks(std::move(list));
     return any;
 }
@@ -1227,9 +1236,31 @@ bool Runtime::arrRemove(int clipId) {
     return true;
 }
 
+void Runtime::arrToggleClip(int id) {
+    if (isRecording()) return;
+    auto* c = clip(id);
+    if (!c) return;
+    auto& p = *m_takePlayer;
+    if (p.soloClip.load() == id && p.playing()) { p.stop(); return; }
+    const long long start = c->offset.load(), pos = p.position();
+    if (p.soloClip.load() == id && pos > start && (c->loop.load() || pos < start + c->length())) { p.resume(); return; }
+    arrChanged();
+    p.intoMode.store(0);
+    p.soloClip.store(id);
+    p.playFrom(start);
+}
+int Runtime::arrSoloClip() const { return m_takePlayer->soloClip.load(); }
+void Runtime::arrPlayFrom(long long frame) {
+    if (isRecording()) return;
+    arrChanged();
+    m_takePlayer->soloClip.store(0);
+    m_takePlayer->intoMode.store(0);
+    m_takePlayer->playFrom(frame);
+}
 void Runtime::arrPlay() {
     if (isRecording()) return;
     arrChanged();
+    m_takePlayer->soloClip.store(0);
     m_takePlayer->intoMode.store(0);
     m_takePlayer->play();
 }
@@ -1410,7 +1441,7 @@ void printJob(Job& job, std::vector<float>& sum) {
 }
 } // namespace
 
-int Runtime::arrMerge(const std::vector<int>& clips, std::string& err) {
+int Runtime::arrMerge(const std::vector<int>& clips, std::string& err, bool keepOriginals) {
     if (clips.size() < 2) { err = "Tick at least two clips to merge."; return 0; }
     long long start = LLONG_MAX;
     std::vector<RenderJob> jobs;
@@ -1445,7 +1476,7 @@ int Runtime::arrMerge(const std::vector<int>& clips, std::string& err) {
     t->info = "merged from " + names;
     t->tracks.push_back(tr);
     m_takes.insert(m_takes.begin(), t);
-    for (const int id : clips) arrRemove(id);
+    if (!keepOriginals) for (const int id : clips) arrRemove(id);
     const int nid = arrAddTrack(t->id, 0, err);
     if (auto* c = clip(nid)) c->offset.store(start);
     return nid;
@@ -1475,7 +1506,7 @@ bool Runtime::arrExport(const std::vector<int>& clips, const std::string& path, 
         int out = rate > 0 ? rate : from;
         if (format == 5 && out != 44100 && out != 48000) out = out % 11025 == 0 ? 44100 : 48000;   // what MP3 allows
         if (out != from) sum = lepp_rec::resampleStereo(sum, from, out);
-        const float lowest = lepp_rec::limitLikeSpeakers(sum, out);
+        const float lowest = (format == 3 || format == 4) ? 1.0f : lepp_rec::limitLikeSpeakers(sum, out);   // float keeps the real levels
         float peak = 0.0f;
         for (const float v : sum) peak = std::max(peak, std::fabs(v));
         std::string e;
@@ -1741,4 +1772,62 @@ void Runtime::rebuildGroupsForRate() {
     }
 }
 
+} // namespace lepp
+
+namespace lepp {
+// ── The take editor ──────────────────────────────────────────────────────
+long long Runtime::takeRead(int id, int track, long long start, long long frames, float* out) const {
+    auto t = take(id);
+    if (!t || track < 0 || track >= (int)t->tracks.size() || !t->tracks[(size_t)track] || !out) return 0;
+    const auto& tr = *t->tracks[(size_t)track];
+    std::lock_guard<std::mutex> lk(tr.m);
+    start = std::max<long long>(0, start);
+    const long long n = std::max<long long>(0, std::min<long long>(frames, (long long)tr.frames - start));
+    for (long long i = 0; i < n; ++i) { out[2 * i] = tr.sample((size_t)(start + i), 0); out[2 * i + 1] = tr.sample((size_t)(start + i), 1); }
+    return n;
+}
+int Runtime::takeRate(int id, int track) const {
+    auto t = take(id);
+    return (t && track >= 0 && track < (int)t->tracks.size() && t->tracks[(size_t)track]) ? t->tracks[(size_t)track]->sampleRate : 0;
+}
+int Runtime::takeAddAudio(const std::string& name, int rate, const float* st, long long frames, const std::string& info) {
+    if (!st || frames <= 0 || rate <= 0) return 0;
+    auto tr = std::make_shared<lepp_rec::Track>();
+    tr->name = name; tr->sampleRate = rate;
+    tr->append(st, (size_t)frames);
+    tr->finished.store(true);
+    auto t = std::make_shared<Take>();
+    t->id = m_nextTakeId++;
+    { std::time_t now = std::time(nullptr); std::tm tm{}; localtime_s(&tm, &now); char b[32]; std::strftime(b, sizeof(b), "%Y%m%d_%H%M%S", &tm); t->stamp = b; }
+    t->info = info;
+    t->tracks.push_back(tr);
+    m_takes.insert(m_takes.begin(), t);
+    return t->id;
+}
+bool Runtime::takeReplaceTrack(int id, int track, const float* st, long long frames, std::string& err) {
+    auto t = take(id);
+    if (!t || track < 0 || track >= (int)t->tracks.size() || !t->tracks[(size_t)track]) { err = "No such track."; return false; }
+    if (!st || frames <= 0) { err = "Nothing left to keep."; return false; }
+    const auto& old = t->tracks[(size_t)track];
+    auto tr = std::make_shared<lepp_rec::Track>();
+    tr->name = old->name; tr->sampleRate = old->sampleRate; tr->sourcePath = old->sourcePath;
+    tr->append(st, (size_t)frames);
+    tr->finished.store(true);
+    // the clips made from it: remember them, remove them, rebuild them on the new audio
+    struct Was { long long offset; float gain; bool muted, loop, into; };
+    std::vector<int> ids; std::vector<Was> was;
+    for (const auto& c : m_arr)
+        if (c && c->takeId == id && c->trackIndex == track) {
+            ids.push_back(c->id);
+            was.push_back({ c->offset.load(), c->gain.load(), c->muted.load(), c->loop.load(), c->intoTake.load() });
+        }
+    for (const int c : ids) arrRemove(c);
+    t->tracks[(size_t)track] = tr;   // old clips held their own reference; they are gone now
+    for (const auto& w : was) {
+        const int nid = arrAddTrack(id, track, err);
+        if (auto* c = clip(nid)) { c->offset.store(w.offset); c->gain.store(w.gain); c->muted.store(w.muted); c->loop.store(w.loop); c->intoTake.store(w.into); }
+    }
+    arrChanged();
+    return true;
+}
 } // namespace lepp

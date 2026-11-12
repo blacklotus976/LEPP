@@ -3,7 +3,8 @@
 // amp, now its own ISoundEffect so it can sit BEFORE the amp (shape what hits
 // the preamp: tighten lows before distortion) and/or AFTER it (studio polish).
 //
-//   in -> high-pass (off/20..400 Hz, 24 dB/oct) -> 10 constant-Q peaking bands
+//   in -> high-pass (off/20..400 Hz, 24 dB/oct) -> HUM notches (off / 50 / 60 Hz
+//      and its harmonics, each ~3 Hz wide) -> 10 constant-Q peaking bands
 //      (31 Hz .. 16 kHz, +-15 dB) -> low-pass (off/2..20 kHz) -> output gain -> out
 //
 // Bands at exactly 0 dB are skipped (bit-identical bypass, zero CPU). Knob
@@ -54,6 +55,11 @@ private:
     float m_lpHz = 0.f;                     // 0 = off
     float m_outDb = 0.f;
     float m_on = 1.f;                       // 0 = whole EQ bypassed
+    float m_humSel = 0.f;                   // HUM: 0 off, 1 = 50 Hz mains, 2 = 60 Hz mains
+    float m_humHarm = 6.f;                  // how many multiples of it to remove (1..10)
+    static constexpr int kMaxHum = 10;
+    Biquad m_notchL[kMaxHum], m_notchR[kMaxHum];
+    int m_notchN = 0, m_notchWasN = 0;
     float m_onMix = 1.f;                    // what is heard: 0 dry .. 1 EQ, follows m_on over 12 ms
     std::vector<float> m_dry;
     bool m_inFade = false;                  // the fade runs the EQ once inside itself               // the dry copy while it fades

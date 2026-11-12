@@ -19,6 +19,9 @@
 #include "dr_wav.h"
 #include "Looper.h"
 #include "WavFormat.h"
+#include "Recording/LookaheadLimiter.h"
+#include "Recording/InputClock.h"
+#include "LiveClockBridge.h"
 #include "Studio.h"
 
 
@@ -225,11 +228,28 @@ public:
 
 private:
     void renderLocked(float* outputBuffer, unsigned long frameCount);
+    void renderEngine(float* outputBuffer, unsigned long frameCount);   // the engine on ITS clock (the input card's)
+    // The one clock correction, at the very end (see InputClock.h).
+    LiveClockBridge m_outConvL, m_outConvR;
+    DriftController m_outDrift;
+    std::vector<float> m_engBuf, m_convInL, m_convInR, m_convOutL, m_convOutR;
+    int m_outConvRate = 0, m_lastOwner = 0;
+    uint64_t m_lastPulls = 0;
+    int m_ownerQuiet = 0, m_cardQuiet = 1000, m_busQuiet = 1000;
+    uint64_t m_lastCardAlive = 0, m_lastBusAlive = 0;
+public:
+    double outputDriftPpm() const { return m_outPpm.load(std::memory_order_relaxed); }
+    int clockOwner() const { return m_lastOwner; }   // 0 = output keeps time, 1 = card input, 2 = guitar bus
+private:
+    std::atomic<double> m_outPpm{ 0.0 };
     void limitMaster(float* out, unsigned long frameCount);
     std::atomic<float> m_load{0.0f}, m_loadPeak{0.0f}, m_limMin{1.0f};
     std::atomic<uint64_t> m_overruns{0}, m_lockMisses{0};
     std::atomic<bool> m_channelFxSkipped{false};
     float m_limGain = 1.0f;
+    lepp_rec::LookaheadLimiter m_lim;   // audio thread only (limitMaster runs outside engineMutex)
+    int m_limRate = 0;
+    float m_lastOut[2] = { 0.0f, 0.0f };   // the last sample sent, for a fade instead of a step
     std::chrono::steady_clock::time_point m_lastStart{};
     double m_lastBlockSec = 0.0;
     bool m_lastStartValid = false;

@@ -359,6 +359,8 @@ inline void logCoshBatch(const double* x, double* F, int n) {
 struct AdaaTanh {
     double x1 = 0.0, F1 = 0.0;          // previous input and logCosh(previous input)
     void reset() { x1 = 0.0; F1 = 0.0; }
+    // Start at a resting input (e.g. a tube stage's bias): no jump on the first sample.
+    void resetAt(double x) { x1 = x; F1 = logCosh(x); }
     inline float operator()(float xf) {
         const double x = xf, d = x - x1, F = logCosh(x);
         double y;

@@ -87,6 +87,8 @@ std::vector<AmpEffect::UIParam> AmpEffect::uiParams() {
         {"bright_bypass",&brightBypass,0.0f, 1.0f},
         {"cab_on",      &cabOn,        0.0f, 1.0f},
         {"preamp_bypass",&preampBypass,0.0f, 1.0f},
+        {"amp_bypass",  &ampOn,        0.0f, 1.0f},
+        {"ampstage_bypass",&ampStageOn,0.0f, 1.0f},
         {"eq_bypass",   &eqBypass,     0.0f, 1.0f},
         {"power_bypass",&powerBypass,  0.0f, 1.0f},
         {"wah_bypass",  &wahBypass,    0.0f, 1.0f},
@@ -337,6 +339,8 @@ bool AmpEffect::init(const std::map<std::string, std::string>& p, int sampleRate
     delayBypass  = std::clamp(std::stof(get("delay_bypass", "1.0")), 0.0f, 1.0f);
     reverbBypass = std::clamp(std::stof(get("reverb_bypass", "1.0")), 0.0f, 1.0f);
     preampBypass = std::clamp(std::stof(get("preamp_bypass", "1.0")), 0.0f, 1.0f);
+    ampOn        = std::clamp(std::stof(get("amp_bypass", "1.0")), 0.0f, 1.0f);
+    ampStageOn   = std::clamp(std::stof(get("ampstage_bypass", "1.0")), 0.0f, 1.0f);
     eqBypass     = std::clamp(std::stof(get("eq_bypass", "1.0")), 0.0f, 1.0f);
     powerBypass  = std::clamp(std::stof(get("power_bypass", "1.0")), 0.0f, 1.0f);
     wahBypass    = std::clamp(std::stof(get("wah_bypass", "1.0")), 0.0f, 1.0f);
@@ -386,6 +390,8 @@ bool AmpEffect::init(const std::map<std::string, std::string>& p, int sampleRate
     m_gate.init(sr); m_tuner.init(sr); m_whammy.init(sr); m_harm.init(sr); m_envf.init(sr); m_vibe.init(sr);
     m_rotary.init(sr); m_ring.init(sr); m_tape.init(sr); m_shim.init(sr); m_crush.init(sr); m_acou.init(sr); m_talk.init(sr);
     m_dry.assign(4096 * 2, 0.0f);
+    m_dryAll.assign(4096 * 2, 0.0f);
+    m_ampFade = ampOn > 0.5f ? 1.0f : 0.0f;
     for (int s = 0; s < kSlots; ++s) m_fade[(size_t)s] = slotOn(s) ? 1.0f : 0.0f;   // what is on at load is on, no fade-in
 
     // ── Fixed-size buffers (allocated ONCE — never on the audio thread) ───────
@@ -422,6 +428,7 @@ bool AmpEffect::init(const std::map<std::string, std::string>& p, int sampleRate
 
     applyModel();
     rebuildFilters();
+    for (auto& st : m_stageAdaa) st.resetAt(preampBias);   // the tube stages start at rest (their bias), not at 0: no start-up click
 
     {
         char sb[256];
@@ -439,6 +446,7 @@ bool AmpEffect::init(const std::map<std::string, std::string>& p, int sampleRate
 namespace {
 struct AmpUiMeta { const char* name; const char* label; const char* group; };
 const AmpUiMeta kAmpMeta[] = {
+    {"amp_bypass","AMP ON","PREAMP"}, {"ampstage_bypass","AMP STAGE","PREAMP"},
     {"preamp_bypass","PREAMP","PREAMP"}, {"drive","GAIN","PREAMP"}, {"bright_bypass","BRIGHT","PREAMP"},
     {"preamp_stages","STAGES","PREAMP"}, {"preamp_bias","BIAS","PREAMP"}, {"noise_gate","GATE","PREAMP"},
     {"gate_release","GATE REL","PREAMP"},
@@ -763,7 +771,7 @@ void AmpEffect::reset() {
     roomPosL = roomPosR = 0;
     sagEnv = 0.f; gateEnv = 0.f; compEnv = 0.f; modPhase = 0.f;
     os.reset();
-    for (auto& a : m_stageAdaa) a.reset();
+    for (auto& a : m_stageAdaa) a.resetAt(preampBias);   // at rest each stage sees its bias: starting from 0 made a click (echoed by delay/reverb)
     m_boostAdaa.reset(); m_boostClip.reset();
     delayToneL.reset(); delayToneR.reset();
     delayPosL = delayPosR = 0; modDelayPos = 0; delaySmS = -1.0f; prePosL = prePosR = 0;
@@ -937,8 +945,14 @@ float AmpEffect::powerAndStack(float x) {
         float pdrive = (m_classA ? 1.2f : 1.0f) * tubeFactor;
         clipped = AmpShape::powerClip(y, pdrive);
         if (bias < 0.5f) {
-            float edge = (0.5f - bias) * 0.15f;
-            clipped += edge * (clipped > 0 ? 1.f : -1.f) * std::exp(-std::fabs(clipped) * 8.f);
+            // Cold bias = crossover distortion: the tubes hand over badly near zero,
+            // so QUIET parts of the wave come out SMALLER (a soft dead zone).
+            // It used to ADD +-edge with a step at every zero crossing: silence
+            // came out as a DC offset and a faint hum as a square-wave BUZZ
+            // (measured: silent input -> -64 dBFS out). Now continuous, exactly 0
+            // at 0, and it only ever reduces a small signal.
+            const float depth = std::min(0.9f, (0.5f - bias) * 2.0f);
+            clipped *= 1.0f - depth * std::exp(-std::fabs(clipped) * 50.0f);
         }
     } else {
         clipped = y;   // power section bypassed — no drive gain/sag/clipping
@@ -1237,6 +1251,7 @@ void AmpEffect::moveSlot(int from, int to) {
 
 bool AmpEffect::slotOn(int s) const {
     switch (s) {
+        case SAmp:    return ampStageOn > 0.5f;
         case SComp:   return compBypass > 0.5f;
         case SWah:    return wahBypass > 0.5f && wahDepth > 0.001f;
         case SOd:     return boostType > 0;
@@ -1319,6 +1334,7 @@ void AmpEffect::runSlotSmooth(int s, float* buf, size_t n) {
 
 void AmpEffect::runSlot(int s, float* buf, size_t n) {
     switch (s) {
+        case SAmp:    runAmp(buf, n); break;
         case SComp:   processCompressor(buf, n); break;
         case SWah:    processWah(buf, n); break;
         case SOd:     processOd(buf, n); break;
@@ -1436,7 +1452,27 @@ void AmpEffect::runAmp(float* buffer, size_t frameCount) {
 }
 
 // ── Main ────────────────────────────────────────────────────────────────────────
+// AMP ON: off, the input comes out exactly as it went in; the switch crossfades.
 void AmpEffect::process(float* buffer, size_t frameCount) {
+    const float target = ampOn > 0.5f ? 1.0f : 0.0f;
+    if (m_ampFade == target) { if (target > 0.5f) processOn(buffer, frameCount); else meterInPeak = meterOutPeak = 0.0f; return; }
+    if (m_ampFade == 0.0f) for (int s = 0; s < kSlots; ++s) resetSlot(s);   // back on: no echoes from before
+    const float step = 1.0f / (0.012f * (float)sr);
+    for (size_t at = 0; at < frameCount;) {
+        const size_t len = std::min<size_t>(frameCount - at, m_dryAll.size() / 2);
+        float* b = buffer + 2 * at;
+        std::copy(b, b + 2 * len, m_dryAll.begin());
+        processOn(b, len);
+        for (size_t i = 0; i < len; ++i) {
+            m_ampFade = target > m_ampFade ? std::min(target, m_ampFade + step) : std::max(target, m_ampFade - step);
+            const float g = 0.5f - 0.5f * std::cos(3.14159265f * m_ampFade);
+            b[2 * i]     = m_dryAll[2 * i]     + (b[2 * i]     - m_dryAll[2 * i])     * g;
+            b[2 * i + 1] = m_dryAll[2 * i + 1] + (b[2 * i + 1] - m_dryAll[2 * i + 1]) * g;
+        }
+        at += len;
+    }
+}
+void AmpEffect::processOn(float* buffer, size_t frameCount) {
     ampEnableFTZ();                               // no denormal CPU spikes on tails
 
     // Nothing coming in and every tail long gone: the whole chain is idle, so an
@@ -1473,8 +1509,8 @@ void AmpEffect::process(float* buffer, size_t frameCount) {
     // Pedals before the amp, the amp, then its loop; the cabinet goes before or
     // after the loop's effects (FX ORDER), as on a real rig.
     for (const int s : m_chain) {
-        if (s != SAmp) { runSlotSmooth(s, buffer, frameCount); continue; }
-        runAmp(buffer, frameCount);
+        runSlotSmooth(s, buffer, frameCount);   // the amp stage is a slot too: off, the sound passes it untouched
+        if (s != SAmp) continue;
         if (fxOrder != 0) applyCabinet(buffer, frameCount);   // Post-Cab: the loop's effects after the speaker
     }
     if (fxOrder == 0) applyCabinet(buffer, frameCount);       // Pre-Cab: everything goes into the speaker
