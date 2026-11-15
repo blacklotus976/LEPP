@@ -108,10 +108,10 @@ struct BuiltinRegistration {
         registerInputHandler("WasapiGuitarInput",     [] { return std::make_unique<WasapiInputCaptureMode>(); });
         registerInputHandler("AsioGuitarInput",       [] { return std::make_unique<AsioGuitarInput>(); });
 
-        registerSoundEffect("amp",   [] { return std::make_unique<AmpEffect>(); });
+        registerSoundEffect("Lepp-Amp",   [] { return std::make_unique<AmpEffect>(); });
         registerSoundEffect("water", [] { return std::make_unique<WaterEffect>(); });
         registerSoundEffect("cabinet", [] { return std::make_unique<CabinetEffect>(); });
-        registerSoundEffect("eq",    [] { return std::make_unique<EqEffect>(); });
+        registerSoundEffect("Lepp-Eq", [] { return std::make_unique<EqEffect>(); });
 
         // Built-in games (the same names LEPP Control's GAME row uses).
         registerGame("MIDI Editor",       [] { return std::make_unique<MidiEditorGame>(); });

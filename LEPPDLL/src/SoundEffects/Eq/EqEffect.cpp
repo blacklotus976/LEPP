@@ -24,6 +24,7 @@ double biquadDb(const Biquad& q, double w) {
 
 bool EqEffect::init(const std::map<std::string, std::string>& p, int sampleRate) {
     m_sr = std::max(8000.0, (double)getF(p, "sample_rate", (float)sampleRate));
+    { auto fz = p.find("frozen"); m_frozen.store(fz != p.end() && fz->second == "1"); }
     for (int i = 0; i < kBands; ++i) m_gainDb[i] = std::clamp(getF(p, bandKey(i), 0.f), -15.f, 15.f);
     m_q     = std::clamp(getF(p, "q", 1.41f), 0.3f, 6.f);
     m_hpHz  = std::clamp(getF(p, "low_cut_hz", 0.f), 0.f, 400.f);
@@ -174,6 +175,7 @@ std::map<std::string, std::string> EqEffect::currentSettings() const {
     out["on"] = m_on >= 0.5f ? "1" : "0";
     out["hum_hz"] = m_humSel >= 1.5f ? "60" : m_humSel >= 0.5f ? "50" : "0";
     sprintf_s(b, "%.0f", m_humHarm); out["hum_harmonics"] = b;
+    out["frozen"] = m_frozen.load() ? "1" : "0";
     return out;
 }
 
@@ -234,7 +236,7 @@ bool EqEffect::createRaylibScreen() {
     static const char* bandLabels[kBands] = { "31", "62", "125", "250", "500", "1k", "2k", "4k", "8k", "16k" };
     FxUiHost::Callbacks cb;
     cb.describe = [this](fxui::Shared& s) {
-        sprintf_s(s.title, "LEPP Equalizer");
+        sprintf_s(s.title, "Lepp-Eq");
         int k = 0;
         for (int i = 0; i < kBands; ++i)
             FxUiHost::setParam(s.params[k++], bandKey(i).c_str(), bandLabels[i], "BANDS", -15.f, 15.f, m_gainDb[i]);
@@ -268,13 +270,20 @@ bool EqEffect::createRaylibScreen() {
     cb.onCommand = [this](const fxui::Cmd& c) {
         const auto names = fxpresets::names("eq");
         std::string msg;
-        if (c.kind == fxui::AmpPresetStore) fxpresets::store("eq", m_presetName, currentSettings(), msg);
+        const bool frozen = m_frozen.load();
+        auto preset = [this] { auto s = currentSettings(); s.erase("frozen"); return s; };
+        if (c.kind == fxui::AmpFreeze) { m_frozen.store(c.b != 0); msg = c.b ? "Frozen: the knobs are locked." : "Unfrozen."; }
+        else if (c.kind == fxui::AmpPresetStore) fxpresets::store("eq", m_presetName, preset(), msg);
+        else if (c.kind == fxui::AmpPresetExport) fxpresets::exportFile("eq", preset(), msg);
+        else if (frozen && (c.kind == fxui::AmpPresetLoad || c.kind == fxui::AmpPresetImport)) msg = "Frozen: unfreeze first to load other settings.";
+        else if (c.kind == fxui::AmpPresetImport) { std::map<std::string, std::string> s; if (fxpresets::importFile("eq", s, msg)) applySettings(s); }
         else if (c.kind == fxui::AmpPresetLoad && c.a >= 0 && c.a < (int)names.size()) { std::map<std::string, std::string> s; if (fxpresets::load("eq", names[(size_t)c.a], s, msg)) applySettings(s); }
         else if (c.kind == fxui::AmpPresetDelete && c.a >= 0 && c.a < (int)names.size()) fxpresets::remove("eq", names[(size_t)c.a], msg);
         else return;
         m_presetStatus = msg; m_presetsDirty = true;
     };
     cb.onChange = [this](int idx, float v) {
+        if (m_frozen.load() && idx != 14) return;   // FREEZE: only ON still switches
         std::lock_guard<std::mutex> lk(m_uiMutex);
         if (idx < kBands) m_gainDb[idx] = std::clamp(v, -15.f, 15.f);
         else if (idx == 10) m_q = std::clamp(v, 0.3f, 6.f);

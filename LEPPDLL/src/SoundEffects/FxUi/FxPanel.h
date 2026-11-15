@@ -82,7 +82,13 @@ inline bool open(FxUiHost& ui, IVisualizable* owner, const char* screen, const s
     cb.tick = [table, deck, tick = std::move(tick)](fxui::Shared& s) {
         if (deck) {
             s.deckPlaying = deck->playing(); s.deckLoop = deck->loop.load(); s.deckNotes = deck->noteCount();
+            if (s.deckDrop[0]) {   // a .mid dropped on the screen
+                std::string err, path(s.deckDrop, strnlen(s.deckDrop, sizeof(s.deckDrop)));
+                s.deckDrop[0] = 0;
+                deck->load(path, err);
+            }
             s.deckPos = (float)deck->position(); s.deckLen = (float)deck->length();
+            s.deckLoopA = (float)deck->loopA(); s.deckLoopB = (float)deck->loopB();
             const std::string err = deck->error();
             strncpy_s(s.deckFile, sizeof(s.deckFile), (err.empty() ? deck->fileName() : err).c_str(), _TRUNCATE);
         }
@@ -92,12 +98,15 @@ inline bool open(FxUiHost& ui, IVisualizable* owner, const char* screen, const s
     };
     cb.onChange = [table](int i, float v) { if (i >= 0 && i < (int)table->size()) (*table)[(size_t)i].set(v); };
     cb.onCommand = [deck, command = std::move(command)](const fxui::Cmd& c) {
-        if (deck && c.kind >= fxui::DeckLoad && c.kind <= fxui::DeckSeek) {
+        if (deck && c.kind >= fxui::DeckLoad && c.kind <= fxui::DeckLoopB) {
             switch (c.kind) {
                 case fxui::DeckLoad: deck->loadWithDialog(); break;
                 case fxui::DeckPlay: deck->toggle(); break;
                 case fxui::DeckStop: deck->stop(); break;
                 case fxui::DeckLoop: deck->loop.store(!deck->loop.load()); break;
+                case fxui::DeckSeek: deck->seek(c.f); break;
+                case fxui::DeckLoopA: deck->setLoopRange(c.f, deck->loopB()); break;
+                case fxui::DeckLoopB: deck->setLoopRange(deck->loopA(), c.f); break;
                 default: break;
             }
             return;

@@ -392,6 +392,17 @@ std::string Runtime::setAudioAPI(const std::string& name) {
     return err;
 }
 
+std::string Runtime::setOutputDevice(const std::string& selector) {
+    AudioApiSettings::set("AUDIO_DRIVERS", m_soundApiName, "device", selector.empty() ? "default" : selector);
+    return setAudioAPI(m_soundApiName);
+}
+
+std::string Runtime::outputDevice() const {
+    auto p = ComponentRegistry::defaultParamsFor("AUDIO_DRIVERS", m_soundApiName);
+    auto it = p.find("device");
+    return it != p.end() ? it->second : "default";
+}
+
 std::string Runtime::setAudioAPISampleRate(int sampleRate) {
     LeppScreensPaused paused;   // no component screen runs a frame while we swap/destroy (ComponentLifetime.h)
     // Real audio rates only: engines and effects size buffers from the rate,
@@ -680,6 +691,20 @@ void Runtime::flushPendingDestroy() {
         AudioApiSettings::setStatus(err.empty() ? "Applied." : err);
         if (m_api && wasShown) m_api->showUI();   // reopen the settings on the new instance
     }
+    // Headphones unplugged / Windows switched its output / the chosen device came
+    // back: start fresh on the current output. If nothing can open yet, retry each second.
+    if ((m_api && m_api->needsReopen()) || m_outputLost) {
+        const long long now = (long long)GetTickCount64();
+        if (now - m_lastReopenMs >= (m_outputLost ? 1000 : 150)) {   // a short settle: Windows sends events in bursts
+            m_lastReopenMs = now;
+            const bool wasShown = m_api && m_api->isUIVisible();
+            const std::string err = setAudioAPI(m_soundApiName);
+            m_outputLost = !err.empty() && err.find("previous output restored") == std::string::npos;
+            if (!err.empty()) std::cerr << "[Runtime] output reopen: " << err << std::endl;
+            else std::cerr << "[Runtime] output reopened on the current device" << std::endl;
+            if (m_api && wasShown) m_api->showUI();
+        }
+    }
     LeppScreensPaused paused;   // no component screen runs a frame while we swap/destroy (ComponentLifetime.h)
     m_retiredGames.clear();
     m_retiredInputs.clear();
@@ -786,7 +811,7 @@ size_t Runtime::addEffect(const std::string& name, std::string& err, int group, 
     if (!m_api) { err = "No audio API running."; return 0; }
     EngineGroup* g = group ? findGroup(group) : nullptr;
     if (group && !g) { err = "No engine group " + std::to_string(group) + "."; return 0; }
-    EffectEntry e; e.name = name; e.group = group; e.channel = channel;
+    EffectEntry e; e.name = ComponentRegistry::effectDisplayName(name); e.group = group; e.channel = channel;
     auto fx = createEffect(e, err);
     if (!fx) return 0;
     e.id = m_nextEffectId++;
@@ -851,7 +876,7 @@ std::string Runtime::effectConfigPath(const EffectEntry& e, bool forWrite) const
         stem = p.stem().string();                 // "GK Amplification 3 LE"
         dir  = p.parent_path().string();
     } else {
-        stem = e.name;                            // "amp", "water", "cabinet"
+        stem = ComponentRegistry::effectSettingsKey(e.name);   // "amp", "water", "cabinet" (Lepp-Amp keeps amp_lepp_config)
         static const int anchor = 0;              // any address inside this module
         HMODULE self = nullptr;                   // built-ins live in lepp.dll
         GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
@@ -1291,7 +1316,7 @@ void Runtime::slotRebuild(int clip) {
 size_t Runtime::slotAddEffect(int clip, const std::string& name, const std::string& vst3Path, std::string& err) {
     LeppScreensPaused paused;
     if (clip != 0 && !this->clip(clip)) { err = "No such clip."; return 0; }
-    EffectEntry e; e.name = name; e.vst3Path = vst3Path; e.group = kSlotGroup;
+    EffectEntry e; e.name = vst3Path.empty() ? ComponentRegistry::effectDisplayName(name) : name; e.vst3Path = vst3Path; e.group = kSlotGroup;
     auto fx = createEffect(e, err);
     if (!fx) return 0;
     e.id = m_nextEffectId++;

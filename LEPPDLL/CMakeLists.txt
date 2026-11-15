@@ -132,6 +132,8 @@ add_library(lepp_core_objs OBJECT
     src/Engines/SoundFont/tsf_impl.cpp
     src/Engines/GuitarSimulation/GuitarStringEngine.h
     src/Engines/GuitarSimulation/GuitarStringEngine.cpp
+    src/Engines/GuitarSimulation/HeadlessFloydModel.h
+    src/Engines/GuitarSimulation/HeadlessFloydModel.cpp
     src/Engines/DrumEngine/DrumEngine.h
     src/Engines/TestTone/TestToneEngine.h
     src/Engines/TestTone/TestToneEngine.cpp
@@ -176,6 +178,8 @@ add_library(lepp_core_objs OBJECT
     src/Inputs/MIDI/RtMidi.cpp
     src/Inputs/FRETBOARD/GuitarFretboardInputHandler.h
     src/Inputs/FRETBOARD/GuitarFretboardInputHandler.cpp
+    src/Inputs/FRETBOARD/GuitarLivePlay.h
+    src/Inputs/FRETBOARD/GuitarLivePlay.cpp
     src/Inputs/SOUNDCARD/GuitarInputCaptureMode.h
     src/Inputs/SOUNDCARD/GuitarInputCaptureMode.cpp
     src/Inputs/SOUNDCARD/AsioGuitarInput.h

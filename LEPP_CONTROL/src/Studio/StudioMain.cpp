@@ -11,6 +11,10 @@
 #include <cstdlib>
 
 int main() {
+    if (!os::cpuSupported()) {   // before anything built for AVX2 runs
+        os::fatalBox("LEPP needs a processor with AVX2 (Intel 2013 or newer, AMD Ryzen).\nThis computer's processor is older, so LEPP cannot run here.");
+        return 1;
+    }
     std::cout << "--- LEPP Studio ---" << std::endl;
     const std::string dir = os::exeDir();
     if (!os::ensureEngineDll(dir)) {

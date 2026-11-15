@@ -80,18 +80,18 @@ void StudioApp::afterFrame() { lepp_runtime_flush_pending_destroy(m_rt); }
 
 void StudioApp::demoSetup() {
     if (lepp_group_add(m_rt, "SoundFontEngine", "None") == 0) fail();
-    addEffect(0, "eq");
-    addEffect(0, "amp");
+    addEffect(0, "Lepp-Eq");
+    addEffect(0, "Lepp-Amp");
     addEffect(0, "cabinet");
-    addEffect(0, "eq");
+    addEffect(0, "Lepp-Eq");
     const int g = lepp_group_id(m_rt, 0);
     if (g) {
-        addEffect(g, "eq");
+        addEffect(g, "Lepp-Eq");
         m_showChannels[g] = true;
-        const int f = lepp_effect_add_to_channel(m_rt, g, 0, "amp");
-        if (f) m_chFx[g][0].push_back({ f, "amp" }); else fail();
-        const int f2 = lepp_effect_add_to_channel(m_rt, g, 9, "eq");
-        if (f2) m_chFx[g][9].push_back({ f2, "eq" });
+        const int f = lepp_effect_add_to_channel(m_rt, g, 0, "Lepp-Amp");
+        if (f) m_chFx[g][0].push_back({ f, "Lepp-Amp" }); else fail();
+        const int f2 = lepp_effect_add_to_channel(m_rt, g, 9, "Lepp-Eq");
+        if (f2) m_chFx[g][9].push_back({ f2, "Lepp-Eq" });
     }
     lepp_metronome_set_enabled(m_rt, 1);
     // a short take so the studio page has something to show
@@ -105,7 +105,7 @@ void StudioApp::demoSetup() {
     lepp_arr_set_loop(m_rt, c2, 1);
     m_selected.insert({ t, 1 });
     lepp_arr_set_into_take(m_rt, c2, 1);
-    lepp_fx_slot_add(m_rt, c2, "eq");
+    lepp_fx_slot_add(m_rt, c2, "Lepp-Eq");
     const std::string wav = os::exeDir() + "/../../HotStuff/hotstuff_reference.wav";
     if (os::fileExists(wav) && !lepp_arr_import_wav(m_rt, wav.c_str())) fail();
     if (std::getenv("LEPP_STUDIO_EDITOR") && lepp_take_count(m_rt) > 0) {   // tests: the editor open on the newest take, a part selected
@@ -196,6 +196,7 @@ void StudioApp::frame() {
         case Page::Flow:    drawFlow(body); break;
         case Page::Studio:  drawStudio(body); break;
         case Page::Library: drawLibrary(body); break;
+        case Page::Memory:  drawMemory(body); break;
     }
     drawStoreModal();
     drawEditorModal();
@@ -209,8 +210,19 @@ void StudioApp::drawSidebar(Rectangle r) {
     // the brand plate
     const Rectangle plate{ 14, 16, r.width - 28, 70 };
     ui::rackPanel(plate, true);
-    ui::text("LEPP", plate.x + 26, plate.y + 12, 34, Color{ 30, 30, 32, 255 }, true);
-    ui::engrave("studio", plate.x + 28, plate.y + 48, 10, Color{ 40, 40, 44, 255 });
+    // the LEPP icon: next to the exe when shipped, or in the repo's assets
+    static Texture2D logo{}; static bool logoTried = false;
+    if (!logoTried) {
+        logoTried = true;
+        for (const char* rel : { "/assets/branding/icon_256.png", "/../../assets/branding/icon_256.png" }) {
+            const std::string f = os::exeDir() + rel;
+            if (os::fileExists(f)) { logo = LoadTexture(f.c_str()); SetTextureFilter(logo, TEXTURE_FILTER_BILINEAR); break; }
+        }
+    }
+    float tx = plate.x + 26;
+    if (logo.id) { DrawTexturePro(logo, { 0, 0, (float)logo.width, (float)logo.height }, { plate.x + 8, plate.y + 8, 54, 54 }, { 0, 0 }, 0, WHITE); tx = plate.x + 68; }
+    ui::text("LEPP", tx, plate.y + 12, 34, Color{ 30, 30, 32, 255 }, true);
+    ui::engrave("studio", tx + 2, plate.y + 48, 10, Color{ 40, 40, 44, 255 });
     ui::led({ plate.x + plate.width - 26, plate.y + 24 }, lepp_get_sample_rate(m_rt) > 0, T.good, 4);
     ui::engrave("power", plate.x + plate.width - 52, plate.y + 36, 8, Color{ 40, 40, 44, 255 });
 
@@ -219,6 +231,7 @@ void StudioApp::drawSidebar(Rectangle r) {
         { Page::Flow,    "Rack",    "inputs, engines, effects, mixer" },
         { Page::Studio,  "Studio",  "record, loops, takes" },
         { Page::Library, "Library", "plugins, settings, help" },
+        { Page::Memory,  "Memory",  "RAM, audio, graphics" },
     };
     float y = 110;
     for (const auto& it : items) {
@@ -267,6 +280,64 @@ void StudioApp::drawSidebar(Rectangle r) {
     if (shownLim < -0.1f) { snprintf(b, sizeof(b), "LIMIT %.1f dB", shownLim); ui::lcdText(b, { d.x + 8, d.y + 150, d.width, 18 }, 14, T.warn); }
 }
 
+// ── Memory: is everything fine? ───────────────────────────────────────────
+void StudioApp::drawMemory(Rectangle r) {
+    drawHeader(r, "Memory", "what the computer and LEPP are using, live (once a second)");
+    static os::MemStats m; static double at = -10;
+    static float dspAvg = 0, dspPeak = 0; static unsigned long long slow = 0, lock = 0;
+    if (GetTime() - at >= 1.0) {
+        at = GetTime(); m = os::sampleMemory();
+        float lim = 0; lepp_audio_stats(m_rt, &dspAvg, &dspPeak, &slow, &lock, &lim);
+    }
+    const double MB = 1048576.0;
+    const long long takes = lepp_take_memory_bytes(m_rt), engine = lepp_engine_memory_bytes(m_rt);
+    struct Row { std::string name, value, note; float frac; bool bad; };
+    char v[128];
+    std::vector<Row> rows;
+    auto pct = [](double a, double b) { return b > 0 ? (float)(a / b) : 0.0f; };
+    const double tot = (double)m.sysTotal;
+    snprintf(v, sizeof v, "%.1f of %.1f GB", m.sysUsed / (MB * 1024), m.sysTotal / (MB * 1024));
+    rows.push_back({ "Computer RAM in use", v, "everything running on this PC", pct((double)m.sysUsed, tot), pct((double)m.sysUsed, tot) > 0.9f });
+    snprintf(v, sizeof v, "%.0f MB  (%.1f%% of RAM)", m.lepWorking / MB, 100.0 * pct((double)m.lepWorking, tot));
+    rows.push_back({ "LEPP's part", v, "LEPP Studio + lepp.dll, in RAM now", pct((double)m.lepWorking, tot), false });
+    snprintf(v, sizeof v, "%.0f MB   peak %.0f MB", m.lepPrivate / MB, m.lepPeak / MB);
+    rows.push_back({ "LEPP committed", v, "memory LEPP owns (some may be paged out)", pct((double)m.lepPrivate, tot), false });
+    snprintf(v, sizeof v, "%.1f MB", takes / MB);
+    rows.push_back({ "Takes in RAM", v, "recorded takes held for playback", pct((double)takes, tot), false });
+    if (engine >= 0) { snprintf(v, sizeof v, "%.1f MB", engine / MB); rows.push_back({ "Engine", v, "the instrument's samples and voices", pct((double)engine, tot), false }); }
+    snprintf(v, sizeof v, "%d open, %.0f MB", m.screens, m.screensWorking / MB);
+    rows.push_back({ "Effect screens", v, "Lepp-Amp / Lepp-Eq / pedal windows (their own processes)", pct((double)m.screensWorking, tot), false });
+    snprintf(v, sizeof v, "%.0f%% avg   %.0f%% peak", dspAvg * 100, dspPeak * 100);
+    rows.push_back({ "Audio thread", v, "time used of each block's deadline (100% = a crack)", std::min(1.0f, dspPeak), dspPeak > 0.8f });
+    snprintf(v, sizeof v, "SLOW %llu   LOCK %llu", slow, lock);
+    rows.push_back({ "Audio misses", v, "blocks the computer could not finish in time (should stay 0)", 0, slow + lock > 0 });
+    snprintf(v, sizeof v, "%.1f%% of the whole PC", m.cpuPercent);
+    rows.push_back({ "LEPP CPU", v, std::to_string(m.cores) + " cores; audio, screens and drawing together", (float)m.cpuPercent / 100.0f, m.cpuPercent > 70 });
+    if (m.gpuBudget) {
+        snprintf(v, sizeof v, "%.0f of %.0f MB  (+%.0f MB shared)", m.gpuUsed / MB, m.gpuBudget / MB, m.gpuShared / MB);
+        rows.push_back({ "Graphics memory", v, m.gpuName.empty() ? "this window's textures and buffers" : m.gpuName, pct((double)m.gpuUsed, (double)m.gpuBudget), pct((double)m.gpuUsed, (double)m.gpuBudget) > 0.9f });
+    } else rows.push_back({ "Graphics memory", "not reported", "this graphics driver does not report it", 0, false });
+    snprintf(v, sizeof v, "%u threads   %u handles", m.threads, m.handles);
+    rows.push_back({ "Threads / handles", v, "should stay steady; growing forever = a leak", 0, false });
+
+    float y = r.y + 70;
+    const float x = r.x + 28, w = std::min(r.width - 56, 900.0f);
+    for (const auto& row : rows) {
+        const Rectangle p{ x, y, w, 46 };
+        ui::rackPanel(p);
+        ui::led({ p.x + 18, p.y + 23 }, true, row.bad ? T.bad : T.good, 4);
+        ui::engrave(row.name.c_str(), p.x + 32, p.y + 8, 13, T.text);
+        ui::text(row.note.c_str(), p.x + 32, p.y + 27, 11, T.faint);
+        ui::text(row.value.c_str(), p.x + 330, p.y + 14, 15, row.bad ? T.bad : T.text);
+        if (row.frac > 0) {
+            const Rectangle bar{ p.x + w - 170, p.y + 18, 150, 10 };
+            DrawRectangleRec(bar, ui::withAlpha(T.text, 0.12f));
+            DrawRectangleRec({ bar.x, bar.y, bar.width * std::min(1.0f, std::max(0.01f, row.frac)), bar.height }, row.bad ? T.bad : T.accent);
+        }
+        y += 52;
+    }
+}
+
 void StudioApp::drawHeader(Rectangle r, const char* title, const char* subtitle) {
     ui::engrave(title, r.x + 28, r.y + 20, 22, T.text);
     ui::text(subtitle, r.x + 30 + ui::textWidth(title, 22, true) * 1.35f + 18, r.y + 26, 14, T.dim);
@@ -285,8 +356,8 @@ const Color kPedalColors[] = { { 150, 40, 36, 255 }, { 36, 92, 140, 255 }, { 42,
                                { 96, 60, 130, 255 }, { 40, 40, 44, 255 }, { 150, 150, 150, 255 } };
 // (chipWidth: kept for the pedal layout's width rule)
 Color pedalColor(const std::string& n) {
-    if (n == "amp")     return { 150, 38, 34, 255 };    // red
-    if (n == "eq")      return { 52, 86, 120, 255 };    // steel blue
+    if (n == "amp" || n == "Lepp-Amp")     return { 150, 38, 34, 255 };    // red
+    if (n == "eq" || n == "Lepp-Eq")     return { 52, 86, 120, 255 };    // steel blue
     if (n == "cabinet") return { 44, 44, 48, 255 };     // black tolex
     if (n == "water")   return { 36, 110, 112, 255 };   // teal
     unsigned h = 7;
@@ -335,6 +406,29 @@ void StudioApp::drawFlow(Rectangle r) {
         ui::tooltip("The output device's own screen (device, buffer size)");
     }
     x += 300;
+
+    // The device, like Windows' own sound-output menu. "Windows default" follows
+    // Windows live: unplug the headphones and it moves to the speakers, plug them
+    // back and it follows again. A named device is held until it is unplugged.
+    if (m_api.rfind("WASAPI", 0) == 0) {
+        static std::vector<std::string> outs; static double outsAt = -10;
+        if (GetTime() - outsAt > 2.0) {   // re-listed every 2 s: plugging shows up by itself
+            outsAt = GetTime(); outs = { "Windows default" };
+            const int n = lepp_output_device_count();
+            for (int i = 0; i < n; ++i) outs.push_back(lepp_output_device_name(i));
+        }
+        std::string cur = lepp_output_device(m_rt);
+        if (cur == "default" || cur == "-1") cur = "Windows default";
+        label("device", x);
+        if (ui::combo("outdev", { x, top.y + 32, 220, 34 }, cur, outs, picked)) {
+            const std::string sel = picked == "Windows default" ? "default" : picked;
+            if (lepp_set_output_device(m_rt, sel.c_str())) ui::toast("Sound goes to: " + picked); else fail();
+        }
+        ui::tooltip("Where the sound goes, like Windows' own output menu.\n"
+                    "Windows default: follows Windows live (headphones in/out, speakers).\n"
+                    "A named device: kept; if it is unplugged LEPP plays on the default and returns to it when it is back.");
+        x += 240;
+    }
 
     label("sample rate", x);
     const int sr = lepp_get_sample_rate(m_rt);

@@ -167,6 +167,13 @@ void MidiDeck::stop() {
     m_pos.store(0.0);
 }
 
+void MidiDeck::seek(double sec) {
+    const bool was = playing();
+    pause();                                   // the old notes are released on the way
+    m_pos.store(std::clamp(sec, 0.0, std::max(0.0, m_length.load())));
+    if (was) play();
+}
+
 void MidiDeck::releaseHeld() {
     NoteSink sink;
     { std::lock_guard<std::mutex> lk(m_m); sink = m_notes; }
@@ -210,10 +217,21 @@ void MidiDeck::run() {
             else if (auto it = std::find(m_held.begin(), m_held.end(), id); it != m_held.end()) m_held.erase(it);
         }
         m_pos.store(pos);
+        if (loop.load()) {                     // the looper: back to A at B
+            const double a = m_loopA.load(), b = m_loopB.load();
+            if (b > a && pos >= b) {
+                releaseHeld();
+                pos = a; next = locate(a); applyProgramsUpTo(a); m_pos.store(a);
+                last = Clock::now();
+                Sleep(1);
+                continue;
+            }
+        }
         if (next >= ev.size()) {
             releaseHeld();
             if (!loop.load()) { m_pos.store(m_length.load()); break; }
-            pos = 0.0; next = 0; m_pos.store(0.0);
+            const double a = m_loopA.load();
+            pos = a; next = locate(a); m_pos.store(a);
             last = Clock::now();
         }
         Sleep(1);

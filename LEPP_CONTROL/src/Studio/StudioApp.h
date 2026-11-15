@@ -25,7 +25,7 @@ public:
 
 private:
     LeppRuntime* m_rt = nullptr;
-    enum class Page { Flow, Studio, Library } m_page = Page::Flow;
+    enum class Page { Flow, Studio, Library, Memory } m_page = Page::Flow;
     bool m_booted = false;
 
     // what each slot shows (updated only when the runtime accepted it)
@@ -135,4 +135,5 @@ private:
     void edPush();
     void edStopAudition();
     void drawLibrary(Rectangle r);
+    void drawMemory(Rectangle r);
 };

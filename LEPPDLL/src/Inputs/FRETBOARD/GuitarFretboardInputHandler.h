@@ -24,6 +24,7 @@
 #include "IInputHandler.h"
 #include "GuitarProtocol.h"
 #include "FxPanel.h"
+#include "GuitarLivePlay.h"
 #include <Windows.h>
 #include <atomic>
 #include <unordered_map>
@@ -123,6 +124,10 @@ public:
     void fillFrets(int str, int frets);           // real semitone frets, the keys already set stay
     std::map<std::string, std::string> m_initParams;
     std::atomic<bool> m_layoutDirty{false};
+    // Live mode (default): the keyboard is the headless Floyd guitar, laid out in
+    // GuitarLiveKeys.h. Off: the strings, frets and keys you build yourself.
+    std::atomic<bool> m_live{true};
+    GuitarLivePlay m_livePlay;
 
 
 private:

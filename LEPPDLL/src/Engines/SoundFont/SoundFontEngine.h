@@ -4,6 +4,7 @@
 #include "Config.h"
 #include "ENGINES_PARAMS.h"
 #include "tsf.h"
+int tsf_preset_bank_program(const tsf* f, int i, int* bank, int* program);   // tsf_impl.cpp
 #include <fstream>
 #include "RtLog.h"
 #include "FxPanel.h"
@@ -123,6 +124,7 @@ private:
         float volume = 1.0f;
         float pan = 0.5f;      // 0.0 = left, 0.5 = center, 1.0 = right
         bool drums = false;    // plays the drum bank (128) instead of melodic sounds
+        int bank = -1;         // a bank picked from the file's own list; -1 = the default (0, or 128 for drums)
         bool mute = false;
     };
     std::array<SF2Channel, 16> m_channels;
@@ -176,7 +178,9 @@ public:
             if (json_path.find(":\\") != std::string::npos || json_path.find(":/") != std::string::npos || json_path[0] == '/') {
                 sf2_path = json_path; 
             } else {
-                sf2_path = samples_folder + "/" + json_path; 
+                // relative: from the project root (shared in the repo), else next to the samples
+                const std::string fromRoot = INSTALLATION_ROOT + json_path;
+                sf2_path = fs::exists(fromRoot) ? fromRoot : samples_folder + "/" + json_path;
             }
         }
 
@@ -282,7 +286,8 @@ public:
 
         // Ensure preset is set on this channel
         int preset = m_channels[channel].preset;
-        int presetOk = tsf_channel_set_presetnumber(synth, channel, preset, m_channels[channel].drums);   // GM: channel 10 = drum kit
+        (void)preset;
+        int presetOk = selectPreset(channel);   // GM: channel 10 = drum kit
         if (!presetOk) {
             rtlog::post("[SoundFontEngine] preset missing from the .sf2 for: ", noteName.c_str());
         }
@@ -437,6 +442,12 @@ public:
     int getChannelCount() const override { return 16; }
     std::string getChannelName(int channel) const override;
     void setChannelPreset(int channel, int preset) override;
+    // The channel's sound: its own bank when one was picked, else the default one.
+    int selectPreset(int ch) {
+        const SF2Channel& c = m_channels[ch];
+        return c.bank >= 0 ? tsf_channel_set_bank_preset(synth, ch, c.bank, c.preset)
+                           : tsf_channel_set_presetnumber(synth, ch, c.preset, c.drums);
+    }
     int  getChannelPreset(int channel) const override;
     void setChannelVolume(int channel, float vol) override;
     float getChannelVolume(int channel) const override;
@@ -499,7 +510,7 @@ inline void SoundFontEngine::setChannelPreset(int channel, int preset) {
     if (channel < 0 || channel >= 16) return;
     m_channels[channel].preset = std::clamp(preset, 0, 127);
     if (synth) {
-        tsf_channel_set_presetnumber(synth, channel, m_channels[channel].preset, m_channels[channel].drums);   // GM drums
+        selectPreset(channel);
     }
 }
 
@@ -709,7 +720,7 @@ inline bool SoundFontEngine::reloadSoundFont(const std::string& newPath) {
 
 inline void SoundFontEngine::applyChannelSettings(int channel) {
     if (!synth || channel < 0 || channel >= 16) return;
-    tsf_channel_set_presetnumber(synth, channel, m_channels[channel].preset, m_channels[channel].drums);   // GM drums
+    selectPreset(channel);
     tsf_channel_set_volume(synth, channel, m_channels[channel].volume);
     tsf_channel_set_pan(synth, channel, m_channels[channel].pan);
     // Mute is not a TSF parameter; we handle it in noteOn/Off by skipping muted channels.
@@ -789,8 +800,25 @@ inline bool SoundFontEngine::createRaylibScreen() {
         }
         s.playChannel = m_playChannel.load();
         for (int ch = 0; ch < 16; ++ch) { s.chDrums[ch] = m_channels[ch].drums; s.chPan[ch] = m_channels[ch].pan; }
+        for (int ch = 0; ch < 16; ++ch) s.chBank[ch] = m_channels[ch].bank;
         if (s.presetName[0][0] == 0 || *names != m_currentSf2Path) {   // only when the file changes
             *names = m_currentSf2Path;
+            // the file's own list: every preset in it, whatever bank
+            struct E { int bank, prog; std::string name; };
+            std::vector<E> list;
+            const int n = synth ? tsf_get_presetcount(synth) : 0;
+            for (int i = 0; i < n; ++i) {
+                int b = 0, pr = 0;
+                if (!tsf_preset_bank_program(synth, i, &b, &pr)) continue;
+                const char* nm = tsf_get_presetname(synth, i);
+                list.push_back({ b, pr, nm && *nm ? std::string(nm) : "Preset " + std::to_string(pr) });
+            }
+            std::sort(list.begin(), list.end(), [](const E& a, const E& b) { return a.bank != b.bank ? a.bank < b.bank : a.prog < b.prog; });
+            s.sfCount = (int32_t)std::min<size_t>(list.size(), 512);
+            for (int i = 0; i < s.sfCount; ++i) {
+                s.sfBank[i] = (int16_t)list[(size_t)i].bank; s.sfProg[i] = (int16_t)list[(size_t)i].prog;
+                copyText(s.sfName[i], sizeof(s.sfName[i]), list[(size_t)i].name);
+            }
             for (int p = 0; p < 128; ++p) {
                 const int idx = synth ? tsf_get_presetindex(synth, 0, p) : -1;
                 s.presetExists[p] = idx >= 0;
@@ -803,11 +831,17 @@ inline bool SoundFontEngine::createRaylibScreen() {
             }
         }
         s.textCount = 1;
+        copyText(s.tapePath, sizeof(s.tapePath), m_currentSf2Path);   // the cassette's label
         copyText(s.text[0], sizeof(s.text[0]), m_currentSf2Path.empty() ? std::string("No soundfont loaded: silent. Click LOAD .SF2 to pick one.")
                  : std::filesystem::path(m_currentSf2Path).filename().string());
     }, [this](const fxui::Cmd& c) {
         std::lock_guard<std::recursive_mutex> lock(engineMutex);
         if (c.kind == fxui::SfPreset) setChannelPreset(c.a, c.b);
+        else if (c.kind == fxui::SfPick && c.a >= 0 && c.a < 16) {   // from the file's own list
+            m_channels[c.a].bank = c.b / 128;
+            m_channels[c.a].drums = c.b / 128 == 128;
+            setChannelPreset(c.a, c.b % 128);
+        }
         else if (c.kind == fxui::SfVolume) setChannelVolume(c.a, c.f);
         else if (c.kind == fxui::SfMute) setChannelMute(c.a, c.b != 0);
         else if (c.kind == fxui::SfPlayChannel) m_playChannel.store(std::clamp(c.a, 0, 15));
@@ -816,6 +850,7 @@ inline bool SoundFontEngine::createRaylibScreen() {
             if (synth) tsf_channel_set_pan(synth, c.a, m_channels[c.a].pan);
         } else if (c.kind == fxui::SfDrums && c.a >= 0 && c.a < 16) {
             m_channels[c.a].drums = c.b != 0;
+            m_channels[c.a].bank = -1;   // the DR switch goes back to the default banks
             setChannelPreset(c.a, m_channels[c.a].preset);
         }
     });

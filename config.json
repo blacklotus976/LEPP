@@ -1,15 +1,14 @@
 {
     "engine_mode": "SYNTHESIS",
     "paths": {
-        "installation_root": "C:\\Users\\james\\PycharmProjects\\LEPP\\",
-    "samples_path": "real_samples_wav",
-    "score_folder_prefix": "AUDIO_ENGINE_CPP\\LEPPDLL\\src\\",
-    "apiconfig_location": "AUDIO_ENGINE_CPP\\LEPPDLL\\src\\apiconfig.json",
-    "mxl_parser_exe_path": "AUDIO_ENGINE_CPP\\LEPPDLL\\src\\python_mxl_parser\\mxl_parser.exe",
-    "recording_storing_folder": "AUDIO_ENGINE_CPP\\recordings\\",
-    "notes_recording_storing_folder": "AUDIO_ENGINE_CPP\\notes_recordings\\"
-  
-        
+        "_comment": "relative to this file's folder (the repo root), so it works on any PC",
+        "installation_root": ".",
+        "samples_path": "LEPPDLL\\src\\Engines\\LEPPEW\\real_samples_wav",
+        "score_folder_prefix": "LEPPDLL\\src\\",
+        "apiconfig_location": "LEPPDLL\\src\\apiconfig.json",
+        "mxl_parser_exe_path": "LEPPDLL\\src\\python_mxl_parser\\mxl_parser.exe",
+        "recording_storing_folder": "recordings\\",
+        "notes_recording_storing_folder": "notes_recordings\\"
     },
     "audio_settings": {
         "default_buffer_size_frames": 2048,

@@ -61,6 +61,19 @@ bool LoadConfiguration(const std::string& configFilePath) {
         if (j.contains("paths")) {
             // LOAD THE ROOT FIRST
             INSTALLATION_ROOT = j["paths"].value("installation_root", INSTALLATION_ROOT);
+            // A relative root ("." = the folder config.json is in) makes the
+            // project portable: clone it anywhere, on any PC, and it finds its files.
+            {
+                const bool absolute = INSTALLATION_ROOT.find(':') != std::string::npos ||
+                                      (!INSTALLATION_ROOT.empty() && (INSTALLATION_ROOT[0] == '/' || INSTALLATION_ROOT[0] == '\\'));
+                if (!absolute) {
+                    std::string dir = configFilePath;
+                    const size_t cut = dir.find_last_of("/\\");
+                    dir = cut == std::string::npos ? std::string(".") : dir.substr(0, cut);
+                    INSTALLATION_ROOT = (INSTALLATION_ROOT.empty() || INSTALLATION_ROOT == ".") ? dir : dir + "\\" + INSTALLATION_ROOT;
+                }
+                if (!INSTALLATION_ROOT.empty() && INSTALLATION_ROOT.back() != '\\' && INSTALLATION_ROOT.back() != '/') INSTALLATION_ROOT += "\\";
+            }
 
             // RESOLVE ALL OTHERS AUTOMATICALLY
             SAMPLES_PATH = ResolvePath(j["paths"].value("samples_path", "real_samples_wav"));

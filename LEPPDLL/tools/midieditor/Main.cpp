@@ -1688,7 +1688,7 @@ int main(int argcIn, char** argvIn) {
     if (!paperOpts.empty()) {
         G.doc.paper.bpmEveryBar = paperOpts.find("bpm") != std::string::npos;
         G.doc.paper.breakAtChange = paperOpts.find("break") != std::string::npos;
-        G.doc.paper.accents = paperOpts.find("accent") != std::string::npos; G.doc.paper.scaleList = paperOpts.find("scalelist") != std::string::npos;
+        G.doc.paper.accents = paperOpts.find("accent") != std::string::npos; G.doc.paper.noLegend = paperOpts.find("clean") != std::string::npos; G.doc.paper.graphs = paperOpts.find("graph") != std::string::npos; G.doc.paper.scaleList = paperOpts.find("scalelist") != std::string::npos;
     }
     if (!titleArg.empty()) G.doc.title = titleArg;
     for (const std::string& s : renameArgs) {

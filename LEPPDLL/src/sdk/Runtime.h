@@ -290,6 +290,9 @@ public:
     // original big comment (now on this function) for why this can't
     // happen synchronously inside a slot swap.
     void flushPendingDestroy();
+    // The output device ("default" = follow Windows). Re-opens the audio API on it.
+    std::string setOutputDevice(const std::string& selector);
+    std::string outputDevice() const;
 
 private:
     // Wraps `engine` with a GraphicsInfo tap if the row is on and the
@@ -316,6 +319,8 @@ private:
     std::string m_layerName = "None";
 
     std::string m_soundApiName = "PortAudio";
+    bool m_outputLost = false;            // the output failed to reopen: retried every second
+    long long m_lastReopenMs = 0;
     std::string m_musicEngineName = "LEPPEW";
     bool m_musicEngineIsVst3 = false;
     std::string m_vst3EnginePath;

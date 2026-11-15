@@ -78,10 +78,62 @@ IMMDevice* pickRenderDevice(IMMDeviceEnumerator* en, const std::string& selector
 
 } // namespace
 
+std::vector<std::string> wasapiOutputDevices() {
+    std::vector<std::string> out;
+    const bool needUninit = SUCCEEDED(CoInitializeEx(nullptr, COINIT_MULTITHREADED));
+    IMMDeviceEnumerator* en = nullptr;
+    if (SUCCEEDED(CoCreateInstance(__uuidof(MMDeviceEnumerator), NULL, CLSCTX_ALL, __uuidof(IMMDeviceEnumerator), (void**)&en)) && en) {
+        IMMDeviceCollection* col = nullptr;
+        if (SUCCEEDED(en->EnumAudioEndpoints(eRender, DEVICE_STATE_ACTIVE, &col)) && col) {
+            UINT n = 0; col->GetCount(&n);
+            for (UINT i = 0; i < n; ++i) { IMMDevice* d = nullptr; if (SUCCEEDED(col->Item(i, &d)) && d) { out.push_back(friendlyNameOf(d)); d->Release(); } }
+            col->Release();
+        }
+        en->Release();
+    }
+    if (needUninit) CoUninitialize();
+    return out;
+}
+
 WasapiAPI::WasapiAPI() {}
+
+// Windows calls this from its own threads: only flags are set here.
+struct WasapiAPI::DeviceWatcher : public IMMNotificationClient {
+    WasapiAPI* owner; LONG refs = 1;
+    explicit DeviceWatcher(WasapiAPI* o) : owner(o) {}
+    ULONG STDMETHODCALLTYPE AddRef() override { return InterlockedIncrement(&refs); }
+    ULONG STDMETHODCALLTYPE Release() override { LONG r = InterlockedDecrement(&refs); if (!r) delete this; return r; }
+    HRESULT STDMETHODCALLTYPE QueryInterface(REFIID iid, void** pp) override {
+        if (iid == __uuidof(IUnknown) || iid == __uuidof(IMMNotificationClient)) { *pp = this; AddRef(); return S_OK; }
+        *pp = nullptr; return E_NOINTERFACE;
+    }
+    HRESULT STDMETHODCALLTYPE OnDefaultDeviceChanged(EDataFlow flow, ERole role, LPCWSTR id) override {
+        if (flow == eRender && role == eConsole) owner->onDeviceEvent(true, id, true);
+        return S_OK;
+    }
+    HRESULT STDMETHODCALLTYPE OnDeviceStateChanged(LPCWSTR id, DWORD state) override {
+        owner->onDeviceEvent(false, id, state == DEVICE_STATE_ACTIVE); return S_OK;
+    }
+    HRESULT STDMETHODCALLTYPE OnDeviceAdded(LPCWSTR id) override { owner->onDeviceEvent(false, id, true); return S_OK; }
+    HRESULT STDMETHODCALLTYPE OnDeviceRemoved(LPCWSTR id) override { owner->onDeviceEvent(false, id, false); return S_OK; }
+    HRESULT STDMETHODCALLTYPE OnPropertyValueChanged(LPCWSTR, const PROPERTYKEY) override { return S_OK; }
+};
+
+void WasapiAPI::onDeviceEvent(bool defaultChanged, LPCWSTR id, bool nowActive) {
+    const bool ours = id && m_deviceId == id;
+    const bool followsWindows = lowerStr(m_selector) == "default" || m_selector == "-1";
+    if (defaultChanged && (followsWindows || m_fellBack) && !ours) m_needsReopen.store(true);   // follow Windows' new output
+    else if (ours && !nowActive) m_needsReopen.store(true);                                  // our device was unplugged
+    else if (!defaultChanged && nowActive && m_fellBack) m_needsReopen.store(true);           // the chosen device came back
+}
 
 WasapiAPI::~WasapiAPI() {
     m_settingsPanel.reset();   // the screen reads this object: close it first
+    if (m_watchEnum) {
+        if (m_watcher) m_watchEnum->UnregisterEndpointNotificationCallback(m_watcher);
+        m_watchEnum->Release(); m_watchEnum = nullptr;
+    }
+    if (m_watcher) { m_watcher->Release(); m_watcher = nullptr; }
     keepRunning.store(false);
     if (hEvent) SetEvent(hEvent);
     if (renderThread.joinable()) renderThread.join();
@@ -107,8 +159,19 @@ bool WasapiAPI::initialize(std::unique_ptr<IMusicEngine> synth_engine, const std
     IMMDeviceEnumerator* pEnumerator = nullptr;
     if (FAILED(CoCreateInstance(__uuidof(MMDeviceEnumerator), NULL, CLSCTX_ALL, __uuidof(IMMDeviceEnumerator), (void**)&pEnumerator)) || !pEnumerator)
         return false;
-    pDevice = pickRenderDevice(pEnumerator, get("device", get("device_id", "default")));
-    pEnumerator->Release();
+    m_selector = get("device", get("device_id", "default"));
+    pDevice = pickRenderDevice(pEnumerator, m_selector);
+    if (pDevice) {
+        LPWSTR wid = nullptr;
+        if (SUCCEEDED(pDevice->GetId(&wid)) && wid) { m_deviceId = wid; CoTaskMemFree(wid); }
+        const std::string sel = lowerStr(m_selector);
+        m_fellBack = sel != "default" && sel != "-1" && lowerStr(friendlyNameOf(pDevice)).find(sel) == std::string::npos
+                     && !std::all_of(sel.begin(), sel.end(), ::isdigit);
+    }
+    // Watch for unplugging / Windows' output switch, even when nothing could be opened.
+    m_watcher = new DeviceWatcher(this);
+    if (SUCCEEDED(pEnumerator->RegisterEndpointNotificationCallback(m_watcher))) m_watchEnum = pEnumerator;
+    else pEnumerator->Release();
     if (!pDevice) return false;
     const std::string devName = friendlyNameOf(pDevice);
 
@@ -323,7 +386,8 @@ void WasapiAPI::renderLoop() {
         BYTE* pData = nullptr;
         HRESULT hr = pRenderClient->GetBuffer(frames, &pData);
         if (hr == AUDCLNT_E_DEVICE_INVALIDATED) {
-            std::cerr << "[WASAPI] output device removed / format changed -- re-select the audio API" << std::endl;
+            std::cerr << "[WASAPI] output device removed / format changed -- reopening" << std::endl;
+            m_needsReopen.store(true);   // the Runtime re-opens on the current output
             break;
         }
         if (FAILED(hr) || !pData) continue;

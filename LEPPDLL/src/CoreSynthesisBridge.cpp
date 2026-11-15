@@ -19,9 +19,9 @@
 
 // type string -> ISoundEffect instance (extend here as the effect collection grows)
 static std::unique_ptr<ISoundEffect> makeEffect(const std::string& type) {
-    if (type == "amp")   return std::make_unique<AmpEffect>();
+    if (type == "amp" || type == "Lepp-Amp") return std::make_unique<AmpEffect>();
     if (type == "water") return std::make_unique<WaterEffect>();
-    if (type == "eq")    return std::make_unique<EqEffect>();
+    if (type == "eq" || type == "Lepp-Eq")   return std::make_unique<EqEffect>();
     return nullptr;
 }
 // CoreSynthesisBridge::CoreSynthesisBridge() {}

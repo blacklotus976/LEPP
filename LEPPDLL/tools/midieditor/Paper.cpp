@@ -1,3 +1,4 @@
+#include <cstring>
 // Paper.cpp -- the paper: the song written in scale degrees, in strict time, one block
 // per bar and one row per instrument. It is a view of the same notes the timeline
 // shows, so writing here changes the MIDI and editing there changes the paper.
@@ -607,7 +608,13 @@ std::string chordRoman(tonal::Mask m, int bassPc, const tonal::Scale& s) {
             if (n == 4) {
                 if (has(root, 10)) q += "7";
                 else if (has(root, 11)) q += "maj7";
-                else continue;
+                else {                                                   // a triad and one more note: add2, add4, add6
+                    static const char* ADD[12] = { "", "addb2", "add2", "", "", "add4", "add#4", "", "addb6", "add6", "", "" };
+                    int extra = -1;
+                    for (int iv = 1; iv < 12; ++iv) if (has(root, iv) && iv != 7 && iv != 4 && iv != 3 && iv != 6 && iv != 8) extra = iv;
+                    if (extra < 0 || !*ADD[extra]) continue;
+                    q += std::string(" ") + ADD[extra];
+                }
                 ++used;
             }
             if (used != n) continue;
@@ -655,6 +662,7 @@ bool writePaperPdf(const std::string& path, std::string& err) {
         if (pageNo == 1) {
             P.text(left, 52, 16, title, 2);
             y = 66;
+            if (d.paper.noLegend) { y = 70; return; }
             if (!versions.empty()) { P.text(left, y, 8.5f, "Versions: " + versions, 1, DARKGRAY); y += 12; }
             if (d.paper.scaleList) {
                 const auto sc0 = d.scalesOfBar(std::max(0, d.paper.fromBar - 1));
@@ -666,14 +674,25 @@ bool writePaperPdf(const std::string& path, std::string& err) {
                 P.text(left, y, 9, std::string("All of this is in ") + tonal::pcName(s.root) + " " + tonal::scaleTypeLong(s.type) + ".", 1, DARKGRAY);
                 y += 14;
             } else if (d.paper.accents) {
+                // the first line names THIS sheet's scale and its degrees (it used to be a fixed G# minor example)
+                const auto scA = d.scalesOfBar(std::max(0, d.paper.fromBar - 1));
+                const tonal::Scale sA = scA.empty() ? tonal::Scale{ 0, tonal::Maj } : scA[0];
+                std::string first = "Numbers: the degree of the key over the bar, 1 = its root (" + std::string(tonal::pcName(sA.root)) + " " + tonal::scaleTypeLong(sA.type) + ":";
+                for (int i = 0; i < 7; ++i) first += std::string(" ") + std::to_string(i + 1) + " " + tonal::pcName(sA.degree(i)) + (i < 6 ? "," : ")");
+                first += ". The bar is cut in equal cells, left to right in time.";
+                bool drums = false; for (const Layer& l : d.layers) drums = drums || l.drum;
                 const char* legend[] = {
-                    "Numbers: the degree of the key over the bar, 1 = its root (G# minor: 1 G#, 2 A#, 3 B, 4 C#, 5 D#, 6 E, 7 F#). The bar is cut in equal cells, left to right in time.",
+                    first.c_str(),
                     "An arrow up / down after a number: one octave above / below the octave under the channel's name (each channel's octave is set so it needs the fewest arrows).",
                     ">  over a note: the accent of the line, the note it leaps to (the widest jump in that bar).      Bold: played hard (velocity over 105), and the accents.",
-                    "A line under a note: it keeps ringing as long as the line goes.      A small +0.25 under a note: it starts that many beats after its cell.",
-                    "[ ]  a chord, its notes top to bottom, its roman under it: I major, i minor, o diminished, + augmented, 7 with a seventh, 5 root and fifth only, no5 without its fifth.",
+                    "Grid: one cell is that long (8ths, 16ths). A line under a note or chord: it rings longer than its cell, as far as the line goes; no line, it lasts one cell or less.",
+                    "A small +0.25 under a note: it starts that many beats after its cell.",
+                    "[ ]  a chord, its notes top to bottom, its roman under it: I major, i minor, ° diminished, + augmented, 7 with a seventh, 5 root and fifth only, add4 plus the 4th.",
                     "Drums, one letter per hit, hits at one moment stacked: K kick, S snare, H hi-hat, Ho open hat, Tl Tm Th low, mid, high tom, Cr crash, Rd ride, Cb cowbell." };
-                for (const char* line : legend) { P.text(left, y, 7.5f, line, 1, DARKGRAY); y += 10.5f; }
+                for (const char* line : legend) {
+                    if (!drums && std::strncmp(line, "Drums", 5) == 0) continue;   // no drum line on a sheet without drums
+                    P.text(left, y, 7.5f, line, 1, DARKGRAY); y += 10.5f;
+                }
                 y += 2;
             }
             y += 4;
@@ -728,7 +747,12 @@ bool writePaperPdf(const std::string& path, std::string& err) {
             const bool chords = stack >= 2 && !d.layers[(size_t)li].drum;   // room under the stack for its roman
             if (any) { rows.push_back(li); rh.push_back(std::max(22.f, stack * 9.5f + 13.f + (chords ? 10.f : 0.f))); }
         }
-        float h = 24; for (float r : rh) h += r;
+        const bool GR = d.paper.graphs;
+        std::vector<float> sh(rows.size(), 0.f);
+        for (size_t r = 0; r < rows.size(); ++r) if (GR && !d.layers[(size_t)rows[r]].drum) { sh[r] = 24.f; if (r == 0) rh[r] = std::max(rh[r], 40.f); }
+        std::vector<std::vector<std::pair<float, float>>> pts(rows.size());   // the graph: x of each chord or note, its pull
+        std::vector<float> stripTop(rows.size(), 0.f);
+        float h = 24; for (size_t r = 0; r < rh.size(); ++r) h += rh[r] + sh[r];
         if (y + h + 8 > 806) newPage();
         float x = left + nameW;
         float ry = y + 24;
@@ -738,7 +762,18 @@ bool writePaperPdf(const std::string& path, std::string& err) {
             std::string nm = l.name; if (nm.size() > 15) nm = nm.substr(0, 14) + ".";
             P.text(left + 5, ry + 10, 8, nm, 2);
             char oc[16]; std::snprintf(oc, sizeof(oc), "oct %d", l.baseOctave); P.text(left + 5, ry + 18, 6, oc, 1, GRAY);
-            ry += rh[r];
+            if (GR && r == 0) {   // the tempo and the grid of this line's first bar, under the octave
+                const Bar& b0 = d.bars()[(size_t)bar]; const double pb0 = d.paperBpmAt(bar);
+                char t[48]; std::snprintf(t, sizeof(t), "%.0f BPM", pb0 > 0 ? pb0 : d.bpmAt(b0.start)); P.text(left + 5, ry + 26, 6, t, 1, GRAY);
+                const double cl = b0.beats / d.gridOfBar(bar);
+                P.text(left + 5, ry + 33, 6, std::fabs(cl - .5) < 1e-6 ? std::string("grid 8ths") : std::fabs(cl - .25) < 1e-6 ? std::string("grid 16ths") : std::fabs(cl - 1) < 1e-6 ? std::string("grid 4ths") : "grid " + std::to_string(d.gridOfBar(bar)), 1, GRAY);
+            }
+            if (sh[r] > 0) {   // the graph's scale: 1 far from home, 0 home
+                const float st = ry + rh[r] + 3, sb = ry + rh[r] + sh[r] - 3;
+                P.text(left + nameW - 12, st + 2, 5.5f, "1", 1, GRAY); P.text(left + nameW - 12, sb + 2, 5.5f, "0", 1, GRAY);
+                P.text(left + 5, (st + sb) * 0.5f + 2, 5.5f, "pull", 1, GRAY);
+            }
+            ry += rh[r] + sh[r];
         }
         for (int b = bar; b < last; ++b) {
             const Bar& br = d.bars()[(size_t)b];
@@ -751,15 +786,25 @@ bool writePaperPdf(const std::string& path, std::string& err) {
             const auto longName = [](const tonal::Scale& s) { return std::string(tonal::pcName(s.root)) + " " + tonal::scaleTypeLong(s.type); };
             if (sc != prevScale && !d.paper.scaleList) { std::string nm = longName(sc); if (scales.size() > 1) nm += " | " + longName(scales[1]); P.text(x + 14, y + 8, 9, nm, 2); }
             std::string small; char tb[48];
-            if (bpm != prevBpm || d.paper.bpmEveryBar) { std::snprintf(tb, sizeof(tb), pb > 0.0 ? "%.0f BPM (paper)  " : "%.0f BPM  ", bpm); small += tb; }
+            const bool lineStart = b == bar;
+            if ((bpm != prevBpm && !(GR && lineStart)) || (d.paper.bpmEveryBar && !GR)) { std::snprintf(tb, sizeof(tb), pb > 0.0 ? "%.0f BPM (paper)  " : "%.0f BPM  ", bpm); small += tb; }
             if (br.num != prevNum || br.den != prevDen) { std::snprintf(tb, sizeof(tb), "%d/%d", br.num, br.den); small += tb; }
+            if (!GR || (!lineStart && b > 0 && d.gridOfBar(b - 1) != grid)) {   // what one cell is worth (with graphs: under the octave, here only when it changes)
+                const double cl = br.beats / grid; const char* nm = nullptr;
+                if (std::fabs(cl - 1.0) < 1e-6) nm = "quarters"; else if (std::fabs(cl - 0.5) < 1e-6) nm = "8ths";
+                else if (std::fabs(cl - 0.25) < 1e-6) nm = "16ths"; else if (std::fabs(cl - 1.0 / 3) < 1e-6) nm = "8th triplets";
+                else if (std::fabs(cl - 1.0 / 6) < 1e-6) nm = "16th triplets"; else if (std::fabs(cl - 2.0) < 1e-6) nm = "halves";
+                if (nm) std::snprintf(tb, sizeof(tb), "%sgrid: %s", small.empty() ? "" : "  ", nm); else std::snprintf(tb, sizeof(tb), "%sgrid: %d cells", small.empty() ? "" : "  ", grid);
+                small += tb;
+            }
             if (!small.empty()) P.text(x, y + 18, 6.5f, small, 1, GRAY);
             prevScale = sc; prevBpm = bpm; prevNum = br.num; prevDen = br.den;
             float yy = y + 24;
             for (size_t r = 0; r < rows.size(); ++r) {
                 const int li = rows[r]; const Layer& l = d.layers[(size_t)li];
                 P.line(x, yy + rh[r] - 1, x + grid * cw, yy + rh[r] - 1, 0.3f, Color{ 110, 110, 110, 255 });
-                if (b < l.paperFrom - 1) { yy += rh[r]; continue; }   // not written here yet
+                stripTop[r] = yy + rh[r];
+                if (b < l.paperFrom - 1) { yy += rh[r] + sh[r]; continue; }   // not written here yet
                 // The accent: in a line, the note reached by the widest leap.
                 const PNote* accent = nullptr;
                 if (d.paper.accents && !l.drum && b < (int)barIndex.size() && li < (int)barIndex[(size_t)b].byLayer.size()) {
@@ -789,6 +834,16 @@ bool writePaperPdf(const std::string& path, std::string& err) {
                         float ty = yy + std::max(9.f, (rh[r] - (g.size() >= 2 && !l.drum ? 10.f : 0.f) - g.size() * 9.5f) * 0.5f + 7.f);
                         const float fs = groups.size() > 1 ? 6.5f : 8.f;
                         tonal::Mask m = 0;
+                        for (const PNote* n : g) m |= (tonal::Mask)(1u << (n->pitch % 12));
+                        if (sh[r] > 0) {   // its point on the graph: right under it
+                            static tonal::Scale tsc{ -1, 0 }; static tonal::Tension T;
+                            if (tsc != sc) { T = tonal::Tension(tonal::makeProfile(sc, false)); tsc = sc; }
+                            const int n = tonal::countBits(m); const double lo = T.lo[(size_t)n], hi = T.hi[(size_t)n];
+                            const double off0 = g.front()->start - cellStart(b, c);
+                            const float px = x + c * cw + sw * (gi + 0.5f) + (groups.size() == 1 ? std::clamp((float)(off0 / cellLen(b)) * cw, -cw * 0.5f, cw * 0.5f) : 0.f);
+                            pts[r].push_back({ px, hi > lo ? (float)((tonal::rawDistance(m, T.k) - lo) / (hi - lo)) : 0.f });
+                        }
+                        m = 0;
                         for (const PNote* n : g) {
                             m |= (tonal::Mask)(1u << (n->pitch % 12));
                             const int oct = floorDiv(n->pitch - basePitch(l, sc), 12);
@@ -826,19 +881,43 @@ bool writePaperPdf(const std::string& path, std::string& err) {
                             const float bl = cxm - wmax * 0.5f - 2.5f, br = cxm + wmax * 0.5f + 2.5f;
                             P.line(bl, top, bl, bot, 0.6f, kInk); P.line(bl, top, bl + 2, top, 0.6f, kInk); P.line(bl, bot, bl + 2, bot, 0.6f, kInk);
                             P.line(br, top, br, bot, 0.6f, kInk); P.line(br, top, br - 2, top, 0.6f, kInk); P.line(br, bot, br - 2, bot, 0.6f, kInk);
+                            // The roman as it is printed in books: the numeral, then its quality raised and small
+                            // (vii°, V⁷, III⁺), an added note small after it on the line (V add4).
                             const std::string rn = chordRoman(m, g.back()->pitch % 12, sc);
-                            const float rf = groups.size() > 1 ? 5.5f : 6.5f;
-                            P.text(cxm - PdfOut::width(rn, rf) * 0.5f, bot + 7.5f, rf, rn, 2);
+                            const float rf = groups.size() > 1 ? 5.5f : 6.5f, sf = rf * 0.72f;
+                            size_t k = 0; while (k < rn.size() && std::strchr("#bIViv", rn[k])) ++k;
+                            const std::string base = rn.substr(0, k), rest = rn.substr(k);
+                            const size_t sp = rest.find(' ');
+                            std::string sup = rest.substr(0, sp), add = sp == std::string::npos ? std::string() : rest.substr(sp);
+                            if (!sup.empty() && (sup[0] == '5' || sup[0] == 'b')) { add = sup + add; sup.clear(); }   // a power chord: V5 on the line
+                            if (!sup.empty() && sup[0] == 'o') sup = "°" + sup.substr(1);          // a real degree sign (WinAnsi)
+                            const auto wHB = [](const std::string& t, float z) { float w = 0; for (char ch : t) w += (ch == 'i' ? .28f : ch == 'I' ? .28f : ch == 'v' ? .56f : ch == 'V' ? .67f : ch == 'b' ? .61f : .56f) * z; return w; };   // Helvetica-Bold widths
+                            const float wB = wHB(base, rf), wS = sup.empty() ? 0.f : PdfOut::width(sup, sf) + 0.4f, wA = PdfOut::width(add, sf);
+                            float rx = cxm - (wB + wS + wA) * 0.5f;
+                            P.text(rx, bot + 7.5f, rf, base, 2); rx += wB + 0.3f;
+                            if (!sup.empty()) { P.text(rx, bot + 7.5f - rf * 0.42f, sf, sup, 2); rx += wS; }
+                            if (!add.empty()) P.text(rx, bot + 7.5f, add[0] == ' ' ? sf : rf, add, add[0] == ' ' ? 1 : 2);
                         }
                     }
                     const PNote* longest = v.front();
                     for (const PNote* n : v) if (n->len > longest->len) longest = n;
                     if (longest->len > cellLen(b) * 1.4) P.line(x + c * cw + cw * 0.6f, yy + rh[r] - 3, std::min(x + (c + (float)(longest->len / cellLen(b))) * cw, x + grid * cw), yy + rh[r] - 3, 0.6f, kInk);
                 }
-                yy += rh[r];
+                yy += rh[r] + sh[r];
             }
             P.line(x + grid * cw + 2, y + 12, x + grid * cw + 2, y + h, 0.7f, Color{ 90, 90, 90, 255 });
             x += grid * cw + 5;
+        }
+        for (size_t r = 0; r < rows.size(); ++r) {   // the graphs under the voices
+            if (sh[r] <= 0 || pts[r].empty()) continue;
+            const float st = stripTop[r] + 3, sb = stripTop[r] + sh[r] - 3;
+            P.line(left + nameW, sb, x - 5, sb, 0.25f, Color{ 190, 190, 190, 255 });
+            P.line(left + nameW, st, x - 5, st, 0.25f, Color{ 225, 225, 225, 255 });
+            for (size_t i = 0; i < pts[r].size(); ++i) {
+                const float px = pts[r][i].first, py = sb - (sb - st) * std::clamp(pts[r][i].second, 0.f, 1.f);
+                if (i) P.line(pts[r][i - 1].first, sb - (sb - st) * std::clamp(pts[r][i - 1].second, 0.f, 1.f), px, py, 0.6f, kInk);
+                P.line(px - 1.f, py, px + 1.f, py, 2.f, kInk);
+            }
         }
         y += h + 10;
         bar = last;

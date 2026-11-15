@@ -6,6 +6,7 @@
 #include <windows.h>   // MAX_PATH / GetTempPathA / ShellExecuteA — no longer pulled in via Win32Panel.h
 
 #include "AmpEffect.h"
+#include "FxPresets.h"
 #include <nlohmann/json.hpp>
 #include <shlobj.h>
 #include <filesystem>
@@ -179,6 +180,20 @@ std::vector<AmpEffect::UIParam> AmpEffect::uiParams() {
         {"talk_talk", &m_talk.talk, 0.0f, 1.0f},
         {"talk_mouth", &m_talk.mouth, 0.0f, 1.0f},
         {"talk_level", &m_talk.level, 0.0f, 2.0f},
+        {"sinh_bypass", &m_sinh.on, 0.0f, 1.0f},
+        {"sinh_mode", &m_sinh.mode, 0.0f, 1.0f},
+        {"sinh_drive", &m_sinh.drive, 0.1f, 6.0f},
+        {"sinh_harm", &m_sinh.harm, 1.0f, 8.0f},
+        {"sinh_tame", &m_sinh.tame, 0.0f, 1.0f},
+        {"sinh_mix", &m_sinh.mix, 0.0f, 1.0f},
+        {"sinh_level", &m_sinh.level, 0.0f, 2.0f},
+        {"dop_bypass", &m_dop.on, 0.0f, 1.0f},
+        {"dop_mode", &m_dop.mode, 0.0f, 3.0f},
+        {"dop_len", &m_dop.lenMs, 50.0f, 2000.0f},
+        {"dop_far", &m_dop.farM, 10.0f, 200.0f},
+        {"dop_speed", &m_dop.speed, 2.0f, 60.0f},
+        {"dop_near", &m_dop.nearM, 0.5f, 20.0f},
+        {"dop_mix", &m_dop.mix, 0.0f, 1.0f},
     };
 }
 
@@ -209,6 +224,7 @@ std::map<std::string, std::string> AmpEffect::currentSettings() const {
     sprintf_s(b, "%.9g", wahMin);     out["wah_min_hz"] = b;
     sprintf_s(b, "%.9g", wahMax);     out["wah_max_hz"] = b;
     sprintf_s(b, "%d", (int)preampStages); out["preamp_stages"] = b;
+    out["frozen"] = m_frozen.load() ? "1" : "0";   // remembered with the settings
     return out;
 }
 
@@ -224,6 +240,7 @@ bool AmpEffect::init(const std::map<std::string, std::string>& p, int sampleRate
     auto srIt = p.find("sample_rate");
     sr = (srIt != p.end()) ? std::stod(srIt->second) : (double)sampleRate;
     
+    { auto fz = p.find("frozen"); m_frozen.store(fz != p.end() && fz->second == "1"); }
     auto get = [&](const std::string& k, const std::string& d) {
         // An empty saved value means "unset": it must not blank the amp model / cab.
         auto it = p.find(k); return (it != p.end() && !it->second.empty()) ? it->second : d;
@@ -380,7 +397,7 @@ bool AmpEffect::init(const std::map<std::string, std::string>& p, int sampleRate
     }
 
     for (const auto& q : uiParams()) {   // the stompboxes in AmpPedals.h: every knob by its own name
-        static const char* own[] = { "ngate_", "cboost_", "tuner_", "vol_", "whammy_", "harm_", "envf_", "vibe_", "rotary_", "ring_", "crush_", "tape_", "shim_", "acou_", "talk_",
+        static const char* own[] = { "ngate_", "cboost_", "tuner_", "vol_", "whammy_", "harm_", "envf_", "vibe_", "rotary_", "ring_", "crush_", "tape_", "shim_", "acou_", "talk_", "sinh_", "dop_",
             "comp_makeup", "wah_auto", "wah_high", "fuzz_bass", "fuzz_clip", "oct_track", "oct_tone", "delay_tone", "reverb_tone" };
         bool mine = false;
         for (const char* o : own) mine = mine || std::strncmp(q.name, o, std::strlen(o)) == 0;
@@ -388,7 +405,7 @@ bool AmpEffect::init(const std::map<std::string, std::string>& p, int sampleRate
         if (mine && q.ptr && it != p.end() && !it->second.empty()) { try { *q.ptr = std::clamp(std::stof(it->second), q.lo, q.hi); } catch (...) {} }
     }
     m_gate.init(sr); m_tuner.init(sr); m_whammy.init(sr); m_harm.init(sr); m_envf.init(sr); m_vibe.init(sr);
-    m_rotary.init(sr); m_ring.init(sr); m_tape.init(sr); m_shim.init(sr); m_crush.init(sr); m_acou.init(sr); m_talk.init(sr);
+    m_rotary.init(sr); m_ring.init(sr); m_tape.init(sr); m_shim.init(sr); m_crush.init(sr); m_acou.init(sr); m_talk.init(sr); m_sinh.init(sr); m_dop.init(sr);
     m_dry.assign(4096 * 2, 0.0f);
     m_dryAll.assign(4096 * 2, 0.0f);
     m_ampFade = ampOn > 0.5f ? 1.0f : 0.0f;
@@ -463,6 +480,8 @@ const AmpUiMeta kAmpMeta[] = {
     {"oct_bypass","OCTAVE","PEDALS"}, {"oct_down","-1","PEDALS"}, {"oct_up","+1","PEDALS"}, {"oct_dry","DRY","PEDALS"}, {"oct_track","TRACK","PEDALS"}, {"oct_tone","SUB TONE","PEDALS"},
     {"ngate_bypass","GATE","PEDALS"}, {"ngate_thresh","THRESH","PEDALS"}, {"ngate_release","REL","PEDALS"}, {"ngate_hyst","HYST dB","PEDALS"}, {"ngate_attack","ATTACK","PEDALS"}, {"cboost_bypass","BOOST","PEDALS"}, {"cboost_db","dB","PEDALS"}, {"tuner_bypass","TUNER","PEDALS"}, {"tuner_out","OUTPUT","PEDALS"}, {"tuner_cal","CAL","PEDALS"}, {"vol_bypass","VOLUME","PEDALS"}, {"vol_level","LEVEL","PEDALS"}, {"whammy_bypass","WHAMMY","PEDALS"}, {"whammy_shift","SHIFT","PEDALS"}, {"whammy_mix","MIX","PEDALS"}, {"whammy_window","WINDOW","PEDALS"}, {"harm_bypass","HARMONY","PEDALS"}, {"harm_interval","STEP","PEDALS"}, {"harm_mix","MIX","PEDALS"}, {"harm_window","WINDOW","PEDALS"}, {"harm_pan","PAN","PEDALS"}, {"envf_bypass","ENV FILTER","PEDALS"}, {"envf_sens","SENS","PEDALS"}, {"envf_range","RANGE","PEDALS"}, {"envf_q","PEAK","PEDALS"}, {"envf_decay","DECAY","PEDALS"}, {"envf_low","LOW Hz","PEDALS"}, {"vibe_bypass","VIBE","PEDALS"}, {"vibe_rate","RATE","PEDALS"}, {"vibe_depth","DEPTH","PEDALS"}, {"vibe_mix","MIX","PEDALS"}, {"vibe_shape","SHAPE","PEDALS"}, {"rotary_bypass","ROTARY","PEDALS"}, {"rotary_fast","SPEED","PEDALS"}, {"rotary_drive","DRIVE","PEDALS"}, {"rotary_mix","MIX","PEDALS"}, {"rotary_ramp","RAMP s","PEDALS"}, {"rotary_horn","HORN Hz","PEDALS"}, {"ring_bypass","RING MOD","PEDALS"}, {"ring_freq","FREQ","PEDALS"}, {"ring_mix","MIX","PEDALS"}, {"crush_bypass","CRUSHER","PEDALS"}, {"crush_bits","BITS","PEDALS"}, {"crush_down","DOWN","PEDALS"}, {"crush_mix","MIX","PEDALS"}, {"tape_bypass","TAPE ECHO","PEDALS"}, {"tape_time","TIME","PEDALS"}, {"tape_fb","RPT","PEDALS"}, {"tape_wow","WOW","PEDALS"}, {"tape_mix","MIX","PEDALS"}, {"tape_tone","TONE","PEDALS"}, {"tape_drive","SAT","PEDALS"}, {"shim_bypass","SHIMMER","PEDALS"}, {"shim_decay","DECAY","PEDALS"}, {"shim_amount","OCT UP","PEDALS"}, {"shim_mix","MIX","PEDALS"}, {"shim_tone","TONE","PEDALS"}, {"shim_shift","SHIFT","PEDALS"},
     {"acou_bypass","ACOUSTIC","PEDALS"}, {"acou_body","BODY","PEDALS"}, {"acou_top","TOP","PEDALS"}, {"acou_level","LEVEL","PEDALS"}, {"acou_scoop","SCOOP dB","PEDALS"}, {"acou_room","ROOM","PEDALS"}, {"talk_bypass","TALK BOX","PEDALS"}, {"talk_vowel","VOWEL","PEDALS"}, {"talk_talk","TALK","PEDALS"}, {"talk_mouth","MOUTH","PEDALS"}, {"talk_level","LEVEL","PEDALS"}, {"talk_speed","SPEED","PEDALS"},
+    {"sinh_bypass","SINH(z)","PEDALS"}, {"sinh_mode","MODE","PEDALS"}, {"sinh_drive","A","PEDALS"}, {"sinh_harm","HARM","PEDALS"}, {"sinh_tame","TAME","PEDALS"}, {"sinh_mix","MIX","PEDALS"}, {"sinh_level","LEVEL","PEDALS"},
+    {"dop_bypass","DOPPLER","PEDALS"}, {"dop_mode","MODE","PEDALS"}, {"dop_len","LEN","PEDALS"}, {"dop_far","FAR","PEDALS"}, {"dop_speed","SPEED","PEDALS"}, {"dop_near","NEAR","PEDALS"}, {"dop_mix","MIX","PEDALS"},
     {"mod_bypass","MOD","EFFECTS"}, {"mod_type","TYPE","EFFECTS"}, {"mod_rate","RATE","EFFECTS"},
     {"mod_depth","DEPTH","EFFECTS"}, {"mod_feedback","FDBK","EFFECTS"}, {"mod_mix","MIX","EFFECTS"},
     {"delay_bypass","DELAY","EFFECTS"}, {"delay_time","TIME","EFFECTS"}, {"delay_fb","RPT","EFFECTS"}, {"delay_mix","MIX","EFFECTS"}, {"delay_tone","TONE","EFFECTS"},
@@ -491,7 +510,7 @@ bool AmpEffect::createRaylibScreen() {
     std::stable_sort(m_uiTable.begin(), m_uiTable.end(), [&](const UIParam& a, const UIParam& b) { return metaIndex(a) < metaIndex(b); });
     FxUiHost::Callbacks cb;
     cb.describe = [this](fxui::Shared& s) {
-        sprintf_s(s.title, "LEPP  %s", voicingSummary().c_str());
+        sprintf_s(s.title, "Lepp-Amp  %s", voicingSummary().c_str());
         int k = 0;
         for (const auto& p : m_uiTable) {
             if (k >= fxui::kMaxParams) break;
@@ -507,6 +526,8 @@ bool AmpEffect::createRaylibScreen() {
             else if (n == "tuner_out")   FxUiHost::setParam(row, p.name, label, group, 0, 1, uiValueOf(p), fxui::Kind::Selector, {"Thru","Mute"});
             else if (n == "wah_auto")    FxUiHost::setParam(row, p.name, label, group, 0, 1, uiValueOf(p), fxui::Kind::Selector, {"LFO","Pick"});
             else if (n == "rotary_fast") FxUiHost::setParam(row, p.name, label, group, 0, 1, uiValueOf(p), fxui::Kind::Selector, {"Slow","Fast"});
+            else if (n == "sinh_mode")   FxUiHost::setParam(row, p.name, label, group, 0, 1, uiValueOf(p), fxui::Kind::Selector, {"x","z"});
+            else if (n == "dop_mode")    FxUiHost::setParam(row, p.name, label, group, 0, 3, uiValueOf(p), fxui::Kind::Selector, {"Capture by","Follow by","Capture hold","Follow hold"});
             else if (n == "fx_order")    FxUiHost::setParam(row, p.name, label, group, 0, 1, uiValueOf(p), fxui::Kind::Selector, {"Pre-Cab","Post-Cab"});
             else if (n.find("_bypass") != std::string::npos || n == "cab_on")
                                          FxUiHost::setParam(row, p.name, label, group, 0, 1, uiValueOf(p), fxui::Kind::Toggle);
@@ -518,6 +539,7 @@ bool AmpEffect::createRaylibScreen() {
         const int n = std::min<int>(s.paramCount, (int)m_uiTable.size());
         for (int i = 0; i < n; ++i) s.params[i].value = uiValueOf(m_uiTable[(size_t)i]);
         s.meterIn = meterInPeak; s.meterOut = meterOutPeak; s.sampleRate = (float)sr;
+        s.frozen = m_frozen.load() ? 1 : 0;
         {
             const float hz = m_tuner.hz.load();
             s.tuneHave = hz > 20.0f && m_tuner.on > 0.5f;
@@ -527,6 +549,7 @@ bool AmpEffect::createRaylibScreen() {
                 static const char* nn[12] = { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" };
                 sprintf_s(s.tuneNote, "%s%d", nn[((k % 12) + 12) % 12], k / 12 - 1);
                 s.tuneHz = hz; s.tuneCents = (m - k) * 100.0f;
+                s.tuneHeld = m_tuner.held.load() ? 1 : 0;
             }
         }
         {   // presets: the name being typed (UI -> host), the list and what happened (host -> UI)
@@ -545,10 +568,15 @@ bool AmpEffect::createRaylibScreen() {
         for (int k = 0; k < kSlots; ++k) strncpy_s(s.chainKey[k], sizeof(s.chainKey[k]), slotKey(order[(size_t)k]), _TRUNCATE);
     };
     cb.onCommand = [this](const fxui::Cmd& c) {
-        if (c.kind == fxui::AmpMove) { moveSlot(c.a, c.b); return; }
+        if (c.kind == fxui::AmpMove) { if (!m_frozen.load()) moveSlot(c.a, c.b); return; }
         const auto names = presetNames();
         std::string msg;
-        if (c.kind == fxui::AmpPresetStore) storePreset(m_presetNameFromUi, msg);
+        const bool frozen = m_frozen.load();
+        if (c.kind == fxui::AmpFreeze) { m_frozen.store(c.b != 0); msg = c.b ? "Frozen: the knobs and the pedal order are locked." : "Unfrozen."; }
+        else if (c.kind == fxui::AmpPresetStore) { auto s = currentSettings(); (void)s; storePreset(m_presetNameFromUi, msg); }
+        else if (c.kind == fxui::AmpPresetExport) fxpresets::exportFile("amp", currentSettings(), msg);
+        else if (frozen && (c.kind == fxui::AmpPresetLoad || c.kind == fxui::AmpPresetImport)) msg = "Frozen: unfreeze first to load other settings.";
+        else if (c.kind == fxui::AmpPresetImport) { std::map<std::string, std::string> s; if (fxpresets::importFile("amp", s, msg)) applySettings(s); }
         else if (c.kind == fxui::AmpPresetLoad && c.a >= 0 && c.a < (int)names.size()) loadPreset(names[(size_t)c.a], msg);
         else if (c.kind == fxui::AmpPresetDelete && c.a >= 0 && c.a < (int)names.size()) deletePreset(names[(size_t)c.a], msg);
         m_presetStatus = msg;
@@ -557,6 +585,7 @@ bool AmpEffect::createRaylibScreen() {
     cb.onChange = [this](int idx, float v) {
         if (idx < 0 || idx >= (int)m_uiTable.size()) return;
         const UIParam& p = m_uiTable[(size_t)idx];
+        if (m_frozen.load() && !freezeExempt(p.name)) return;   // FREEZE: the screen snaps back to the frozen value
         std::lock_guard<std::mutex> lk(m_uiMutex);
         if (p.iptr) *p.iptr = (int)std::lround(std::clamp(v, p.lo, p.hi));
         else if (p.ptr) *p.ptr = std::clamp(v, p.lo, p.hi);
@@ -569,6 +598,12 @@ bool AmpEffect::createRaylibScreen() {
 }
 
 void AmpEffect::destroyRaylibScreen() { m_ui.close(); }
+
+// Under FREEZE these still move: the pedals' on/off and the tuner (tuning is not a sound setting).
+bool AmpEffect::freezeExempt(const char* name) {
+    const std::string n = name ? name : "";
+    return n.rfind("tuner", 0) == 0 || (n.size() > 7 && n.compare(n.size() - 7, 7, "_bypass") == 0);
+}
 
 // Classic: plain sliders in the default ImGui window.
 void AmpEffect::drawCustomUI() {
@@ -1164,7 +1199,7 @@ bool AmpEffect::storePreset(const std::string& raw, std::string& msg) {
     const std::string name = safeName(raw);
     if (name.empty()) { msg = "Give the preset a name first."; return false; }
     nlohmann::json j = nlohmann::json::object();
-    for (const auto& kv : currentSettings()) j[kv.first] = kv.second;
+    for (const auto& kv : currentSettings()) if (kv.first != "frozen") j[kv.first] = kv.second;
     std::ofstream f(std::filesystem::path(presetDir()) / (name + ".json"));
     if (!f) { msg = "Could not write the preset file."; return false; }
     f << j.dump(2);
@@ -1221,11 +1256,11 @@ void AmpEffect::applySettings(const std::map<std::string, std::string>& s) {
 
 // ── The chain ──────────────────────────────────────────────────────────────────
 const char* AmpEffect::slotKey(int s) {
-    static const char* k[kSlots] = { "comp", "wah", "od", "fuzz", "oct", "amp", "mod", "delay", "reverb", "ngate", "cboost", "tuner", "vol", "whammy", "harm", "envf", "vibe", "rotary", "ring", "crush", "tape", "shim", "acou", "talk" };
+    static const char* k[kSlots] = { "comp", "wah", "od", "fuzz", "oct", "amp", "mod", "delay", "reverb", "ngate", "cboost", "tuner", "vol", "whammy", "harm", "envf", "vibe", "rotary", "ring", "crush", "tape", "shim", "acou", "talk", "sinh", "dop" };
     return s >= 0 && s < kSlots ? k[s] : "?";
 }
-const std::array<int, 24>& AmpEffect::defaultChain() {
-    static const std::array<int, 24> d = { STuner, SGate, SAcou, SComp, SWah, SEnvf, SOct, SWhammy, SOd, SBoost, SFuzz, SAmp, STalk, SVibe, SMod, SRotary, SRing, SCrush, SHarm, STape, SDelay, SReverb, SShim, SVol };
+const std::array<int, AmpEffect::kSlots>& AmpEffect::defaultChain() {
+    static const std::array<int, kSlots> d = { STuner, SGate, SAcou, SComp, SWah, SEnvf, SOct, SWhammy, SSinh, SOd, SBoost, SFuzz, SAmp, STalk, SVibe, SMod, SRotary, SRing, SCrush, SHarm, SDop, STape, SDelay, SReverb, SShim, SVol };
     return d;
 }
 std::array<int, AmpEffect::kSlots> AmpEffect::chainOrder() const {
@@ -1275,6 +1310,8 @@ bool AmpEffect::slotOn(int s) const {
         case SShim:   return m_shim.on > 0.5f;
         case SAcou:   return m_acou.on > 0.5f;
         case STalk:   return m_talk.on > 0.5f;
+        case SSinh:   return m_sinh.on > 0.5f;
+        case SDop:    return m_dop.on > 0.5f || m_dop.busy();   // switched off, it keeps going until the sound has left
         default:      return false;
     }
 }
@@ -1285,6 +1322,7 @@ void AmpEffect::setForce(int s, bool on) {
         case SEnvf: m_envf.force = on; break;       case SVibe: m_vibe.force = on; break;     case SRotary: m_rotary.force = on; break;
         case SRing: m_ring.force = on; break;       case SCrush: m_crush.force = on; break;   case STape: m_tape.force = on; break;
         case SShim: m_shim.force = on; break;       case SAcou: m_acou.force = on; break;     case STalk: m_talk.force = on; break;
+        case SSinh: m_sinh.force = on; break;       case SDop: m_dop.force = on; break;
         default: m_force = on; break;               // the built-in ones share one flag: one runs at a time
     }
 }
@@ -1308,6 +1346,7 @@ void AmpEffect::resetSlot(int s) {
         case SEnvf: m_envf.reset(); break;     case SVibe: m_vibe.reset(); break;     case SRotary: m_rotary.reset(); break;
         case SRing: m_ring.reset(); break;     case SCrush: m_crush.reset(); break;   case STape: m_tape.reset(); break;
         case SShim: m_shim.reset(); break;     case SAcou: m_acou.reset(); break;     case STalk: m_talk.reset(); break;
+        case SSinh: m_sinh.reset(); break;     case SDop: m_dop.reset(); break;
         default: break;
     }
 }
@@ -1358,6 +1397,8 @@ void AmpEffect::runSlot(int s, float* buf, size_t n) {
         case SShim:   m_shim.process(buf, n); break;
         case SAcou:   m_acou.process(buf, n); break;
         case STalk:   m_talk.process(buf, n); break;
+        case SSinh:   m_sinh.process(buf, n); break;
+        case SDop:    m_dop.process(buf, n); break;
         default: break;
     }
 }

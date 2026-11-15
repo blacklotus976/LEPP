@@ -23,6 +23,7 @@
 #include "ENGINES_PARAMS.h"
 #include "Studio.h"
 #include "EqEffect.h"
+#include "MidiDeck.h"
 #include <tlhelp32.h>
 #include <map>
 #include <memory>
@@ -444,19 +445,21 @@ static void testStudio() {
         return true;
     };
 
-    render(BLOCK);
+    render(BLOCK); render(BLOCK);   // the master limiter looks 1.5 ms ahead: the first block starts with that delay
     CHECK(all(BLOCK, 0.3f), "two groups play together: 0.1 + 0.2 = %.3f", buf[0]);
     render(10000);
     CHECK(all(10000, 0.3f), "a block larger than the group chunk (10000 frames) mixes completely");
-    pianoMix.mute.store(true); render(BLOCK);
+    // faders glide (~5 ms, no zipper noise): let each change settle before reading the level
+    auto settle = [&] { render(4000); };
+    pianoMix.mute.store(true); settle(); render(BLOCK);
     CHECK(all(BLOCK, 0.1f), "mute on the piano group leaves the guitar (%.3f)", buf[0]);
-    pianoMix.mute.store(false); pianoMix.solo.store(true); render(BLOCK);
+    pianoMix.mute.store(false); pianoMix.solo.store(true); settle(); render(BLOCK);
     CHECK(all(BLOCK, 0.2f), "solo on the piano group silences the guitar (%.3f)", buf[0]);
     pianoMix.solo.store(false);
-    mainMix.pan.store(-1.0f); render(BLOCK);
+    mainMix.pan.store(-1.0f); settle(); render(BLOCK);
     CHECK(std::fabs(buf[0] - (0.1f * 1.41421356f + 0.2f)) < 1e-4f && std::fabs(buf[1] - 0.2f) < 1e-4f,
           "pan hard left: L %.4f R %.4f", buf[0], buf[1]);
-    mainMix.pan.store(0.0f);
+    mainMix.pan.store(0.0f); settle();
 
     // Armed take: starts 1000 frames into the future, mid-block, with stems
     // and the metronome running (the click must not reach any file).
@@ -489,7 +492,7 @@ static void testStudio() {
     CHECK(!mix.empty() && (long long)mix.size() / 2 == rendered, "mix starts exactly at the armed frame: %lld frames (expected %lld)",
           (long long)mix.size() / 2, rendered);
     bool clean = !mix.empty();
-    for (float s : mix) if (std::fabs(s - 0.3f) > 1e-6f) { clean = false; break; }
+    for (size_t i = 0; i < mix.size(); ++i) if (std::fabs(mix[i] - 0.3f) > 1e-6f) { clean = false; std::printf("        first wrong sample %zu of %zu: %.7f\n", i, mix.size(), mix[i]); break; }
     CHECK(clean, "mix holds both groups and NO click");
     auto s1 = readWav(stem1, ch), s2 = readWav(stem2, ch);
     bool s1ok = s1.size() == mix.size(), s2ok = s2.size() == mix.size();
@@ -679,12 +682,15 @@ static void testChannelFx() {
     CoreSynthesisBridge br;
     br.init(std::make_unique<TwoChannelEngine>(), params);
     std::vector<float> buf(2 * 5000);
-    br.render(buf.data(), BLOCK);
-    CHECK(std::fabs(buf[0] - 0.3f) < 1e-6f, "no channel effects: the plain mix (%.3f)", buf[0]);
+    // the master limiter delays the output 1.5 ms (it looks ahead): each change is read a block later
+    const size_t last = 2 * (BLOCK - 1);
+    br.render(buf.data(), BLOCK); br.render(buf.data(), BLOCK);
+    CHECK(std::fabs(buf[last] - 0.3f) < 1e-6f, "no channel effects: the plain mix (%.3f)", buf[last]);
     br.addEffectStage(std::make_unique<GainFx>(2.0f), 1);
-    br.render(buf.data(), BLOCK);
-    CHECK(std::fabs(buf[0] - 0.5f) < 1e-6f, "channel 2 doubled alone: 0.1 + 0.4 = %.3f", buf[0]);
+    br.render(buf.data(), BLOCK); br.render(buf.data(), BLOCK);
+    CHECK(std::fabs(buf[last] - 0.5f) < 1e-6f, "channel 2 doubled alone: 0.1 + 0.4 = %.3f", buf[last]);
     br.addEffectStage(std::make_unique<GainFx>(0.5f));
+    br.render(buf.data(), BLOCK);
     br.render(buf.data(), 5000);   // > one split chunk
     bool all = true;
     for (size_t i = 0; i < 10000; ++i) if (std::fabs(buf[i] - 0.25f) > 1e-6f) all = false;
@@ -811,6 +817,43 @@ static void testAmpStability() {
     }
 }
 
+
+// ── The MIDI player's seek and looper (MidiDeck), on a file written here ──
+static void testMidiDeck() {
+    std::printf("\nMIDI player: seek and the A-B looper\n");
+    // 20 quarter notes at 120 bpm = 10 s; note on at each beat, off half a beat later
+    std::vector<uint8_t> trk;
+    auto vlq = [&](uint32_t v) { uint8_t b[4]; int n = 0; b[n++] = v & 0x7F; while (v >>= 7) b[n++] = (uint8_t)(0x80 | (v & 0x7F)); while (n) trk.push_back(b[--n]); };
+    for (int i = 0; i < 20; ++i) { vlq(i ? 240 : 0); trk.insert(trk.end(), { 0x90, (uint8_t)(60 + i % 12), 100 }); vlq(240); trk.insert(trk.end(), { 0x80, (uint8_t)(60 + i % 12), 0 }); }
+    vlq(0); trk.insert(trk.end(), { 0xFF, 0x2F, 0x00 });
+    std::vector<uint8_t> f = { 'M','T','h','d', 0,0,0,6, 0,0, 0,1, 0x01,0xE0, 'M','T','r','k' };
+    const uint32_t L = (uint32_t)trk.size();
+    f.insert(f.end(), { (uint8_t)(L >> 24), (uint8_t)(L >> 16), (uint8_t)(L >> 8), (uint8_t)L });
+    f.insert(f.end(), trk.begin(), trk.end());
+    const std::string path = (std::filesystem::temp_directory_path() / "lepp_deck_test.mid").string();
+    { FILE* o = nullptr; fopen_s(&o, path.c_str(), "wb"); if (o) { fwrite(f.data(), 1, f.size(), o); fclose(o); } }
+
+    MidiDeck deck; std::atomic<int> ons{0}, offs{0};
+    deck.setSinks([&](const std::string&, float, int, bool on) { (on ? ons : offs)++; }, nullptr);
+    std::string err;
+    CHECK(deck.load(path, err), "a MIDI file loads (%s)", err.c_str());
+    CHECK(std::fabs(deck.length() - 9.75) < 0.3, "its length: %.2f s", deck.length());
+    deck.seek(6.0);
+    CHECK(std::fabs(deck.position() - 6.0) < 1e-6 && !deck.playing(), "seek while stopped: at %.2f s, still stopped", deck.position());
+    deck.play(); std::this_thread::sleep_for(std::chrono::milliseconds(300));
+    deck.seek(2.0);
+    CHECK(deck.playing() && deck.position() >= 2.0 && deck.position() < 2.3, "seek while playing: jumps to %.2f s and keeps playing", deck.position());
+    deck.setLoopRange(1.0, 2.0); deck.loop.store(true);
+    double lo = 99, hi = -1;
+    for (int i = 0; i < 150; ++i) { std::this_thread::sleep_for(std::chrono::milliseconds(20)); const double p = deck.position(); if (i > 60) { lo = std::min(lo, p); hi = std::max(hi, p); } }
+    CHECK(lo >= 0.99 && hi <= 2.05, "the looper repeats A-B = 1..2 s (seen %.2f .. %.2f s over 1.8 s)", lo, hi);
+    deck.setLoopRange(0, 0);
+    CHECK(std::fabs(deck.loopB() - deck.length()) < 1e-9, "WHOLE: B goes back to the end of the file");
+    deck.stop();
+    CHECK(ons.load() == offs.load(), "every note that started was released (%d on, %d off)", ons.load(), offs.load());
+    std::filesystem::remove(path);
+}
+
 int main() {
     std::setvbuf(stdout, nullptr, _IONBF, 0);   // a crash must not swallow what was printed
     testHalfBand();
@@ -824,6 +867,7 @@ int main() {
     testLoopsIntoTake();
     testChannelFx();
     testManyScreens();
+    testMidiDeck();
     std::printf(g_fail ? "\n%d check(s) FAILED\n" : "\nall checks passed\n", g_fail);
     return g_fail;
 }

@@ -480,6 +480,8 @@ void GuitarFretboardInputHandler::emitRetune(int idx, float freq) {
 
 // ─── FIXED: PHYSICALLY CORRECT FRETTING LOGIC ──────────────────────────────
 void GuitarFretboardInputHandler::handleKeyEvent(int vk, bool isDown) {
+    // Live mode: the fixed guitar layout takes every key it knows (unless a key is being bound).
+    if (m_live.load() && m_bindStr.load() < 0 && m_bindFretStr.load() < 0 && m_livePlay.key(vk, isDown)) return;
     // ── pending rebind (right-clicked a string nut or a fret in the panel)? ──
     // Capture THIS key for the armed target instead of playing it.
     if (isDown && (m_bindStr.load() >= 0 || m_bindFretStr.load() >= 0)) {
@@ -674,6 +676,10 @@ GuitarFretboardInputHandler::~GuitarFretboardInputHandler() = default;  // Guita
 
 bool GuitarFretboardInputHandler::init(const std::map<std::string, std::string>& params) {
     m_initParams = params;
+    { auto it = params.find("mode"); m_live.store(it == params.end() || it->second != "custom"); }
+    m_livePlay.setEmit([this](const guitar::PlayEvent& ev, bool down) {
+        if (eventCallback) eventCallback("gtr", down, std::nullopt, std::any(ev));
+    });
     buildLayout(params);
     // Panel is now created/destroyed by IVisualizable.
     return true;
@@ -926,6 +932,17 @@ bool GuitarFretboardInputHandler::createRaylibScreen() {
             }
             s.bindString = bindStr(); s.bindFretString = bindFretStr(); s.bindFret = bindFretIdx();
             s.cumulative = cumulative(); s.pinch = m_pinchHeld.load();
+            {   // the live keyboard
+                const GuitarLivePlay::State L = m_livePlay.state();
+                fxui::FretLive& f = s.fretLive;
+                f.live = m_live.load(); f.position = L.position; f.focus = L.focus; f.chord = L.chord; f.chordRoot = L.chordRoot;
+                f.pickup = L.pickup; f.pianoOct = L.pianoOct; f.bar = L.bar; f.letRing = L.letRing; f.slide = L.slide; f.push = L.push;
+                f.accent = L.accent; f.pinch = L.pinch; f.sustain = L.sustain; f.palm = L.palm; f.wobble = L.wobble; f.vib = L.vib;
+                f.pickMm = L.pickMm; f.bend = L.bend;
+                for (int i = 0; i < 6; ++i) { f.stringFret[i] = L.stringFret[i]; f.stringOn[i] = L.stringOn[i]; f.trig[i] = L.trig[i]; }
+                fxpanel::copyText(f.last, sizeof(f.last), L.last);
+                for (int vk = 0; vk < 256; ++vk) s.capDown[vk] = L.keysDown.count(vk) ? 1 : 0;
+            }
             if (m_layoutDirty.exchange(false)) saveLayout();
         },
         [this](const fxui::Cmd& c) {
@@ -945,6 +962,7 @@ bool GuitarFretboardInputHandler::createRaylibScreen() {
                 case fxui::FretBindFret:     beginBindFret(c.a, c.b); break;
                 case fxui::FretCumulative:   setCumulative(c.f > 0.5f); break;
                 case fxui::FretPinch:        m_pinchHeld.store(c.f > 0.5f); break;
+                case fxui::FretLiveMode:     m_live.store(c.a != 0); break;
                 case fxui::FretSetPhysical: {
                     auto rows = snapshot();
                     if (c.a < 0 || c.a >= (int)rows.size()) break;

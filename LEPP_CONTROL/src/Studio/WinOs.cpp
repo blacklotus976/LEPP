@@ -6,6 +6,10 @@
 #include <shellapi.h>
 #include <shlobj.h>
 #include <psapi.h>
+#include <intrin.h>
+#include <tlhelp32.h>
+#include <dxgi1_4.h>
+#pragma comment(lib, "dxgi.lib")
 #include <ctime>
 #include <iostream>
 #include "WinOs.h"
@@ -140,5 +144,81 @@ size_t processMemoryBytes() {
     PROCESS_MEMORY_COUNTERS pmc{};
     return GetProcessMemoryInfo(GetCurrentProcess(), &pmc, sizeof(pmc)) ? pmc.WorkingSetSize : 0;
 }
+
+MemStats sampleMemory() {
+    MemStats m;
+    MEMORYSTATUSEX ms{ sizeof(ms) };
+    if (GlobalMemoryStatusEx(&ms)) { m.sysTotal = ms.ullTotalPhys; m.sysUsed = ms.ullTotalPhys - ms.ullAvailPhys; }
+    PROCESS_MEMORY_COUNTERS_EX pmc{};
+    if (K32GetProcessMemoryInfo(GetCurrentProcess(), (PROCESS_MEMORY_COUNTERS*)&pmc, sizeof(pmc))) {
+        m.lepWorking = pmc.WorkingSetSize; m.lepPrivate = pmc.PrivateUsage; m.lepPeak = pmc.PeakWorkingSetSize;
+    }
+    DWORD h = 0; if (GetProcessHandleCount(GetCurrentProcess(), &h)) m.handles = h;
+    SYSTEM_INFO si; GetSystemInfo(&si); m.cores = (int)si.dwNumberOfProcessors;
+
+    // CPU: process time since the last sample / wall time / cores
+    static ULONGLONG lastProc = 0, lastWall = 0;
+    FILETIME c, e, k, u; GetProcessTimes(GetCurrentProcess(), &c, &e, &k, &u);
+    const ULONGLONG proc = (((ULONGLONG)k.dwHighDateTime << 32) | k.dwLowDateTime) + (((ULONGLONG)u.dwHighDateTime << 32) | u.dwLowDateTime);
+    FILETIME now; GetSystemTimeAsFileTime(&now);
+    const ULONGLONG wall = ((ULONGLONG)now.dwHighDateTime << 32) | now.dwLowDateTime;
+    if (lastWall && wall > lastWall) m.cpuPercent = 100.0 * (double)(proc - lastProc) / (double)(wall - lastWall) / m.cores;
+    lastProc = proc; lastWall = wall;
+
+    // threads of this process, and the screens (lepp_fxui.exe) it started
+    const DWORD me = GetCurrentProcessId();
+    HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+    if (snap != INVALID_HANDLE_VALUE) {
+        PROCESSENTRY32W pe{ sizeof(pe) };
+        for (BOOL ok = Process32FirstW(snap, &pe); ok; ok = Process32NextW(snap, &pe)) {
+            if (pe.th32ProcessID == me) m.threads = pe.cntThreads;
+            if (pe.th32ParentProcessID == me && _wcsicmp(pe.szExeFile, L"lepp_fxui.exe") == 0) {
+                ++m.screens;
+                if (HANDLE p = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pe.th32ProcessID)) {
+                    PROCESS_MEMORY_COUNTERS pc{}; if (K32GetProcessMemoryInfo(p, &pc, sizeof(pc))) m.screensWorking += pc.WorkingSetSize;
+                    CloseHandle(p);
+                }
+            }
+        }
+        CloseHandle(snap);
+    }
+
+    // graphics: what Windows counts for THIS process on the first adapter (any API, OpenGL included)
+    static IDXGIAdapter3* ad = nullptr; static bool tried = false; static std::string name;
+    if (!tried) {
+        tried = true;
+        IDXGIFactory1* f = nullptr;
+        if (SUCCEEDED(CreateDXGIFactory1(__uuidof(IDXGIFactory1), (void**)&f)) && f) {
+            IDXGIAdapter1* a = nullptr;
+            if (SUCCEEDED(f->EnumAdapters1(0, &a)) && a) {
+                DXGI_ADAPTER_DESC1 d{}; a->GetDesc1(&d);
+                char nb[128] = {}; WideCharToMultiByte(CP_UTF8, 0, d.Description, -1, nb, sizeof(nb), nullptr, nullptr); name = nb;
+                a->QueryInterface(__uuidof(IDXGIAdapter3), (void**)&ad);
+                a->Release();
+            }
+            f->Release();
+        }
+    }
+    m.gpuName = name;
+    if (ad) {
+        DXGI_QUERY_VIDEO_MEMORY_INFO li{}, ni{};
+        if (SUCCEEDED(ad->QueryVideoMemoryInfo(0, DXGI_MEMORY_SEGMENT_GROUP_LOCAL, &li))) { m.gpuUsed = li.CurrentUsage; m.gpuBudget = li.Budget; }
+        if (SUCCEEDED(ad->QueryVideoMemoryInfo(0, DXGI_MEMORY_SEGMENT_GROUP_NON_LOCAL, &ni))) m.gpuShared = ni.CurrentUsage;
+    }
+    return m;
+}
+
+bool cpuSupported() {
+    int r[4] = {};
+    __cpuid(r, 0); if (r[0] < 7) return false;
+    __cpuid(r, 1);
+    const bool osSaves = (r[2] & (1 << 27)) != 0, avx = (r[2] & (1 << 28)) != 0, fma = (r[2] & (1 << 12)) != 0;
+    if (!osSaves || !avx || !fma) return false;
+    if ((_xgetbv(0) & 6) != 6) return false;              // Windows saves the wide registers
+    __cpuidex(r, 7, 0);
+    return (r[1] & (1 << 5)) != 0;                         // AVX2
+}
+
+void fatalBox(const char* message) { MessageBoxA(nullptr, message, "LEPP Studio", MB_OK | MB_ICONERROR); }
 
 } // namespace os

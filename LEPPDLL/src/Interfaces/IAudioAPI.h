@@ -198,7 +198,12 @@ public:
     }
     void removeEffectStage(size_t stageId) { synth.removeEffectStage({stageId}); }
 
+    // The output device went away (unplugged) or Windows switched its default
+    // output: the Runtime re-opens this API on the host thread (flushPendingDestroy).
+    bool needsReopen() const { return m_needsReopen.load(); }
+
 protected:
     CoreSynthesisBridge synth;         // one bridge on the base
     std::atomic<bool>   m_isPlaying{true};
+    std::atomic<bool>   m_needsReopen{false};
 };

@@ -74,6 +74,14 @@ LEPP_SDK_API const char* lepp_translation_layer_name(size_t index);
 //    error string. ───────────────────────────────────────────────────────
 LEPP_SDK_API int lepp_set_audio_api(LeppRuntime* rt, const char* name);
 LEPP_SDK_API int lepp_set_audio_api_sample_rate(LeppRuntime* rt, int sampleRate);   // 8000..384000 Hz
+// Output device picker (WASAPI): like Windows' own sound output menu.
+// "default" follows the device selected in Windows, live (unplugging headphones
+// moves to the speakers and back). A name is kept until it is unplugged, and
+// LEPP returns to it when it comes back.
+LEPP_SDK_API int         lepp_output_device_count(void);              // refreshes the list
+LEPP_SDK_API const char* lepp_output_device_name(int index);
+LEPP_SDK_API int         lepp_set_output_device(LeppRuntime* rt, const char* nameOrDefault);
+LEPP_SDK_API const char* lepp_output_device(LeppRuntime* rt);         // "default" or the chosen name
 LEPP_SDK_API int lepp_set_music_engine(LeppRuntime* rt, const char* name);
 LEPP_SDK_API int lepp_set_input(LeppRuntime* rt, const char* name);
 LEPP_SDK_API int lepp_set_translation_layer(LeppRuntime* rt, const char* name);

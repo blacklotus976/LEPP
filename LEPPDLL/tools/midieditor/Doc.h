@@ -74,6 +74,8 @@ struct PaperOpts {
     bool breakAtChange = false;      // a new line where the scale or the tempo changes
     bool accents = false;            // mark the note a line leaps to
     bool scaleList = false;          // one key for the whole page: its notes listed under the title, no key over the bars
+    bool noLegend = false;           // no explanation under the title
+    bool graphs = false;             // a small pull-to-home graph under every voice, one point per chord or note
     int fromBar = 0, toBar = 0;      // only these bars (1-based, 0 = from the start / to the end), numbered from 1
 };
 

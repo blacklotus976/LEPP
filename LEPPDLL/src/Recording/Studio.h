@@ -423,14 +423,16 @@ struct GroupMix {
         const float p = std::clamp(pan.load(std::memory_order_relaxed), -1.0f, 1.0f);
         // Constant-power pan law, normalised so centre == unity.
         const float a = (p + 1.0f) * 0.78539816f;              // 0 .. pi/2
-        const float gl = g * std::cos(a) * 1.41421356f, gr = g * std::sin(a) * 1.41421356f;
+        // centre is exactly unity (cos(pi/4) * sqrt(2) in float is not quite 1)
+        const float gl = p == 0.0f ? g : g * std::cos(a) * 1.41421356f, gr = p == 0.0f ? g : g * std::sin(a) * 1.41421356f;
         if (gl == 0.0f && gr == 0.0f && m_gl == 0.0f && m_gr == 0.0f) { std::memset(buf, 0, frames * 2 * sizeof(float)); return; }
         // Every change (fader, pan, mute, solo) glides over about 5 ms, never a step.
         float pl = 0.0f, pr = 0.0f;
         for (size_t i = 0; i < frames; ++i) {
-            m_gl += (gl - m_gl) * 0.005f; m_gr += (gr - m_gr) * 0.005f;
-            if (std::fabs(gl - m_gl) < 1e-5f) m_gl = gl;
-            if (std::fabs(gr - m_gr) < 1e-5f) m_gr = gr;
+            // a step too small for float to take would stall short of the target (1.000012 for ever): land on it
+            const float sl = (gl - m_gl) * 0.005f, sr2 = (gr - m_gr) * 0.005f;
+            m_gl = (std::fabs(gl - m_gl) < 1e-5f || m_gl + sl == m_gl) ? gl : m_gl + sl;
+            m_gr = (std::fabs(gr - m_gr) < 1e-5f || m_gr + sr2 == m_gr) ? gr : m_gr + sr2;
             buf[2 * i]     *= m_gl; buf[2 * i + 1] *= m_gr;
             pl = std::max(pl, std::fabs(buf[2 * i])); pr = std::max(pr, std::fabs(buf[2 * i + 1]));
         }

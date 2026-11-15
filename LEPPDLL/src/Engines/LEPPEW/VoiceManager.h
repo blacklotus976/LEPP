@@ -21,6 +21,9 @@
 
 #include "IMusicEngine.h"
 #include <filesystem>
+#include <fstream>
+#include <shobjidl.h>   // the folder picker (IFileOpenDialog)
+#include <shlobj.h>
 #include "dr_wav.h"
 #include "RtLog.h"
 #include "FxPanel.h"
@@ -292,6 +295,10 @@ VoiceManager() {
         }
 #endif
 
+        {   // the tape put in last time wins over the config
+            std::ifstream saved("lepp_samples_folder.txt"); std::string line;
+            if (std::getline(saved, line) && !line.empty() && std::filesystem::is_directory(line)) samples_folder = line;
+        }
         m_samplesFolder = samples_folder;
         return loadSamples(samples_folder);
     }
@@ -1086,6 +1093,37 @@ VoiceManager() {
 private:
 
     std::string m_samplesFolder;   // store current folder
+    // Another notes folder ("tape"): loaded under the voice lock, remembered for next time.
+    void switchSamples(const std::string& folder) {
+        if (!std::filesystem::is_directory(folder)) return;
+        std::lock_guard<std::recursive_mutex> lock(voiceControlMutex);
+        if (loadSamples(folder)) { m_samplesFolder = folder; std::ofstream("lepp_samples_folder.txt") << folder; }
+        else loadSamples(m_samplesFolder);   // a folder without notes: keep the old tape
+    }
+    static std::string pickFolder(const std::string& start) {
+        std::string out;
+        const HRESULT co = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+        IFileOpenDialog* d = nullptr;
+        if (SUCCEEDED(CoCreateInstance(CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&d))) && d) {
+            DWORD o = 0; d->GetOptions(&o); d->SetOptions(o | FOS_PICKFOLDERS | FOS_PATHMUSTEXIST);
+            d->SetTitle(L"Pick the folder of LEPPEW notes (note_C4.wav ...)");
+            IShellItem* si = nullptr;
+            const std::wstring ws(start.begin(), start.end());
+            if (!start.empty() && SUCCEEDED(SHCreateItemFromParsingName(ws.c_str(), nullptr, IID_PPV_ARGS(&si)))) { d->SetFolder(si); si->Release(); si = nullptr; }
+            if (SUCCEEDED(d->Show(nullptr)) && SUCCEEDED(d->GetResult(&si)) && si) {
+                PWSTR w = nullptr;
+                if (SUCCEEDED(si->GetDisplayName(SIGDN_FILESYSPATH, &w)) && w) {
+                    const int n = WideCharToMultiByte(CP_UTF8, 0, w, -1, nullptr, 0, nullptr, nullptr);
+                    out.assign(n > 0 ? n - 1 : 0, 0); if (n > 1) WideCharToMultiByte(CP_UTF8, 0, w, -1, &out[0], n, nullptr, nullptr);
+                    CoTaskMemFree(w);
+                }
+                si->Release();
+            }
+            d->Release();
+        }
+        if (SUCCEEDED(co)) CoUninitialize();
+        return out;
+    }
 
     float LPF_SMOOTHING_TIME_MS = 20.0f; 
     float samplesToGlide = 0.0f;
@@ -1470,15 +1508,14 @@ inline void VoiceManager::renderUI() {
         if (strlen(folderBuf) > 0) {
             std::string newFolder = folderBuf;
             if (std::filesystem::exists(newFolder) && std::filesystem::is_directory(newFolder)) {
-                m_samplesFolder = newFolder;
-                loadSamples(newFolder);
+                switchSamples(newFolder);
             }
         }
     }
     ImGui::SameLine();
     if (ImGui::Button("Browse...")) {
-        // For a production app, use a folder dialog. We'll skip for now.
-        // The user can type the path manually.
+        const std::string f = pickFolder(m_samplesFolder);
+        if (!f.empty()) switchSamples(f);
     }
 
     ImGui::Spacing();
@@ -1526,8 +1563,15 @@ inline bool VoiceManager::createRaylibScreen() {
         flag("AMP INTERP", "ENGINE", USE_AMP_INTERPOLATION), flag("INTERP", "ENGINE", USE_INTERPOLATION),
         flag("DYN LPF", "ENGINE", DYNAMIC_OR_STATIC_LPF), flag("STEREO", "ENGINE", USE_STEREO_OUTPUT),
         flag("ADSR SAMPLE", "ENGINE", UPDATE_ADSR_EVERY_BUFFER_OR_EVERY_SAMPLE), flag("DYN GAIN", "ENGINE", USE_DYNAMIC_GAIN),
+        button("FOLDER", "TAPE", [this] { const std::string f = pickFolder(m_samplesFolder); if (!f.empty()) switchSamples(f); }),
+        button("RELOAD", "TAPE", [this] { switchSamples(m_samplesFolder); }),
     };
-    return open(m_ui, this, "panel", "LEPP Sampler", std::move(rows));
+    return open(m_ui, this, "leppew", "LEPPEW", std::move(rows), [this](fxui::Shared& s) {
+        s.textCount = 2;
+        strncpy_s(s.tapePath, sizeof(s.tapePath), m_samplesFolder.c_str(), _TRUNCATE);
+        char info[64]; sprintf_s(info, "%d notes on this tape", (int)nameToIdMap.size());
+        strncpy_s(s.text[1], sizeof(s.text[1]), info, _TRUNCATE);
+    });
 }
 
 inline void VoiceManager::renderChannelUI() {

@@ -1,39 +1,49 @@
 // GuitarStringEngine.h
-// A from-scratch IMusicEngine: N independent plucked-string voices modeled as
-// extended Karplus-Strong waveguides. NO amplifier / pickup yet — this is the
-// BARE string signal (the "unplugged electric" metallic clang) so Part A
-// (pluck/charge/decay) and Part B (live fret retune with energy carry-over)
-// can be tested on their own. Part C (amp) layers on later.
+// An IMusicEngine that plays the headless Floyd guitar: a physical model of a
+// real electric guitar (HeadlessFloydModel.h) with a floating Floyd Rose bar,
+// a trigger lever per string, H / S / Sus / H pickups on a 4-way lever, a
+// sustainer, a half-fretted neck (low E A D fretless, G B E fretted) and a
+// 12-key mini piano. Its screen (lepp_fxui.exe "guitar") draws the guitar in
+// 3D and plays it with the mouse.
 //
-// It consumes guitar::PlayEvent payloads via the std::any noteOn/noteOff
-// overrides (see IMusicEngine). Each string is monophonic; polyphony is the sum
-// of all strings. Pitch lives in the delay-line length, energy lives in the
-// delay-line samples, so retuning mid-ring carries energy over for free.
+// Three ways in, all thread-safe (they queue; the audio thread applies them):
+//   - guitar::PlayEvent in noteOn/noteOff's `extra` (the fretboard input, the
+//     screen, anything else): pluck by pitch, press / lift / tap / slide,
+//     bends, bar, triggers, piano, pickup lever;
+//   - plain note names (MIDI, keyboard): each note takes the string it fits
+//     best, as a player would;
+//   - the public methods below, for code that holds the engine.
+// Strings count from the lowest: 0 = low E. Neck positions are mm from the nut.
 #pragma once
 #include "IMusicEngine.h"
 #include "GuitarProtocol.h"
 #include "FxPanel.h"
-#include <vector>
-#include <string>
-#include <cstdint>
-#include <mutex>
+#include "HeadlessFloydModel.h"
+#include <array>
 #include <atomic>
+#include <mutex>
+#include <string>
+#include <vector>
 
-// One string's current state for a visualizer — unlike SoundFontEngine/
-// VoiceManager's discrete on/off event history, a guitar string is a
-// continuously-bending/retuning thing, so what's useful here is "where is
-// it RIGHT NOW" per string, not a log of past events.
+// One string's current state for a visualizer: where is it RIGHT NOW.
 struct GuitarStringGraphicsState {
     double freqHz = 0.0;
-    bool engaged = false; // key/fret currently held
-    bool active = false;  // still audibly ringing (may be true after release, during decay)
-    double openHz = 0.0;  // the open string this pitch is fretted from (0 = not known yet)
+    bool engaged = false; // a finger is holding it down
+    bool active = false;  // still audibly ringing
+    double openHz = 0.0;  // the open string this pitch is fretted from
     float level = 0.0f;   // current amplitude
 };
 
+// A finger on the neck, as listed by closedFrets().
+struct GuitarFingerDown {
+    int string = 0, finger = 0;
+    float mm = 0.f;       // mm from the nut
+    float fret = 0.f;     // the same place as a (fractional) fret number
+    int stoppingFret = 0; // fretted strings: the fret wire that sets the note (0 = fretless)
+    int contact = 0;      // hfloyd::Contact of the string (for the finger nearest the bridge)
+    bool sounding = false;// this finger is the one nearest the bridge, so it sets the pitch
+};
 
-
-// Forward declaration
 class GuitarStringEngine;
 
 class GuitarStringPanel : public ImGuiPanel {
@@ -47,34 +57,18 @@ private:
 
 class GuitarStringEngine : public IMusicEngine {
 public:
-    int maxSampleRate() const override { return 48000; }   // measured: above this the strings ring on too long
-    // Plain public accessor (not gated by any on/off flag here -- enabling/
-    // disabling whether anyone reads this lives entirely in
-    // gi::GraphicsInformationsWrapper, which is what actually polls it; see
-    // GraphicsInformationsWrapper.h). Current per-string state, one entry
-    // per active voice slot. Safe to call from another thread — copies out
-    // under stringsMutex.
-    std::vector<GuitarStringGraphicsState> graphicsStringStates() const;
-
     bool init(const std::map<std::string, std::string>& params) override;
-    
-    // Plain note path (fallback): pluck string 0 at the parsed pitch.
+
+    // Plain note path: each note takes the string it fits best.
     bool noteOn(const std::string& noteName, std::optional<double> timeToNextNote) override;
     void noteOff(const std::string& noteName) override;
-
-    // Rich path: interpret a guitar::PlayEvent carried in `extra`.
-    // bool noteOn(const std::string& noteName, std::optional<double> timeToNextNote,
-    //             const std::any& extra) override;
-    // void noteOff(const std::string& noteName, const std::any& extra) override;
-    bool noteOn(const std::string& noteName, std::optional<double> timeToNextNote,
-            const std::any& extra);
+    // Rich path: a guitar::PlayEvent carried in `extra`.
+    bool noteOn(const std::string& noteName, std::optional<double> timeToNextNote, const std::any& extra);
     void noteOff(const std::string& noteName, const std::any& extra);
 
     void renderBuffer(float* outputBuffer, size_t frameCount, long long globalSampleCounter) override;
 
-
-
-        // --- IChannel overrides ---
+    // --- IChannel overrides ---
     int getChannelCount() const override { return 1; }
     std::string getChannelName(int) const override { return "Guitar"; }
     void setChannelPreset(int, int) override {}
@@ -84,8 +78,6 @@ public:
     void setChannelMute(int, bool) override {}
     bool getChannelMute(int) const override { return false; }
 
-
-
     // --- Extended note events (forward to the rich path so a guitar::PlayEvent
     //     in `extra` survives -- Runtime/bridge always call THESE overloads) ---
     bool noteOn(const std::string& noteName, float velocity, int channel,
@@ -93,112 +85,93 @@ public:
                 const std::any& extra = {}) override {
         return noteOn(noteName, timeToNextNote, extra);
     }
-    void noteOff(const std::string& noteName, int channel,
-                 const std::any& extra = {}) override {
+    void noteOff(const std::string& noteName, int channel, const std::any& extra = {}) override {
         noteOff(noteName, extra);
     }
 
     void shutdown() override;
 
-    
+    // ── Playing it from code ──────────────────────────────────────────────
+    // Right hand. pickMm: from the bridge (<= 0: the default spot).
+    void pluck(int string, float velocity = 0.8f, float pickMm = 0.f);
+    void pinchPluck(int string, float velocity = 0.8f, float pickMm = 0.f, int harmonic = 0);
+    void mute(int string, float amount);                 // palm: 0..1, string -1 = all
+    // Left hand. A finger presses at mm from the nut; the same finger again slides.
+    void press(int string, int finger, float mmFromNut);
+    void pressFret(int string, int finger, float fret);  // by fret number (default way); fractional OK
+    void lift(int string, int finger, float pullOffSnap = 0.f);
+    void liftAll(int string);
+    void tap(int string, int finger, float mmFromNut, float velocity = 0.8f);
+    void bendMm(int string, float mm);
+    void bendSemitones(int string, float semitones);
+    // Every finger down right now, string by string.
+    std::vector<GuitarFingerDown> closedFrets() const;
+    // Tremolo: bar -1 pull .. +1 push; held = false lets it spring back.
+    void setBar(float push, bool held = true, float seconds = 0.f);
+    void barWobble(float depth, float rateHz);            // shake the bar, 0 stops
+    void setTrigger(int string, float pull, float seconds = 0.f);   // -1 push (sink) .. +1 pull (tight)
+    // Timed hand moves: bend in semitones, finger vibrato, a slide to a place.
+    void bendTo(int string, float semitones, float seconds);
+    void vibrato(int string, float depthSemitones, float rateHz);
+    void slideTo(int string, int finger, float mmFromNut, float seconds);
+    // A whole note, played the way the spec says (guitar::NoteSpec in GuitarProtocol.h),
+    // and its end. name is the pitch ("E4"); the spec may be empty.
+    void playNote(const std::string& name, const guitar::NoteSpec& spec);
+    void endNote(const std::string& name);
+    void setTriggerRange(int string, float saddleMm);    // knob: 0.3 .. 1.5 mm at full lever
+    void setTriggerStrength(int string, float newtons);  // knob: 0.6 .. 4 N at the finger
+    // Electrics.
+    void setPickup(int position);                        // 0 bridge H, 1 single, 2 Sus, 3 neck H
+    void setSustain(bool on);
+    void pianoKey(int key, bool down, float velocity = 0.8f);
 
-
+    // The whole guitar as the audio thread last saw it.
+    hfloyd::View view() const;
+    std::vector<GuitarStringGraphicsState> graphicsStringStates() const;
 
 protected:
-    // ─── Custom screen ──────────────────────────────────────────────────────
     bool createScreen() override;
     void destroyScreen() override;
-
     bool hasRaylibScreen() const override { return true; }
     bool createRaylibScreen() override;
     void destroyRaylibScreen() override { m_ui.close(); }
     FxUiHost m_ui;
-
-    // ─── Channel screen (not supported) ──────────────────────────────────
     void drawCustomChannelUI() override;
     friend class GuitarStringPanel;
 
 private:
+    // Everything that changes the model goes through here, to the audio thread.
+    struct Cmd {
+        enum Op { Pluck, Pinch, Mute, Release, Press, PressFret, Lift, LiftAll, Tap, TapFret, Bend, BendSemis,
+                  Bar, Trigger, TrigRange, TrigStrength, Pickup, PianoKey, OpenHz, BendTo, Vibrato, SlideTo, Wobble } op;
+        int s = 0, i = 0; float a = 0, b = 0; bool flag = false;
+        float delay = 0;   // seconds to wait before it happens
+    };
+    void push(const Cmd& c);
+    void apply(const Cmd& c);
+    void playEvent(const guitar::PlayEvent& ev);
+
+    hfloyd::Model m_model;               // audio thread only (and init)
+    std::mutex m_cmdMutex;
+    std::vector<Cmd> m_pending, m_work, m_later;
+    mutable std::mutex m_viewMutex;
+    hfloyd::View m_view{};
+    std::vector<float> m_mono;
+    int m_sampleRate = 48000;
+
+    // Knobs: the screen and the panel write, the audio thread copies them in.
+    struct KnobSet {
+        std::atomic<float> gain[4], amp[4];
+        std::atomic<float> volume{ 0.8f }, tone{ 0.75f }, susDrive{ 0.6f }, susHarm{ 0.f };
+        std::atomic<float> pianoGain{ 0.3f }, pianoAmp{ 0.7f }, pianoOct{ 0.f }, pickMm{ 85.f };
+        std::atomic<bool>  sustain{ false }, cab{ true };
+        std::atomic<int>   pickup{ 0 };
+        std::atomic<float> range[6], strength[6];
+    } m_knobs;
 
     std::unique_ptr<GuitarStringPanel> m_panel;
-
-
-    // One physical string = one resizable delay loop holding its own energy.
-    struct GtString {
-        std::vector<float> buf;          // delay line, sized to maxN
-        int    N        = 256;           // active length (samples) = sr / freq
-        int    pos      = 0;             // running index
-        float  lpState  = 0.0f;          // loop low-pass state (high-harmonic damping)
-        bool   engaged  = false;         // string key held → swell/charge active
-        bool   active   = false;         // currently producing sound
-        float  env      = 0.0f;          // cheap amplitude envelope (for auto-deactivate)
-        float  openHz   = 0.0f;          // open pitch of the last pluck (for the screen)
-        
-        // ─── NEW: Smooth gain transition ──────────────────────────────────
-        float  currentGain = 0.997f;     // Current applied gain (smoothly transitions)
-        float  targetGain  = 0.997f;     // Target gain (sustain or decay)
-        int    sustainCounter = 0;       // Counts how long the string has been sustained
-        float  fretNoiseLevel = 0.0f;    // For fret click/contact noise
-        // ─── NEW: physical accuracy ────────────────────────────────────────
-        float  tunC = 0.0f, tunX = 0.0f, tunY = 0.0f;  // fractional-delay tuning allpass
-        float  dispX = 0.0f, dispY = 0.0f;             // dispersion (stiffness) allpass state
-    };
-
-    void  setFreq(GtString& s, double freq);   // resize loop, preserving energy
-    void  ensureString(int idx);                // grow the voice bank for panel-added strings (lock held)
-    void  pluck(const guitar::PlayEvent& ev);   // inject excitation (+ re-hit damp, pinch harmonic)
-    void  keepHarmonic(GtString& s, int n, float amount);   // pinch: thumb at a node of harmonic n
-    void  release(int idx);                     // stop charging → natural decay
-    void  retune(int idx, double freq);         // live pitch change, energy carries
-    float tick(GtString& s);                    // one output sample
-    inline float noise();                       // fast white noise [-1,1]
-    
-    // ─── NEW: Mute all strings ────────────────────────────────────────────
-    void muteAll();
-
-    static double noteNameToFreq(const std::string& name);
-
-    std::vector<GtString> strings;
-    std::vector<float> scratch;                 // maxN, preallocated: retune/pinch never allocate on the audio thread
-    std::string m_plainNote[6];                 // the plain note each string plays
-    int    sampleRate = 44100;
-    int    maxN       = 2048;
-
-    // ─── NEW: Thread safety ───────────────────────────────────────────────
-    mutable std::mutex stringsMutex;
-
-    // ─── Re-strike energy policy (toggled live from the fretboard UI) ──────
-    //   false → every pluck is normalised to the same loudness (no build-up);
-    //   true  → plucks accumulate energy but are hard-capped so they can't
-    //           run away. Frets (retune) never inject energy either way.
-    std::atomic<bool> cumulativeHits{false};
-    static constexpr int kMaxStrings = 64;   // cap for dynamically-added strings
-
-    // ─── String/excitation parameters (electric, bright; no body) ──────────
-    float loopGain    = 0.997f;    // RELEASE decay gain (<1): how fast it dies after key-up
-    float sustainGain = 0.9992f;   // HELD sustain gain (≈1): rings cleanly while the key is down
-    float brightness  = 0.30f;     // loop low-pass amount (0=brightest .. <1 darker)
-    float pluckLevel  = 0.5f;      // pluck excitation amplitude
-    float pluckColor  = 0.5f;      // pluck-noise low-pass (0=bright/harsh .. 1=dark)
-    float rehitDamp   = 0.30f;     // buffer scale on a re-strike (the fast-picking "chnk")
-    float masterVol   = 0.6f;
-    float softClip    = 0.8f;
-    
-    // ─── NEW: Physical parameters ─────────────────────────────────────────
-    float pluckPosition = 0.22f;   // pick spot: distance from the BRIDGE as a fraction of the
-                                   // full scale. Sets the pluck comb (which partials are missing)
-                                   // and, for pinch harmonics, which harmonic squeals.
-    float pinchAmount   = 0.97f;   // how completely the thumb kills non-node partials (1 = pure harmonic)
-    float fretNoiseAmplitude = 0.02f; // Amplitude of fret contact noise
-    float stringDamping = 0.001f;  // Frequency-dependent damping factor
-    float maxSustainSeconds = 2.0f; // Max sustain time before natural decay
-    float gainSmoothing = 0.01f;   // How fast gain transitions (0=instant, 1=never)
-    // ─── NEW: string stiffness → inharmonic (stretched) partials, like a real
-    //          wound string. 0 = ideal harmonic string (old behaviour preserved). ─
-    float stiffness = 0.0f;        // 0..1
-    float dispC     = 0.0f;        // dispersion allpass coefficient (derived from stiffness)
-
-    uint32_t rng = 0x1234567u;    // xorshift state
-
-
+    struct NoteRec { int string = -1; guitar::NoteSpec spec; };
+    std::mutex m_noteMutex;
+    std::map<std::string, NoteRec> m_notes;   // sounding notes by name, for their noteOff
+    int m_screenHeld[hfloyd::kMaxStrings] = {};   // screen: fingers the mouse holds, as a bit mask
 };

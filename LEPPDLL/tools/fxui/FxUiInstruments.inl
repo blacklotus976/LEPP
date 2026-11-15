@@ -99,33 +99,126 @@ void drawParamCards(Rectangle area, bool skipSpecial = true) {
     }
 }
 
-// ── The MIDI deck: a file plays this engine, no input needed ───────────────
+// ── The MIDI player + looper: one module for every engine screen ───────────
+// A slim strip along the bottom (file, time, a play button). Click it and a
+// drawer opens over the screen: load, play, stop, loop, a seek bar, and the
+// looper's A-B section to repeat a part. A .mid dropped on the window loads.
+void fmtTime(char* out, size_t n, float s) { s = std::max(0.f, s); snprintf(out, n, "%d:%02d", (int)s / 60, (int)s % 60); }
+
 void drawMidiDeck(Rectangle r) {
+    static bool open = std::getenv("LEPP_DECK_OPEN") != nullptr;   // test hook: screenshots of the open drawer
+    static bool testFile = false;
+    if (!testFile) { testFile = true; if (const char* f = std::getenv("LEPP_DECK_FILE")) strncpy_s(g->deckDrop, sizeof(g->deckDrop), f, _TRUNCATE); }
+    static int drag = 0;            // 1 seek, 2 loop start (A), 3 loop end (B)
+    static float dragSec = 0.f;
+    const bool have = g->deckNotes > 0;
+    const float len = std::max(0.001f, g->deckLen);
+    const Color green = rgb(90, 210, 120), dim = rgb(150, 152, 162), ink = rgb(200, 202, 210);
+
+    // a .mid dropped anywhere on the window
+    if (IsFileDropped()) {
+        FilePathList f = LoadDroppedFiles();
+        for (unsigned i = 0; i < f.count; ++i)
+            if (IsFileExtension(f.paths[i], ".mid") || IsFileExtension(f.paths[i], ".midi")) { strncpy_s(g->deckDrop, sizeof(g->deckDrop), f.paths[i], _TRUNCATE); break; }
+        UnloadDroppedFiles(f);
+    }
+
+    // ── the strip ──
     DrawRectangleRec(r, rgb(22, 23, 27));
     DrawRectangle((int)r.x, (int)r.y, (int)r.width, 1, rgb(70, 72, 80));
-    const float y = r.y + 10, h = r.height - 20;
-    text("MIDI", r.x + 16, y + 7, 16, rgb(190, 192, 200), -1);
-    float x = r.x + 66;
-    if (pillButton(Rectangle{ x, y, 92, h }, "LOAD")) pushCmd(fxui::DeckLoad);
-    x += 100;
-    const bool have = g->deckNotes > 0;
-    if (pillButton(Rectangle{ x, y, 92, h }, g->deckPlaying ? "PAUSE" : "PLAY", g->deckPlaying, rgb(90, 210, 120)) && have) pushCmd(fxui::DeckPlay);
-    x += 100;
-    if (pillButton(Rectangle{ x, y, 76, h }, "STOP") && have) pushCmd(fxui::DeckStop);
-    x += 84;
-    if (pillButton(Rectangle{ x, y, 76, h }, "LOOP", g->deckLoop != 0)) pushCmd(fxui::DeckLoop);
-    x += 92;
-    const float barW = std::max(40.f, r.x + r.width - 16 - x);
-    const float frac = g->deckLen > 0.f ? std::clamp(g->deckPos / g->deckLen, 0.f, 1.f) : 0.f;
-    DrawRectangleRec(Rectangle{ x, y + h - 7, barW, 5 }, rgb(48, 50, 58));
-    DrawRectangleRec(Rectangle{ x, y + h - 7, barW * frac, 5 }, rgb(90, 210, 120));
-    char line[160];
-    if (g->deckFile[0] == 0) sprintf_s(line, "No file loaded");
-    else if (!have) sprintf_s(line, "%s", g->deckFile);
-    else sprintf_s(line, "%s   %d notes   %d:%02d / %d:%02d", g->deckFile, g->deckNotes, (int)g->deckPos / 60, (int)g->deckPos % 60, (int)g->deckLen / 60, (int)g->deckLen % 60);
-    BeginScissorMode((int)(x * gCam.zoom + gCam.offset.x), (int)(r.y * gCam.zoom + gCam.offset.y), (int)(barW * gCam.zoom), (int)(r.height * gCam.zoom));
-    text(line, x, y, 14, rgb(170, 172, 180), -1);
+    if (have) DrawRectangleRec(Rectangle{ r.x, r.y, r.width * std::clamp(g->deckPos / len, 0.f, 1.f), 2 }, green);
+    float x = r.x + 10;
+    const float cy = r.y + r.height * 0.5f;
+    const Rectangle chip{ x, r.y + 4, 74, r.height - 8 };
+    const bool chipHot = hit(chip);
+    DrawRectangleRounded(chip, 0.4f, 6, open ? rgb(60, 62, 70) : chipHot ? rgb(52, 54, 62) : rgb(38, 40, 46));
+    text("MIDI", chip.x + 10, cy - 7, 14, ink, -1);
+    if (!open) DrawTriangle({ chip.x + 56, cy + 3 }, { chip.x + 66, cy + 3 }, { chip.x + 61, cy - 3 }, ink);   // points up: the drawer opens upward
+    else      DrawTriangle({ chip.x + 61, cy + 3 }, { chip.x + 66, cy - 3 }, { chip.x + 56, cy - 3 }, ink);   // points down: close
+    x += 82;
+    if (have) {   // the one control worth having closed: play / pause
+        const Rectangle pb{ x, r.y + 4, 28, r.height - 8 };
+        const bool hot = hit(pb);
+        DrawRectangleRounded(pb, 0.4f, 6, g->deckPlaying ? green : hot ? rgb(60, 62, 70) : rgb(38, 40, 46));
+        const Color c = g->deckPlaying ? rgb(20, 22, 20) : ink;
+        if (g->deckPlaying) { DrawRectangle((int)pb.x + 9, (int)cy - 5, 3, 10, c); DrawRectangle((int)pb.x + 16, (int)cy - 5, 3, 10, c); }
+        else DrawTriangle({ pb.x + 10, cy - 6 }, { pb.x + 10, cy + 6 }, { pb.x + 20, cy }, c);
+        if (hot && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) pushCmd(fxui::DeckPlay);
+        x += 36;
+    }
+    char line[200], a[16], b[16];
+    if (g->deckFile[0] == 0) snprintf(line, sizeof line, "click to load a MIDI file  -  or drop a .mid here");
+    else if (!have) snprintf(line, sizeof line, "%s", g->deckFile);
+    else { fmtTime(a, sizeof a, g->deckPos); fmtTime(b, sizeof b, g->deckLen);
+           snprintf(line, sizeof line, "%s   %s / %s%s", g->deckFile, a, b, g->deckLoop ? "   LOOP" : ""); }
+    BeginScissorMode((int)(x * gCam.zoom + gCam.offset.x), (int)(r.y * gCam.zoom + gCam.offset.y), (int)(std::max(10.f, r.x + r.width - x - 8) * gCam.zoom), (int)(r.height * gCam.zoom));
+    text(line, x, cy - 7, 13, g->deckFile[0] ? dim : rgb(120, 122, 132), -1);
     EndScissorMode();
+    // anywhere else on the strip opens / closes the drawer (nothing loaded yet: straight to the file picker)
+    const Rectangle rest{ chip.x, r.y, r.width - 10, r.height };
+    if (hit(rest) && IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && !(have && x > chip.x + 82 && gMouse.x >= chip.x + 82 && gMouse.x < chip.x + 82 + 28)) {
+        if (!have && !open && !chipHot) pushCmd(fxui::DeckLoad);
+        else open = !open;
+    }
+
+    // ── the drawer ──
+    const float DHt = 96.f;
+    const Rectangle d{ r.x, r.y - DHt, r.width, DHt };
+    gDeckShield = open ? d : Rectangle{};
+    if (!open) { drag = 0; return; }
+    DrawRectangleRec(Rectangle{ d.x, d.y - 6, d.width, 6 }, rgb(0, 0, 0, 70));   // a soft shadow over the screen
+    DrawRectangleRec(d, rgb(30, 31, 37));
+    DrawRectangle((int)d.x, (int)d.y, (int)d.width, 1, rgb(80, 82, 92));
+    float bx = d.x + 14; const float by = d.y + 10, bh = 30;
+    if (pillButton(Rectangle{ bx, by, 84, bh }, "LOAD")) pushCmd(fxui::DeckLoad);                                             bx += 92;
+    if (pillButton(Rectangle{ bx, by, 84, bh }, g->deckPlaying ? "PAUSE" : "PLAY", g->deckPlaying, green) && have) pushCmd(fxui::DeckPlay); bx += 92;
+    if (pillButton(Rectangle{ bx, by, 70, bh }, "STOP") && have) pushCmd(fxui::DeckStop);                                    bx += 78;
+    if (pillButton(Rectangle{ bx, by, 70, bh }, "LOOP", g->deckLoop != 0)) pushCmd(fxui::DeckLoop);                          bx += 84;
+    if (g->deckLoop && have) {   // the looper: mark a section from where it is playing
+        if (pillButton(Rectangle{ bx, by, 64, bh }, "SET A")) pushCmd(fxui::DeckLoopA, 0, 0, std::min(g->deckPos, g->deckLoopB - 0.05f)); bx += 70;
+        if (pillButton(Rectangle{ bx, by, 64, bh }, "SET B")) pushCmd(fxui::DeckLoopB, 0, 0, std::max(g->deckPos, g->deckLoopA + 0.05f)); bx += 70;
+        if (pillButton(Rectangle{ bx, by, 76, bh }, "WHOLE")) { pushCmd(fxui::DeckLoopA, 0, 0, 0.f); pushCmd(fxui::DeckLoopB, 0, 0, 0.f); } bx += 84;
+    }
+    if (have) { fmtTime(a, sizeof a, drag == 1 ? dragSec : g->deckPos); fmtTime(b, sizeof b, g->deckLen); snprintf(line, sizeof line, "%s / %s   %d notes", a, b, g->deckNotes);
+                text(line, d.x + d.width - 14, by + 7, 14, ink, 1); }
+
+    // seek bar: click or drag; with the loop on, the A and B handles move the section
+    const Rectangle bar{ d.x + 14, d.y + 58, d.width - 28, 12 };
+    const auto secAt = [&](float mx) { return std::clamp((mx - bar.x) / bar.width, 0.f, 1.f) * len; };
+    const auto xAt = [&](float s) { return bar.x + bar.width * std::clamp(s / len, 0.f, 1.f); };
+    DrawRectangleRounded(bar, 0.5f, 6, rgb(48, 50, 58));
+    if (!have) { text("load a file, then click the bar to jump anywhere in it", bar.x + bar.width * 0.5f, bar.y + 16, 12, rgb(110, 112, 122)); return; }
+    const float ax = xAt(g->deckLoopA), bxp = xAt(g->deckLoopB);
+    if (g->deckLoop) DrawRectangleRec(Rectangle{ ax, bar.y, bxp - ax, bar.height }, rgb(245, 170, 60, 70));
+    const float shown = drag == 1 ? dragSec : g->deckPos;
+    DrawRectangleRounded(Rectangle{ bar.x, bar.y, xAt(shown) - bar.x, bar.height }, 0.5f, 6, green);
+    DrawCircleV(Vector2{ xAt(shown), bar.y + bar.height * 0.5f }, 8, rgb(230, 232, 240));
+    if (g->deckLoop) for (int k = 0; k < 2; ++k) {   // the handles
+        const float hx = k ? bxp : ax;
+        DrawTriangle({ hx, bar.y + bar.height + 2 }, { hx + 7, bar.y + bar.height + 12 }, { hx - 7, bar.y + bar.height + 12 }, rgb(245, 170, 60));
+        text(k ? "B" : "A", hx, bar.y + bar.height + 12, 11, rgb(245, 170, 60));
+    }
+    const bool down = IsMouseButtonPressed(MOUSE_BUTTON_LEFT);
+    if (drag == 0 && down) {
+        const Rectangle grab{ bar.x - 8, bar.y - 8, bar.width + 16, bar.height + 32 };
+        if (hit(grab)) {
+            if (g->deckLoop && gMouse.y > bar.y + bar.height && std::fabs(gMouse.x - ax) < 12) drag = 2;
+            else if (g->deckLoop && gMouse.y > bar.y + bar.height && std::fabs(gMouse.x - bxp) < 12) drag = 3;
+            else drag = 1;
+            dragSec = secAt(gMouse.x);
+        }
+    }
+    if (drag) {
+        dragSec = secAt(gMouse.x);
+        if (drag == 2) DrawLineEx({ xAt(dragSec), bar.y - 4 }, { xAt(dragSec), bar.y + bar.height + 4 }, 2, rgb(245, 170, 60));
+        if (drag == 3) DrawLineEx({ xAt(dragSec), bar.y - 4 }, { xAt(dragSec), bar.y + bar.height + 4 }, 2, rgb(245, 170, 60));
+        if (IsMouseButtonReleased(MOUSE_BUTTON_LEFT)) {   // one command on release: no flood while dragging
+            if (drag == 1) pushCmd(fxui::DeckSeek, 0, 0, dragSec);
+            if (drag == 2) pushCmd(fxui::DeckLoopA, 0, 0, std::min(dragSec, g->deckLoopB - 0.05f));
+            if (drag == 3) pushCmd(fxui::DeckLoopB, 0, 0, std::max(dragSec, g->deckLoopA + 0.05f));
+            drag = 0;
+        }
+    }
 }
 
 // ── A horizontal piano ──────────────────────────────────────────────────────
@@ -219,45 +312,7 @@ float bevel(const ShadeIn& s, float width, float strength) {
     return (-s.nx * 0.5f - s.ny * 0.85f) * roll * roll * strength;
 }
 
-const float kNutX = 270, kBridgeX = 1250, kScale = kBridgeX - kNutX, kCy = 270;
-float gtrFretX(float n) { return kNutX + kScale * (1.f - std::pow(2.f, -n / 12.f)); }
-float gtrHalfNeck(float x) { return 30.f + 11.f * (x - kNutX) / kScale; }
-float gtrStringY(int s, float x) {   // low E nearest the player, at the bottom
-    return kCy + (24.f + 16.f * (x - kNutX) / kScale) * (1.f - 2.f * s / 5.f);
-}
-
-Baked gBody, gBoard, gShadow;
-void bakeGuitar() {
-    if (gBody.tex.id) return;
-    // A superstrat: deep double cutaway, sharp horns, the longer one on the bass side.
-    const std::vector<Vector2> bodyOut = smoothLoop({
-        {1012,226},{968,190},{934,136},{906,82},{936,84},{1000,118},{1064,150},{1120,150},{1190,92},{1290,48},{1390,70},{1450,160},{1466,270},
-        {1450,380},{1390,470},{1290,496},{1190,470},{1110,420},{1040,426},{960,472},{872,502},{820,500},{850,440},{906,386},{968,348},{1012,314} }, 8);
-    gBody = bakeShape(bodyOut, [](const ShadeIn& s) {
-        const float t = std::clamp(s.d / 105.f, 0.f, 1.f);
-        const Color a = rgb(10, 5, 4), b = rgb(84, 14, 10), c = rgb(186, 62, 18), e = rgb(236, 142, 44);
-        Color col = t < 0.3f ? mix(a, b, t / 0.3f) : t < 0.65f ? mix(b, c, (t - 0.3f) / 0.35f) : mix(c, e, (t - 0.65f) / 0.35f);
-        // flame maple top: broad ripples across the grain
-        const float warp = wobble(s.x * 0.012f, s.y * 0.03f) * 1.6f;
-        const float flame = 0.5f + 0.5f * std::sin(s.x * 0.17f + s.y * 0.02f + warp * 2.f);
-        const float strength = 0.45f + 0.55f * wobble(s.x * 0.01f + 7.f, s.y * 0.02f);
-        col = lit(col, -(1.f - flame) * 0.13f * strength);
-        col = lit(col, bevel(s, 30.f, 0.40f));     // the rolled contour of a superstrat edge
-        const float gx = (s.x - 1300) / 90.f, gy = (s.y - 118 - (s.x - 1300) * 0.25f) / 22.f;
-        col = lit(col, 0.22f * std::exp(-(gx * gx + gy * gy)));
-        if (s.d < 2.0f) col = lit(col, -0.5f);
-        return col;
-    });
-    gShadow = gBody;
-    const float endX = gtrFretX(24) + 8;
-    gBoard = bakeShape({ {kNutX, kCy - gtrHalfNeck(kNutX)}, {endX, kCy - gtrHalfNeck(endX)}, {endX, kCy + gtrHalfNeck(endX)}, {kNutX, kCy + gtrHalfNeck(kNutX)} }, [](const ShadeIn& s) {
-        const float streak = wobble(s.x * 0.012f, s.y * 0.55f) * 0.6f + wobble(s.x * 0.05f, s.y * 1.3f) * 0.4f;
-        Color c = mix(rgb(24, 13, 9), rgb(66, 38, 24), streak);
-        const float across = (s.y - kCy) / gtrHalfNeck(s.x);          // the board is slightly round
-        c = lit(c, -across * across * 0.25f);
-        return lit(c, bevel(s, 3.f, 0.25f));
-    });
-}
+// The "guitar" screen (GuitarStringEngine) is the 3D headless Floyd: FxUiGuitar3D.inl.
 
 void chromeRect(Rectangle r, float round) {
     DrawRectangleRounded(Rectangle{ r.x + 1, r.y + 2, r.width, r.height }, round, 6, rgb(0, 0, 0, 110));
@@ -265,212 +320,6 @@ void chromeRect(Rectangle r, float round) {
     DrawRectangleRounded(Rectangle{ r.x + 1, r.y + 1, r.width - 2, r.height * 0.45f }, round, 6, rgb(232, 234, 238));
 }
 void woodDot(Vector2 c) { DrawCircleGradient(c, 2.2f, rgb(220, 220, 226), rgb(90, 90, 96)); }
-void hexBolt(Vector2 c, float r) {
-    DrawCircleGradient(c, r, rgb(226, 226, 232), rgb(110, 110, 116));
-    DrawPoly(c, 6, r * 0.5f, 0, rgb(30, 30, 34));
-}
-void humbucker(float x) {
-    DrawRectangleRounded(Rectangle{ x - 25, kCy - 52, 50, 104 }, 0.14f, 6, rgb(16, 16, 18));   // ring
-    DrawRectangleRounded(Rectangle{ x - 19, kCy - 46, 38, 92 }, 0.14f, 6, rgb(32, 32, 35));
-    DrawRectangleRounded(Rectangle{ x - 17, kCy - 44, 16, 88 }, 0.3f, 6, rgb(44, 44, 48));
-    DrawRectangleRounded(Rectangle{ x + 1, kCy - 44, 16, 88 }, 0.3f, 6, rgb(44, 44, 48));
-    for (int s = 0; s < 6; ++s) {
-        const float y = gtrStringY(s, x);
-        DrawCircleGradient(Vector2{ x - 9, y }, 3.f, rgb(226, 226, 232), rgb(110, 110, 116));
-        DrawPoly(Vector2{ x + 9, y }, 6, 2.6f, 0, rgb(170, 170, 176));
-    }
-}
-
-float gArmAngle = 0.f;       // semitones the bar is pushed: < 0 dive, > 0 pull
-bool  gArmDrag = false;
-float gArmStartY = 0.f, gArmBase[6] = {};
-
-void drawGuitar() {
-    bakeGuitar();
-    DrawRectangleGradientV(0, 0, (int)GuitarW, 540, rgb(36, 34, 34), rgb(18, 17, 17));
-    DrawRectangle(0, 540, (int)GuitarW, (int)GuitarH - 540, rgb(16, 15, 15));
-    const float cy = kCy, nutX = kNutX, bridgeX = kBridgeX;
-    auto fretX = gtrFretX;
-    const int strings = 6;
-    auto stringY = gtrStringY;
-
-    DrawTexture(gShadow.tex, (int)gShadow.pos.x + 9, (int)gShadow.pos.y + 13, rgb(0, 0, 0, 110));
-    DrawTexture(gBody.tex, (int)gBody.pos.x, (int)gBody.pos.y, WHITE);
-
-    // The route the floating bridge sits in
-    DrawRectangleRounded(Rectangle{ 1222, cy - 62, 112, 124 }, 0.1f, 6, rgb(8, 6, 6));
-
-    const float endX = fretX(24) + 8;
-    DrawTriangle(Vector2{ nutX, cy - gtrHalfNeck(nutX) - 3 }, Vector2{ nutX, cy + gtrHalfNeck(nutX) + 3 }, Vector2{ endX + 4, cy + gtrHalfNeck(endX) + 3 }, rgb(150, 112, 70));
-    DrawTriangle(Vector2{ nutX, cy - gtrHalfNeck(nutX) - 3 }, Vector2{ endX + 4, cy + gtrHalfNeck(endX) + 3 }, Vector2{ endX + 4, cy - gtrHalfNeck(endX) - 3 }, rgb(176, 136, 88));
-    DrawTexture(gBoard.tex, (int)gBoard.pos.x, (int)gBoard.pos.y, WHITE);
-
-    auto pearl = [](Vector2 c) { DrawCircleGradient(c, 5.f, rgb(255, 252, 240), rgb(196, 188, 168)); };
-    for (int n : { 3, 5, 7, 9, 15, 17, 19, 21 }) pearl(Vector2{ (fretX((float)n - 1) + fretX((float)n)) * 0.5f, cy });
-    for (int n : { 12, 24 }) {
-        const float x = (fretX((float)n - 1) + fretX((float)n)) * 0.5f;
-        pearl(Vector2{ x, cy - 15 }); pearl(Vector2{ x, cy + 15 });
-    }
-    for (int n = 1; n <= 24; ++n) {
-        const float x = fretX((float)n), h = gtrHalfNeck(x);
-        DrawLineEx(Vector2{ x + 1.8f, cy - h }, Vector2{ x + 1.8f, cy + h }, 2.f, rgb(10, 6, 4, 150));
-        DrawLineEx(Vector2{ x, cy - h }, Vector2{ x, cy + h }, 2.4f, rgb(176, 176, 182));
-        DrawLineEx(Vector2{ x - 0.4f, cy - h }, Vector2{ x - 0.4f, cy + h }, 0.9f, rgb(244, 244, 248));
-    }
-
-    humbucker(1042);
-    // Single coil in the middle
-    DrawRectangleRounded(Rectangle{ 1102, cy - 46, 22, 92 }, 0.45f, 6, rgb(20, 20, 22));
-    for (int s = 0; s < strings; ++s) DrawCircleGradient(Vector2{ 1113, stringY(s, 1113) }, 2.8f, rgb(214, 214, 220), rgb(100, 100, 106));
-    humbucker(1186);
-
-    // Volume, tone, 5-way switch on the treble side
-    for (Vector2 c : { Vector2{ 1394, 172 }, Vector2{ 1420, 236 } }) {
-        DrawCircleV(Vector2{ c.x + 2, c.y + 3 }, 15, rgb(0, 0, 0, 110));
-        DrawCircleGradient(c, 15, rgb(58, 58, 62), rgb(14, 14, 16));
-        for (int k = 0; k < 36; ++k) {
-            const float a = k * 10.f * DEG2RAD;
-            DrawLineEx(Vector2{ c.x + std::cos(a) * 12.5f, c.y + std::sin(a) * 12.5f }, Vector2{ c.x + std::cos(a) * 15, c.y + std::sin(a) * 15 }, 0.8f, rgb(100, 100, 104));
-        }
-        DrawCircleGradient(Vector2{ c.x - 2, c.y - 3 }, 8, rgb(96, 96, 100), rgb(40, 40, 44));
-    }
-    DrawRectangleRounded(Rectangle{ 1250, 128, 44, 9 }, 0.5f, 4, rgb(16, 16, 18));
-    DrawRectangleRounded(Rectangle{ 1266, 121, 10, 22 }, 0.5f, 4, rgb(236, 232, 218));
-
-    // Floyd Rose: knife-edge posts, six locking saddles, clamp bolts, fine tuners at the back
-    const float tiltX = -gArmAngle * 0.9f;
-    DrawRectangleRounded(Rectangle{ 1237 + tiltX, cy - 52, 84, 108 }, 0.06f, 6, rgb(0, 0, 0, 110));
-    DrawRectangleGradientV((int)(1236 + tiltX), (int)cy - 54, 84, 108, rgb(214, 216, 222), rgb(132, 134, 140));
-    for (float y : { cy - 60.f, cy + 60.f }) hexBolt(Vector2{ 1238, y }, 7.f);
-    for (int s = 0; s < strings; ++s) {
-        const float y = stringY(s, bridgeX);
-        chromeRect(Rectangle{ bridgeX + tiltX - 6, y - 7, 44, 14 }, 0.2f);
-        hexBolt(Vector2{ bridgeX + tiltX + 26, y }, 4.2f);                      // string lock
-        DrawLineEx(Vector2{ bridgeX + tiltX + 38, y }, Vector2{ bridgeX + tiltX + 52, y }, 3.f, rgb(190, 190, 196));
-        DrawCircleGradient(Vector2{ bridgeX + tiltX + 60, y }, 6.5f, rgb(246, 246, 250), rgb(130, 130, 136));   // fine tuner
-        DrawCircleLinesV(Vector2{ bridgeX + tiltX + 60, y }, 6.5f, rgb(80, 80, 86));
-    }
-
-    // Strings
-    for (int s = 0; s < strings; ++s) {
-        const fxui::LiveString* l = s < g->stringCount ? &g->strings[s] : nullptr;
-        const bool ringing = l && l->active;
-        const float level = l ? std::clamp(l->level * 2.2f, 0.f, 1.f) : 0.f;
-        const float open = (l && l->openHz > 0) ? l->openHz : kOpenHz[s];
-        const float pressed = (ringing && l->hz > 0) ? 12.f * std::log2(l->hz / open) - gArmAngle : 0.f;
-        const float fret = std::clamp(pressed, 0.f, 24.f);
-        const float stopX = fret > 0.3f ? fretX(fret) : nutX;
-        const float thick = 2.5f - s * 0.28f;
-        const Color wire = s < 3 ? rgb(196, 172, 128) : rgb(226, 228, 234);
-        auto stringLine = [&](Vector2 a, Vector2 b) {
-            DrawLineEx(Vector2{ a.x + 0.8f, a.y + 3 }, Vector2{ b.x + 0.8f, b.y + 3 }, thick, rgb(0, 0, 0, 60));
-            DrawLineEx(a, b, thick, wire);
-        };
-        if (stopX > nutX) stringLine(Vector2{ nutX, stringY(s, nutX) }, Vector2{ stopX, stringY(s, stopX) });
-        const float amp = ringing ? level * (7.5f - s * 0.7f) : 0.f;
-        const Vector2 a{ stopX, stringY(s, stopX) }, b{ bridgeX + tiltX + 22, stringY(s, bridgeX) };
-        if (amp > 0.2f) {
-            const int seg = 28;
-            Vector2 pu0 = a, pd0 = a;
-            for (int k = 1; k <= seg; ++k) {
-                const float u = (float)k / seg, x = stopX + (b.x - stopX) * u, y = stringY(s, x), w = amp * std::sin(3.14159f * u);
-                const Vector2 pu1{ x, y - w }, pd1{ x, y + w };
-                const Color band = ColorAlpha(wire, 0.30f);
-                DrawTriangle(pu0, pd0, pd1, band);
-                DrawTriangle(pu0, pd1, pu1, band);
-                DrawLineEx(pu0, pu1, 1.f, ColorAlpha(wire, 0.75f));
-                DrawLineEx(pd0, pd1, 1.f, ColorAlpha(wire, 0.75f));
-                pu0 = pu1; pd0 = pd1;
-            }
-        } else stringLine(a, b);
-        if (fret > 0.3f) {
-            const float n = std::max(1.f, std::round(fret));
-            const float fx = fretX(n) - (fretX(n) - fretX(n - 1)) * 0.28f, fy = stringY(s, fx);
-            DrawCircleV(Vector2{ fx + 1, fy + 3 }, 8.f, rgb(0, 0, 0, 90));
-            DrawCircleGradient(Vector2{ fx, fy }, 8.f, rgb(255, 216, 180, 235), rgb(214, 150, 112, 235));
-        }
-    }
-
-    // Headless: the neck stops at a clamp block. Strings end here, and all tuning is
-    // done at the fine tuners on the bridge.
-    DrawRectangleRounded(Rectangle{ nutX - 21, cy - gtrHalfNeck(nutX) - 5, 24, 2 * gtrHalfNeck(nutX) + 10 }, 0.2f, 4, rgb(24, 24, 26));
-    for (float y : { cy - 20.f, cy, cy + 20.f }) {
-        chromeRect(Rectangle{ nutX - 14, y - 9, 18, 18 }, 0.2f);
-        hexBolt(Vector2{ nutX - 5, y }, 4.5f);
-    }
-
-    // The bar: it comes out on the treble side. Drag it to dive or pull up.
-    const Vector2 armBase{ 1296 + tiltX, cy - 62 };
-    const float armSwing = gArmAngle * 5.f;
-    const Vector2 armMid{ armBase.x + 8, armBase.y - 60 }, armTip{ armBase.x + 92, armBase.y - 142 + armSwing };
-    DrawLineBezier(Vector2{ armBase.x + 3, armBase.y + 3 }, Vector2{ armTip.x + 3, armTip.y + 4 }, 6.f, rgb(0, 0, 0, 80));
-    DrawSplineSegmentBezierQuadratic(armBase, armMid, armTip, 5.f, rgb(170, 172, 178));
-    DrawSplineSegmentBezierQuadratic(armBase, armMid, armTip, 1.6f, rgb(246, 246, 250));
-    DrawCircleGradient(armBase, 8, rgb(230, 230, 236), rgb(110, 110, 116));
-    DrawCircleGradient(armTip, 8, rgb(70, 70, 74), rgb(14, 14, 16));
-    if (hitCircle(armTip, 26) && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
-        gArmDrag = true; gArmStartY = gMouse.y;
-        for (int s = 0; s < 6 && s < g->stringCount; ++s) gArmBase[s] = g->strings[s].hz;
-    }
-    if (gArmDrag) {
-        const bool held = IsMouseButtonDown(MOUSE_BUTTON_LEFT);
-        const float want = held ? std::clamp((gArmStartY - gMouse.y) / 8.f, -12.f, 3.f) : 0.f;
-        if (want != gArmAngle) {
-            gArmAngle = want;
-            for (int s = 0; s < 6 && s < g->stringCount; ++s)
-                if (g->strings[s].active && gArmBase[s] > 0) pushCmd(fxui::GtrRetune, s, 0, gArmBase[s] * std::pow(2.f, want / 12.f));
-        }
-        if (!held) gArmDrag = false;
-    }
-
-    // Mouse: on the neck, hold a fret and pick that string; over the pickups, strum.
-    const bool left = IsMouseButtonDown(MOUSE_BUTTON_LEFT);
-    auto nearest = [&](float x, float y) {
-        int best = -1; float bd = 12.f;
-        for (int s = 0; s < strings; ++s) { const float d = std::fabs(y - stringY(s, x)); if (d < bd) { bd = d; best = s; } }
-        return best;
-    };
-    if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && gMouse.x > nutX - 30 && gMouse.x < fretX(24)) {
-        const int s = nearest(gMouse.x, gMouse.y);
-        if (s >= 0) {
-            int n = 0;
-            if (gMouse.x > nutX) for (n = 1; n < 24 && gMouse.x > fretX((float)n); ++n) {}
-            pushCmd(fxui::GtrPluck, s, n, kOpenHz[s] * std::pow(2.f, n / 12.f));
-            gGtrHeldString = s;
-        }
-    }
-    if (!left && gGtrHeldString >= 0) { pushCmd(fxui::GtrRelease, gGtrHeldString); gGtrHeldString = -1; }
-    const bool strumZone = gMouse.x > fretX(24) && gMouse.x < bridgeX && !gArmDrag;
-    if (left && strumZone) {
-        if (gGtrStrumY >= 0) {
-            for (int s = 0; s < strings; ++s) {
-                const float y = stringY(s, gMouse.x);
-                if ((gGtrStrumY - y) * (gMouse.y - y) < 0 || (IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && std::fabs(gMouse.y - y) < 8.f))
-                    pushCmd(fxui::GtrPluck, s, 0, kOpenHz[s]);
-            }
-        }
-        gGtrStrumY = gMouse.y;
-    } else gGtrStrumY = -1.f;
-
-    // String readouts + controls
-    text("Hold a fret to play it.  Drag across the strings over the pickups to strum.  Drag the tremolo bar to dive or pull up.", 40, 510, 17, kDim, -1);
-    Rectangle lcd{ 24, 112, 200, 300 };
-    DrawRectangleRounded(lcd, 0.04f, 6, rgb(16, 12, 8));
-    DrawRectangleRoundedLinesEx(lcd, 0.04f, 6, 2.f, rgb(70, 60, 44));
-    text("STRINGS", lcd.x + 16, lcd.y + 10, 16, kAccent, -1);
-    for (int s = 5; s >= 0; --s) {
-        const fxui::LiveString* l = s < g->stringCount ? &g->strings[s] : nullptr;
-        const float y = lcd.y + 40 + (5 - s) * 42.f;
-        const bool on = l && l->active;
-        DrawCircleV(Vector2{ lcd.x + 22, y + 10 }, 6, on ? kLive : rgb(40, 50, 42));
-        const std::string n = on ? midiName(midiOf(l->hz)) : midiName(midiOf(kOpenHz[s]));
-        text(n.c_str(), lcd.x + 40, y, 22, on ? kInk : kDim, -1);
-        char hz[24]; sprintf_s(hz, "%.0f Hz", on ? l->hz : kOpenHz[s]);
-        text(hz, lcd.x + lcd.width - 14, y + 4, 15, kDim, 1);
-    }
-    drawParamCards(Rectangle{ 20, 544, GuitarW - 54, 300 });
-    classicSwitch(GuitarW - 158, 14);
-}
 
 // ── The fretboard input ─────────────────────────────────────────────────────
 int gFretSelected = 0, gFretHeldStr = -1, gFretHeldFret = -1, gFretDrag = -1;
@@ -546,6 +395,100 @@ bool tabButton(Rectangle r, const char* label, bool on) {
     return hot && IsMouseButtonPressed(MOUSE_BUTTON_LEFT);
 }
 
+// ── Live play: the keyboard as the headless Floyd guitar (GuitarLiveKeys.h) ──
+Color liveGroupColor(int grp) {
+    switch (grp) {
+        case guitarlive::GFret:  return rgb(214, 150, 64);
+        case guitarlive::GPick:  return rgb(70, 190, 130);
+        case guitarlive::GTrig:  return rgb(120, 150, 230);
+        case guitarlive::GExpr:  return rgb(220, 100, 120);
+        case guitarlive::GBar:   return rgb(200, 200, 210);
+        case guitarlive::GChord: return rgb(180, 120, 220);
+        case guitarlive::GElec:  return rgb(230, 200, 90);
+        case guitarlive::GPiano: return rgb(236, 228, 206);
+        default:                 return rgb(130, 130, 136);
+    }
+}
+
+void drawFretLive() {
+    const fxui::FretLive& L = g->fretLive;
+    const float U = 58.f, X0 = 30.f, Y0 = 70.f;
+    // mode switch
+    if (pillButton(Rectangle{ FretW - 330, 16, 160, 32 }, L.live ? "Live keys: ON" : "Live keys: OFF", L.live != 0, kLive))
+        pushCmd(fxui::FretLiveMode, L.live ? 0 : 1);
+    if (!L.live) text("Live keys are off: the keyboard plays the strings you built (Play / Map keys tabs).", X0, Y0, 18, kDim, -1);
+
+    // the keyboard
+    int n = 0;
+    const guitarlive::Key* keys = guitarlive::keys(n);
+    for (int i = 0; i < n; ++i) {
+        const guitarlive::Key& k = keys[i];
+        const float rowY = Y0 + (k.row == 0 ? 0.f : 22.f + k.row * (U + 6));
+        const Rectangle r{ X0 + k.col * U, rowY, k.width * U - 6, k.row == 0 ? U * 0.7f : U };
+        const bool down = k.vk >= 0 && k.vk < 256 && g->capDown[k.vk];
+        bool on = down;
+        if (k.fn == guitarlive::Pickup) on = on || L.pickup == k.arg;
+        if (k.fn == guitarlive::SustainToggle) on = on || L.sustain;
+        if (k.fn == guitarlive::LetRing) on = on || L.letRing;
+        const Color c = liveGroupColor(k.group);
+        DrawRectangleRounded(Rectangle{ r.x + 1, r.y + 3, r.width, r.height }, 0.16f, 6, rgb(0, 0, 0, 140));
+        DrawRectangleRounded(r, 0.16f, 6, on ? mix(c, WHITE, 0.25f) : mix(rgb(30, 28, 27), c, 0.22f));
+        DrawRectangleRoundedLinesEx(r, 0.16f, 6, on ? 2.5f : 1.f, on ? WHITE : mix(rgb(60, 56, 52), c, 0.5f));
+        text(k.cap, r.x + 6, r.y + 4, 13, on ? rgb(20, 18, 14) : mix(kDim, c, 0.4f), -1);
+        std::string what = k.what;
+        if (k.fn == guitarlive::Fret && k.arg > 0) what = std::to_string(L.position + k.arg);   // the real fret it gives now
+        text(what.c_str(), r.x + r.width * 0.5f, r.y + r.height - (k.row == 0 ? 18 : 22), k.row == 0 ? 12.f : 14.f, on ? rgb(20, 18, 14) : kInk);
+    }
+    // legend
+    const char* legend[] = { "frets", "pick / strum", "triggers", "bends, mute", "bar", "chords", "electrics", "piano", "hold to change" };
+    for (int gi = 0; gi < 9; ++gi) {
+        const float lx = X0 + gi * 118.f, ly = Y0 + 22 + 6 * (U + 6) + 4;
+        DrawRectangleRounded(Rectangle{ lx, ly, 14, 14 }, 0.3f, 4, liveGroupColor(gi));
+        text(legend[gi], lx + 20, ly - 1, 13, kDim, -1);
+    }
+
+    // the neck, as the keys have it now
+    const float NY = Y0 + 22 + 6 * (U + 6) + 40, NX = X0 + 60, NW = FretW - NX - 330, NH = 132;
+    DrawRectangleRounded(Rectangle{ NX - 4, NY - 4, NW + 8, NH + 8 }, 0.04f, 4, rgb(16, 12, 9));
+    DrawRectangle((int)NX, (int)NY, (int)NW, (int)NH, rgb(54, 32, 22));
+    const int frets = 16;
+    auto fx = [&](float f) { return NX + NW * (1.f - std::pow(2.f, -f / 12.f)) / (1.f - std::pow(2.f, -(float)frets / 12.f)); };
+    for (int f = 1; f <= frets; ++f) {   // wires only on the fretted half (G B e), lines on the fretless half
+        DrawLineEx(Vector2{ fx((float)f), NY }, Vector2{ fx((float)f), NY + NH * 0.5f }, 2.f, rgb(200, 200, 206));
+        DrawLineEx(Vector2{ fx((float)f), NY + NH * 0.5f }, Vector2{ fx((float)f), NY + NH }, 1.f, rgb(110, 80, 60));
+        char b[8]; sprintf_s(b, "%d", f); text(b, (fx((float)f) + fx((float)f - 1)) * 0.5f, NY + NH + 6, 12, kDim);
+    }
+    if (L.position > 0) {   // where the hand is
+        const float a = fx((float)L.position), b = fx((float)std::min(frets, L.position + 4));
+        DrawRectangle((int)a, (int)NY, (int)(b - a), (int)NH, rgb(255, 210, 120, 30));
+    }
+    static const char* sn[6] = { "E", "A", "D", "G", "B", "e" };
+    for (int s = 0; s < 6; ++s) {
+        const float y = NY + NH - (s + 0.5f) * NH / 6.f;
+        DrawLineEx(Vector2{ NX, y }, Vector2{ NX + NW, y }, 2.6f - s * 0.3f, s < 3 ? rgb(196, 170, 126) : rgb(228, 230, 236));
+        text(sn[s], NX - 22, y - 9, 15, L.focus == s ? kAccent : kDim, -1);
+        const int f = L.stringFret[s];
+        if (f >= 0) {
+            const float x = f == 0 ? NX + 6 : (fx((float)f) + fx((float)f - 1)) * 0.5f;
+            DrawCircleV(Vector2{ x, y }, 9, L.stringOn[s] ? kLive : rgb(70, 110, 90));
+            if (L.trig[s]) text(L.trig[s] > 0 ? "^" : "v", x + 12, y - 9, 15, rgb(120, 150, 230), -1);
+        }
+    }
+    // state
+    const float SX = FretW - 300, SY = NY - 6;
+    static const char* pick[4] = { "bridge H", "single", "Sus", "neck H" };
+    static const char* chords[5] = { "power", "major", "minor", "7th", "sus4" };
+    char b[160];
+    sprintf_s(b, "hand at fret %d", L.position); text(b, SX, SY, 16, kInk, -1);
+    sprintf_s(b, "pickup %s   sustain %s", pick[std::clamp(L.pickup, 0, 3)], L.sustain ? "on" : "off"); text(b, SX, SY + 22, 14, kDim, -1);
+    sprintf_s(b, "chord %s", L.chord >= 0 ? chords[std::clamp(L.chord, 0, 4)] : "-"); text(b, SX, SY + 42, 14, kDim, -1);
+    sprintf_s(b, "pick %.0f mm from the bridge", L.pickMm); text(b, SX, SY + 62, 14, kDim, -1);
+    sprintf_s(b, "bar %s%s   %s%s", L.bar < 0 ? "pulled" : L.bar > 0 ? "diving" : "free", L.wobble ? ", shaking" : "", L.letRing ? "let ring" : "", L.palm ? "  palm" : "");
+    text(b, SX, SY + 82, 14, kDim, -1);
+    text(L.last, SX, SY + 110, 16, kAccent, -1);
+    text("Only while LEPP has this input selected; the keys still reach other windows.", X0, FretH - 26, 13, kDim, -1);
+}
+
 void drawFret() {
     DrawRectangleGradientV(0, 0, (int)FretW, (int)FretH, rgb(32, 29, 27), rgb(18, 16, 15));
     text("Guitar Fretboard", 30, 16, 28, kInk, -1);
@@ -553,7 +496,10 @@ void drawFret() {
     if (tabButton(Rectangle{ 300, 14, 110, 36 }, "Play", gFretTab == 0) && gFretTab != 0) { gFretTab = 0; gFretMapMode = false; gMapStr = -1; pushCmd(fxui::FretCancelBind); }
     if (tabButton(Rectangle{ 416, 14, 130, 36 }, "Map keys", gFretTab == 1) && gFretTab != 1) { gFretTab = 1; gFretMapMode = true; gMapStr = -1; }
     if (tabButton(Rectangle{ 552, 14, 170, 36 }, "Tune & build", gFretTab == 2) && gFretTab != 2) { gFretTab = 2; gFretMapMode = false; gMapStr = -1; pushCmd(fxui::FretCancelBind); }
+    if (tabButton(Rectangle{ 728, 14, 150, 36 }, "Live play", gFretTab == 3) && gFretTab != 3) { gFretTab = 3; gFretMapMode = false; gMapStr = -1; pushCmd(fxui::FretCancelBind); }
+    {   static bool first = true; if (first && g->fretLive.live) gFretTab = 3; first = false; }
     if (gFretMapMode) gFretTab = 1;
+    if (gFretTab == 3) { drawFretLive(); return; }
     {   // Armed, then the host saw it, then it stopped listening: the key arrived.
         static bool seen = false;
         const bool listening = g->bindString >= 0 || g->bindFretString >= 0;
@@ -960,19 +906,130 @@ void numberWheel(Rectangle r, float value) {
     DrawRectangleLinesEx(r, 1.f, rgb(20, 20, 20));
 }
 
+// ── An old cassette deck: the tape in the door is the folder / file it plays ──
+// The label shows the path; click the door to put another one in.
+float gReelAngle = 0.f;
+
+std::string elideLeft(const char* s, float size, float maxW) {   // "...\folder\file" that fits
+    std::string t = s;
+    if (MeasureTextEx(gFont, t.c_str(), size, size * 0.06f).x <= maxW) return t;
+    while (t.size() > 4 && MeasureTextEx(gFont, ("..." + t).c_str(), size, size * 0.06f).x > maxW) t.erase(0, 1);
+    return "..." + t;
+}
+
+void reel(Vector2 c, float r, float angle) {
+    DrawCircleV(c, r, rgb(236, 232, 222));
+    DrawCircleV(c, r * 0.62f, rgb(40, 38, 36));
+    for (int k = 0; k < 6; ++k) {   // the teeth that grip the spindle
+        const float a = angle + k * PI / 3.f;
+        DrawLineEx(Vector2{ c.x + std::cos(a) * r * 0.25f, c.y + std::sin(a) * r * 0.25f },
+                   Vector2{ c.x + std::cos(a) * r * 0.62f, c.y + std::sin(a) * r * 0.62f }, 3.f, rgb(236, 232, 222));
+    }
+    DrawCircleV(c, r * 0.18f, rgb(20, 20, 20));
+}
+
+// Returns true when the door was clicked.
+bool cassetteDeck(Rectangle r, const char* path, const char* emptyText, const char* kind, bool spinning, bool blocked = false) {
+    if (spinning) gReelAngle += GetFrameTime() * 2.4f;
+    const bool hot = !blocked && hit(r);
+    // the deck: brushed metal round a smoked-glass door
+    DrawRectangleRounded(Rectangle{ r.x + 2, r.y + 4, r.width, r.height }, 0.08f, 8, rgb(0, 0, 0, 120));
+    DrawRectangleGradientV((int)r.x, (int)r.y, (int)r.width, (int)r.height, rgb(92, 90, 86), rgb(54, 52, 50));
+    DrawRectangleRoundedLinesEx(r, 0.08f, 8, 1.5f, rgb(130, 128, 122));
+    const Rectangle door{ r.x + 10, r.y + 10, r.width - 20, r.height - 20 };
+    DrawRectangleRounded(door, 0.06f, 8, hot ? rgb(30, 30, 34) : rgb(20, 20, 24));
+    // the cassette, a little smaller than the door
+    const float cw = std::min(door.width - 20, (door.height - 12) * 1.6f), ch = cw / 1.6f;
+    const Rectangle cas{ door.x + (door.width - cw) * 0.5f, door.y + (door.height - ch) * 0.5f, cw, ch };
+    DrawRectangleRounded(cas, 0.06f, 8, rgb(46, 44, 42));
+    for (const Vector2 s : { Vector2{ cas.x + 8, cas.y + 8 }, Vector2{ cas.x + cw - 8, cas.y + 8 }, Vector2{ cas.x + 8, cas.y + ch - 8 }, Vector2{ cas.x + cw - 8, cas.y + ch - 8 } })
+        DrawCircleV(s, 2.5f, rgb(120, 118, 112));   // screws
+    // the label: the path written on it
+    const Rectangle lab{ cas.x + cw * 0.06f, cas.y + ch * 0.08f, cw * 0.88f, ch * 0.56f };
+    DrawRectangleRounded(lab, 0.05f, 6, rgb(234, 224, 196));
+    DrawRectangle((int)lab.x, (int)(lab.y + lab.height * 0.18f), (int)lab.width, 3, rgb(200, 70, 50));
+    DrawRectangle((int)lab.x, (int)(lab.y + lab.height * 0.18f) + 5, (int)lab.width, 3, rgb(235, 150, 50));
+    text(kind, lab.x + 8, lab.y + 3, 11, rgb(120, 90, 60), -1);
+    const bool have = path && *path;
+    std::string shown = have ? path : emptyText;
+    std::string leaf = shown;   // the folder / file name, big; the full path, small
+    if (have) { const size_t cut = leaf.find_last_of("/\\", leaf.size() > 1 ? leaf.size() - 2 : 0); if (cut != std::string::npos) leaf = leaf.substr(cut + 1); }
+    const float big = std::clamp(lab.height * 0.2f, 13.f, 22.f);
+    text(elideLeft(leaf.c_str(), big, lab.width - 16).c_str(), lab.x + 8, lab.y + lab.height * 0.18f + 12, big, have ? rgb(30, 28, 26) : rgb(170, 60, 40), -1);
+    if (have && lab.y + lab.height * 0.18f + 16 + big + 12 < lab.y + lab.height - ch * 0.17f)   // the full path, when the label has room above the reels
+        text(elideLeft(shown.c_str(), 11, lab.width - 16).c_str(), lab.x + 8, lab.y + lab.height * 0.18f + 16 + big, 11, rgb(90, 80, 70), -1);
+    // the window with the reels and the tape between them
+    const Rectangle win{ cas.x + cw * 0.28f, lab.y + lab.height - ch * 0.17f, cw * 0.44f, ch * 0.16f };
+    const float rr = ch * 0.12f;
+    const Vector2 lc{ cas.x + cw * 0.3f, win.y + win.height * 0.5f }, rc{ cas.x + cw * 0.7f, win.y + win.height * 0.5f };
+    DrawRectangleRounded(win, 0.5f, 6, rgb(20, 18, 16));
+    DrawCircleV(lc, rr * 1.05f, rgb(70, 46, 30)); DrawCircleV(rc, rr * 0.8f, rgb(70, 46, 30));   // tape wound on each side
+    reel(lc, rr * 0.7f, gReelAngle); reel(rc, rr * 0.7f, gReelAngle * 1.3f);
+    // the bottom bridge, where the head touches the tape
+    const float by = cas.y + ch * 0.8f;
+    DrawTriangle(Vector2{ cas.x + cw * 0.2f, cas.y + ch }, Vector2{ cas.x + cw * 0.8f, cas.y + ch }, Vector2{ cas.x + cw * 0.74f, by }, rgb(60, 58, 56));
+    DrawTriangle(Vector2{ cas.x + cw * 0.2f, cas.y + ch }, Vector2{ cas.x + cw * 0.74f, by }, Vector2{ cas.x + cw * 0.26f, by }, rgb(60, 58, 56));
+    DrawRectangle((int)(cas.x + cw * 0.3f), (int)(cas.y + ch - 5), (int)(cw * 0.4f), 2, rgb(70, 46, 30));
+    // glass reflection, and the hint
+    DrawTriangle(Vector2{ door.x, door.y }, Vector2{ door.x, door.y + door.height * 0.6f }, Vector2{ door.x + door.width * 0.35f, door.y }, rgb(255, 255, 255, 14));
+    if (hot) text("click to put in another", door.x + door.width * 0.5f, door.y + door.height - 18, 12, kAccent);
+    return hot && IsMouseButtonPressed(MOUSE_BUTTON_LEFT);
+}
+
+// ── LEPPEW: a cassette player. The tape is its notes folder. ──────────────────
+// Rows (VoiceManager::createRaylibScreen): 0-2 knobs, 3-8 switches, 9 change folder, 10 reload.
+constexpr float LewW = 1180, LewH = 440;
+void drawLeppew() {
+    DrawRectangleGradientV(0, 0, (int)LewW, (int)LewH, rgb(58, 54, 50), rgb(30, 28, 26));
+    // a speaker grille each side, like a tape player
+    for (int s = 0; s < 2; ++s) {
+        const Vector2 c{ s ? LewW - 150.f : 150.f, 236 };
+        DrawCircleV(c, 118, rgb(26, 24, 22));
+        for (int yy = -110; yy <= 110; yy += 9) for (int xx = -110; xx <= 110; xx += 9)
+            if (xx * xx + yy * yy < 108 * 108) DrawCircleV(Vector2{ c.x + xx, c.y + yy }, 2.2f, rgb(64, 60, 56));
+        DrawRing(c, 116, 122, 0, 360, 48, rgb(120, 116, 108));
+    }
+    text("LEPPEW", 30, 16, 30, kInk, -1);
+    text("cassette sampler", 160, 26, 14, kDim, -1);
+    classicSwitch(LewW - 158, 16);
+    if (g->paramCount < 11) return;
+    // the deck in the middle: its tape is the notes folder
+    const Rectangle deck{ 300, 62, LewW - 600, 236 };
+    if (cassetteDeck(deck, g->tapePath, "no notes folder", "LEPPEW  -  NOTES FOLDER", g->deckPlaying != 0)) send(9, 1.f);
+    if (pillButton(Rectangle{ deck.x + deck.width * 0.5f - 60, deck.y + deck.height + 8, 120, 28 }, "RELOAD")) send(10, 1.f);
+    if (g->textCount > 1) text(g->text[1], deck.x + deck.width * 0.5f, deck.y - 18, 13, kDim);
+    // tone knobs over the left speaker, switches as the deck's piano keys
+    const Color plate = rgb(206, 196, 170);
+    const Rectangle tone{ 40, 62, 220, 100 };
+    DrawRectangleRounded(tone, 0.12f, 6, Fade(plate, 0.92f));
+    for (int i = 0; i < 3; ++i) control(i, Vector2{ tone.x + tone.width * (i + 0.5f) / 3.f, tone.y + 44 }, plate, 18);
+    const float kw = (LewW - 80) / 6.f;
+    for (int i = 3; i < 9; ++i) {
+        const int k = i - 3;
+        const Rectangle key{ 40 + k * kw, 356, kw - 8, 60 };
+        const bool on = g->params[i].value >= 0.5f, hot = hit(key);
+        const float press = on ? 4.f : 0.f;
+        DrawRectangleRounded(Rectangle{ key.x, key.y + 6, key.width, key.height }, 0.1f, 6, rgb(10, 10, 10, 160));
+        DrawRectangleGradientV((int)key.x, (int)(key.y + press), (int)key.width, (int)(key.height - press), hot ? rgb(222, 218, 208) : rgb(200, 196, 186), rgb(150, 146, 138));
+        DrawCircleV(Vector2{ key.x + 16, key.y + press + 18 }, 6, on ? rgb(255, 80, 60) : rgb(70, 30, 26));
+        text(g->params[i].label, key.x + key.width * 0.5f + 8, key.y + press + 22, 14, rgb(40, 36, 32));
+        if (hot && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) send(i, on ? 0.f : 1.f);
+    }
+}
+
 void drawSoundFont() {
     DrawRectangleGradientV(0, 0, (int)SfW, (int)SfH, rgb(44, 40, 36), rgb(24, 22, 20));
     text("SoundFont", 30, 16, 30, kInk, -1);
     classicSwitch(SfW - 158, 16);
     const bool none = g->textCount > 0 && std::strncmp(g->text[0], "No soundfont", 12) == 0;
-    const Rectangle fileLcd{ 200, 14, 620, 38 };
-    DrawRectangleRounded(fileLcd, 0.2f, 6, rgb(14, 20, 16));
-    if (g->textCount > 0) text(g->text[0], fileLcd.x + 14, fileLcd.y + 10, 17, none ? kAccent : rgb(130, 240, 180), -1);
+    char presetCount[48]; sprintf_s(presetCount, "%d sounds in this file", g->sfCount);
+    if (!none) text(presetCount, 200, 26, 15, kDim, -1);
     // Rows: 0-5 master, 6 load, 7 reload (see SoundFontEngine::createRaylibScreen)
     if (g->paramCount >= 8) {
-        if (pillButton(Rectangle{ 832, 18, 110, 32 }, "Load .sf2")) send(6, 1.f);
-        if (pillButton(Rectangle{ 950, 18, 110, 32 }, "Reload")) send(7, 1.f);
-        const Rectangle plate{ 20, 62, SfW - 40, 136 };
+        const bool modalNow = gSfDrop >= 0;
+        if (cassetteDeck(Rectangle{ 20, 56, 300, 148 }, g->tapePath, "no soundfont: click", "SOUNDFONT  .SF2", g->deckPlaying != 0, modalNow)) send(6, 1.f);
+        if (pillButton(Rectangle{ SfW - 290, 18, 110, 32 }, "Reload")) send(7, 1.f);
+        const Rectangle plate{ 332, 62, SfW - 352, 136 };
         const Color pc = rgb(206, 196, 170);
         DrawRectangleRounded(plate, 0.06f, 6, pc);
         for (int i = 0; i < 6; ++i) control(i, Vector2{ plate.x + plate.width * (i + 0.5f) / 6.f, plate.y + 56 }, pc, 22);
@@ -980,6 +1037,10 @@ void drawSoundFont() {
 
     const float rowH = 82, colW = (SfW - 50) / 2;
     if (!gSfInit) { for (int c = 0; c < 16; ++c) gSfShown[c] = (float)g->chPreset[c]; gSfInit = true; }
+    {   // test hook: open a channel's list for screenshots
+        static bool once = false;
+        if (!once && g->sfCount > 0) { once = true; if (const char* e = std::getenv("LEPP_SF_PICKER")) gSfDrop = std::clamp(std::atoi(e), 0, 15); }
+    }
     const bool modal = gSfDrop >= 0;
     for (int c = 0; c < 16; ++c) {
         const float x = 20 + (c % 2) * (colW + 10), y = 210 + (c / 2) * rowH;
@@ -1013,9 +1074,16 @@ void drawSoundFont() {
         const Rectangle name{ unit.x + 166, unit.y + 11, colW - 166 - 202, 52 };
         const bool hotName = !modal && hit(name);
         DrawRectangleRounded(name, 0.1f, 6, hotName ? rgb(22, 40, 30) : rgb(12, 22, 16));
-        const bool missing = !none && !(drums ? g->kitExists : g->presetExists)[preset & 127];
-        text(drums ? g->kitName[preset & 127] : g->presetName[preset & 127], name.x + 10, name.y + 8, 17, missing ? rgb(230, 150, 90) : rgb(150, 245, 190), -1);
-        text(missing ? "not in this file" : "click for list  v", name.x + 10, name.y + 31, 13, rgb(90, 150, 115), -1);
+        const int bank = g->chBank[c] >= 0 ? g->chBank[c] : drums ? 128 : 0;
+        int found = -1;
+        for (int k = 0; k < g->sfCount; ++k) if (g->sfBank[k] == bank && g->sfProg[k] == preset) { found = k; break; }
+        const bool missing = !none && found < 0;
+        text(found >= 0 ? g->sfName[found] : none ? "-" : "(nothing here)", name.x + 10, name.y + 8, 17, missing ? rgb(230, 150, 90) : rgb(150, 245, 190), -1);
+        char sub[48];
+        if (missing) sprintf_s(sub, "bank %d: not in this file", bank);
+        else if (bank) sprintf_s(sub, "bank %d   click for list  v", bank);
+        else sprintf_s(sub, "click for list  v");
+        text(sub, name.x + 10, name.y + 31, 13, rgb(90, 150, 115), -1);
         if (hotName && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) gSfDrop = c;
 
         // Lever on a steel plate, pivoting on a hub: throw it up for the next sound,
@@ -1095,16 +1163,27 @@ void drawSoundFont() {
         const bool dropDrums = g->chDrums[gSfDrop] != 0;
         char title[48]; sprintf_s(title, "Channel %d: pick a %s", gSfDrop + 1, dropDrums ? "drum kit" : "sound");
         text(title, box.x + 20, box.y + 12, 22, kAccent, -1);
-        const float cellW = (box.width - 30) / 4, cellH = (box.height - 56) / 32;
+        (void)dropDrums;
+        static int scroll = 0;
+        const int cols = 4, rowsVis = 32, rowsAll = (g->sfCount + cols - 1) / cols;
+        scroll = std::clamp(scroll - (int)GetMouseWheelMove() * 3, 0, std::max(0, rowsAll - rowsVis));
+        char info[64]; sprintf_s(info, "%d sounds in this file%s", g->sfCount, rowsAll > rowsVis ? "   (scroll for more)" : "");
+        text(info, box.x + box.width - 20, box.y + 18, 14, kDim, 1);
+        const float cellW = (box.width - 30) / cols, cellH = (box.height - 56) / rowsVis;
+        const int curBank = g->chBank[gSfDrop] >= 0 ? g->chBank[gSfDrop] : g->chDrums[gSfDrop] ? 128 : 0;
         bool chose = false;
-        for (int p = 0; p < 128; ++p) {
-            const Rectangle r{ box.x + 15 + (p / 32) * cellW, box.y + 48 + (p % 32) * cellH, cellW - 6, cellH - 1 };
-            const bool cur = g->chPreset[gSfDrop] == p, hot = hit(r), exists = none || (dropDrums ? g->kitExists : g->presetExists)[p];
+        for (int k = scroll * cols; k < g->sfCount && k < (scroll + rowsVis) * cols; ++k) {
+            const int row = k / cols - scroll, col = k % cols;
+            const Rectangle r{ box.x + 15 + col * cellW, box.y + 48 + row * cellH, cellW - 6, cellH - 1 };
+            const bool cur = g->sfBank[k] == curBank && g->sfProg[k] == g->chPreset[gSfDrop], hot = hit(r);
             if (cur || hot) DrawRectangleRec(r, cur ? kAccent : rgb(70, 66, 60));
-            char line[48]; sprintf_s(line, "%3d  %s", p, dropDrums ? g->kitName[p] : g->presetName[p]);
-            text(line, r.x + 6, r.y + 1, 15, cur ? rgb(24, 18, 10) : exists ? kInk : rgb(110, 104, 96), -1);
-            if (hot && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) { pushCmd(fxui::SfPreset, gSfDrop, p); chose = true; }
+            char line[48];
+            if (g->sfBank[k]) sprintf_s(line, "%3d:%-3d %s", g->sfBank[k], g->sfProg[k], g->sfName[k]);
+            else sprintf_s(line, "%3d  %s", g->sfProg[k], g->sfName[k]);
+            text(line, r.x + 6, r.y + 1, 15, cur ? rgb(24, 18, 10) : g->sfBank[k] == 128 ? rgb(240, 200, 120) : kInk, -1);
+            if (hot && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) { pushCmd(fxui::SfPick, gSfDrop, g->sfBank[k] * 128 + g->sfProg[k]); chose = true; }
         }
+        if (g->sfCount == 0) text("This file has no sounds (or none is loaded).", box.x + box.width * 0.5f, box.y + box.height * 0.5f, 18, kDim);
         if (chose || (!hit(box) && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) || IsKeyPressed(KEY_ESCAPE)) gSfDrop = -1;
     }
 }

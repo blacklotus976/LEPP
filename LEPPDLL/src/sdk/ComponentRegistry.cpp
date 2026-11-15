@@ -99,8 +99,21 @@ std::unique_ptr<IInputHandler> createInputHandler(const std::string& name) {
     return f ? (*f)() : nullptr;
 }
 
+// The amp and EQ were listed as "amp"/"eq" before: saved sessions and scripts
+// using the old names still get them.
+std::string effectDisplayName(const std::string& name) {
+    if (name == "amp") return "Lepp-Amp";
+    if (name == "eq")  return "Lepp-Eq";
+    return name;
+}
+std::string effectSettingsKey(const std::string& name) {   // the "<key>_lepp_config.json" / presets name
+    if (name == "Lepp-Amp") return "amp";
+    if (name == "Lepp-Eq")  return "eq";
+    return name;
+}
+
 std::unique_ptr<ISoundEffect> createSoundEffect(const std::string& name) {
-    auto* f = soundEffectRegistry().find(name);
+    auto* f = soundEffectRegistry().find(effectDisplayName(name));
     return f ? (*f)() : nullptr;
 }
 

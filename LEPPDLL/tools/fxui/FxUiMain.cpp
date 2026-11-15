@@ -16,7 +16,10 @@
 // canvas and scaled to the window, so every size looks the same.
 #include "RaylibCompat.h"
 #include "FxUiShared.h"
+#include "GuitarLiveKeys.h"
+#include "rlgl.h"
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <cmath>
 #include <cstdio>
@@ -89,7 +92,8 @@ std::string fmtValue(const fxui::Param& p, float v) {
 
 // ── Input helpers (design-canvas coordinates) ───────────────────────────────
 bool gNoInput = false;                 // a pedal being dragged is drawn, never clicked
-bool hit(Rectangle r) { return !gNoInput && CheckCollisionPointRec(gMouse, r); }
+Rectangle gDeckShield{};  bool gDrawingDeck = false;   // the open MIDI drawer covers what is under it
+bool hit(Rectangle r) { return !gNoInput && CheckCollisionPointRec(gMouse, r) && (gDrawingDeck || !CheckCollisionPointRec(gMouse, gDeckShield)); }
 bool hitCircle(Vector2 c, float r) { return !gNoInput && CheckCollisionPointCircle(gMouse, c, r); }
 
 // Vertical drag / wheel / right-click on a continuous control. Returns true if it moved.
@@ -335,13 +339,35 @@ void drawPedal(const Unit& u, Rectangle r, Color body, bool tuner = false) {
                 text(ct, win.x + win.width * 0.5f, win.y + 34, 13, rgb(120, 170, 210));
             }
         } else if (on && g->tuneHave) {
+            // A needle that glides (no twitching), a scale that is wide near the centre where
+            // tuning happens, the cents as a number, and a strobe band: it drifts the way the
+            // string is off and stands still when it is in tune. Dimmed while the note dies.
+            static float needle = 0.f, strobe = 0.f;
             const float c = std::clamp(g->tuneCents, -50.f, 50.f);
-            const bool inTune = std::fabs(c) < 3.f;
-            text(g->tuneNote, win.x + win.width * 0.5f, win.y + 4, 24, inTune ? rgb(90, 255, 140) : rgb(255, 200, 90));
-            const float mx = win.x + win.width * 0.5f, my = win.y + 44, half = win.width * 0.42f;
-            DrawLineEx(Vector2{ mx - half, my }, Vector2{ mx + half, my }, 1.f, rgb(70, 80, 75));
-            DrawLineEx(Vector2{ mx, my - 6 }, Vector2{ mx, my + 6 }, 1.f, rgb(120, 130, 125));
-            DrawCircleV(Vector2{ mx + half * c / 50.f, my }, 4.f, inTune ? rgb(90, 255, 140) : rgb(255, 120, 60));
+            needle += (c - needle) * std::min(1.f, GetFrameTime() * 14.f);
+            strobe += needle * GetFrameTime() * 0.6f;
+            const bool inTune = std::fabs(needle) < 2.f, held = g->tuneHeld != 0;
+            const float dimA = held ? 0.45f : 1.f;
+            const Color good = Fade(rgb(90, 255, 140), dimA), off = Fade(rgb(255, 170, 70), dimA);
+            const float mx = win.x + win.width * 0.5f, half = win.width * 0.44f;
+            auto xOf = [&](float cents) {   // square-root scale: 1 cent is easy to see near 0
+                const float u = std::sqrt(std::fabs(cents) / 50.f); return mx + (cents < 0 ? -u : u) * half; };
+            text(g->tuneNote, mx, win.y + 2, 22, inTune ? good : off);
+            char cs[16]; sprintf_s(cs, "%+.1f", needle);
+            text(cs, win.x + win.width - 6, win.y + 6, 12, Fade(rgb(226, 220, 205), dimA), 1);
+            char hzs[16]; sprintf_s(hzs, "%.1f Hz", g->tuneHz);
+            text(hzs, win.x + 6, win.y + 6, 11, Fade(rgb(140, 136, 126), dimA), -1);
+            const float my = win.y + 36;
+            for (const float t : { -50.f, -25.f, -10.f, -5.f, -2.f, 0.f, 2.f, 5.f, 10.f, 25.f, 50.f })   // the scale's ticks
+                DrawLineEx(Vector2{ xOf(t), my - (t == 0 ? 7.f : 3.f) }, Vector2{ xOf(t), my + (t == 0 ? 7.f : 3.f) }, 1.f, rgb(110, 120, 115));
+            DrawRectangleRec(Rectangle{ xOf(-2.f), my - 1, xOf(2.f) - xOf(-2.f), 2 }, Fade(rgb(90, 255, 140), 0.5f));   // the in-tune zone
+            DrawLineEx(Vector2{ xOf(needle), my - 9 }, Vector2{ xOf(needle), my + 9 }, 3.f, inTune ? good : off);
+            const Rectangle band{ win.x + 8, win.y + win.height - 11, win.width - 16, 6 };   // strobe
+            BeginScissorMode((int)(band.x * gCam.zoom + gCam.offset.x), (int)(band.y * gCam.zoom + gCam.offset.y), (int)(band.width * gCam.zoom), (int)(band.height * gCam.zoom));
+            const float period = 14.f, shift = std::fmod(strobe * period, period);
+            for (float x = band.x - period + shift; x < band.x + band.width; x += period)
+                DrawRectangleRec(Rectangle{ x, band.y, period * 0.5f, band.height }, inTune ? good : Fade(off, 0.8f));
+            EndScissorMode();
         } else text(on ? "--" : "off", win.x + win.width * 0.5f, win.y + 18, 18, rgb(80, 100, 90));
         knobTop = win.y + win.height + 22;
     }
@@ -379,6 +405,14 @@ char gPresetName[48] = "";
 void drawPresets(float W, float Hh) {
     const Rectangle btn{ W - 330, 4, 160, 26 };
     if (pillButton(btn, gPresetsOpen ? "CLOSE SETTINGS" : "SETTINGS", gPresetsOpen, rgb(120, 200, 255))) gPresetsOpen = !gPresetsOpen;
+    {   // FREEZE: lock everything as it is now; remembered after a restart
+        const Rectangle fb{ btn.x - 128, btn.y, 120, btn.height };
+        if (pillButton(fb, g->frozen ? "FROZEN" : "FREEZE", g->frozen != 0, rgb(130, 190, 255))) pushCmd(fxui::AmpFreeze, 0, g->frozen ? 0 : 1);
+        if (g->frozen) {   // a padlock on the button
+            DrawRectangleRounded(Rectangle{ fb.x + 10, fb.y + 11, 12, 9 }, 0.2f, 4, rgb(20, 30, 50));
+            DrawRing(Vector2{ fb.x + 16, fb.y + 11 }, 3.0f, 4.6f, 180, 360, 12, rgb(20, 30, 50));
+        }
+    }
     if (!gPresetsOpen) return;
     const Rectangle p{ W - 560, 36, 540, std::min(520.f, Hh - 46.f) };
     DrawRectangleRounded(Rectangle{ p.x + 4, p.y + 6, p.width, p.height }, 0.04f, 8, rgb(0, 0, 0, 160));
@@ -400,6 +434,9 @@ void drawPresets(float W, float Hh) {
     text(gPresetName[0] || caret ? shown : "type a name", field.x + 10, field.y + 8, 15, gPresetName[0] ? rgb(235, 235, 240) : rgb(110, 112, 120), -1);
     const auto store = [&] { strncpy_s(g->ampPresetName, sizeof(g->ampPresetName), gPresetName, _TRUNCATE); pushCmd(fxui::AmpPresetStore); };
     if (pillButton(Rectangle{ p.x + 360, p.y + 70, 160, 32 }, "STORE CURRENT", false, rgb(90, 210, 120)) && gPresetName[0]) store();
+    // to and from a file: take your sound to another computer
+    if (pillButton(Rectangle{ p.x + p.width - 270, p.y + 12, 120, 28 }, "IMPORT...")) pushCmd(fxui::AmpPresetImport);
+    if (pillButton(Rectangle{ p.x + p.width - 142, p.y + 12, 120, 28 }, "EXPORT...")) pushCmd(fxui::AmpPresetExport);
     if (IsKeyPressed(KEY_ENTER) && gPresetName[0]) store();
     // the list
     float y = p.y + 118;
@@ -506,7 +543,8 @@ void drawAmp() {
             { "ngate", rgb(60, 60, 66) }, { "cboost", rgb(210, 200, 60) }, { "tuner", rgb(24, 24, 28) }, { "vol", rgb(70, 70, 76) },
             { "whammy", rgb(190, 30, 60) }, { "harm", rgb(60, 120, 200) }, { "envf", rgb(220, 110, 30) }, { "vibe", rgb(110, 40, 120) },
             { "rotary", rgb(140, 90, 50) }, { "ring", rgb(40, 140, 120) }, { "crush", rgb(120, 140, 40) }, { "tape", rgb(150, 120, 80) },
-            { "shim", rgb(110, 150, 210) }, { "acou", rgb(176, 124, 72) }, { "talk", rgb(200, 60, 130) } };
+            { "shim", rgb(110, 150, 210) }, { "acou", rgb(176, 124, 72) }, { "talk", rgb(200, 60, 130) },
+            { "sinh", rgb(24, 34, 78) }, { "dop", rgb(80, 196, 222) } };   // sinh(z): midnight blue (the complex plane), doppler: sky
         for (const auto& e : c) if (k == e.first) return e.second;
         return rgb(80, 80, 86);
     };
@@ -704,9 +742,10 @@ void drawEq() {
                        Vector2{ rack.x + 34, rack.y + rack.height - 14 }, Vector2{ rack.x + rack.width - 34, rack.y + rack.height - 14 } }) screw(c);
 }
 
-constexpr float GuitarW = 1500, GuitarH = 860, FretW = 1400, FretH = 780, KeysW = 1300, KeysH = 730,
+constexpr float GuitarW = 1500, GuitarH = 860, FretW = 1400, FretH = 800, KeysW = 1300, KeysH = 730,
                 MidiW = 1400, MidiH = 720, DrumW = 1240, DrumH = 640, ScopeW = 1000, ScopeH = 420, PanelW = 1240, PanelH = 620;
 #include "FxUiInstruments.inl"
+#include "FxUiGuitar3D.inl"
 
 void drawTooltip() {
     const int i = gActive >= 0 ? gActive : gHot;
@@ -738,9 +777,10 @@ int main(int argc, char** argv) {
     else if (screen == "drums") { DW = DrumW; DH = DrumH; }
     else if (screen == "scope") { DW = ScopeW; DH = ScopeH; }
     else if (screen == "sf") { DW = SfW; DH = SfH; }
+    else if (screen == "leppew") { DW = LewW; DH = LewH; }
     else if (screen == "soundcard") { DW = CardW; DH = CardH; }
     else if (screen == "panel") { DW = PanelW; DH = gPanelH = g->paramCount <= 13 ? 360.f : g->paramCount <= 24 ? PanelH : 900.f; }
-    constexpr float kDeckH = 52.f;
+    constexpr float kDeckH = 30.f;   // only the slim strip: the drawer opens over the screen when clicked
     if (g->deckPresent) DH += kDeckH;   // the screen's own canvas stays as it was, the strip goes below it
     for (int i = 0; i < g->paramCount; ++i) gDefault[i] = gLocal[i] = g->params[i].value;
 
@@ -769,12 +809,19 @@ int main(int argc, char** argv) {
         if (g->closeRequest) break;
         if (demo && frame == 8) {
             if (screen == "guitar") {
+                if (const char* v = std::getenv("LEPP_FXUI_VIEW")) g3::setView(std::atoi(v));
                 pushCmd(fxui::GtrPluck, 0, 3, kOpenHz[0] * std::pow(2.f, 3 / 12.f));
                 pushCmd(fxui::GtrPluck, 1, 2, kOpenHz[1] * std::pow(2.f, 2 / 12.f));
                 pushCmd(fxui::GtrPluck, 2, 0, kOpenHz[2]);
                 pushCmd(fxui::GtrPluck, 3, 0, kOpenHz[3]);
                 pushCmd(fxui::GtrPluck, 4, 0, kOpenHz[4]);
                 pushCmd(fxui::GtrPluck, 5, 3, kOpenHz[5] * std::pow(2.f, 3 / 12.f));
+                pushCmd(fxui::GtrPress, 3, 0, (float)(648.0 * (1 - std::pow(2.0, -4.6 / 12.0))));   // a finger on the G, fret 5
+                pushCmd(fxui::GtrPress, 1, 0, 160.f);                                                  // the fretless A, between lines
+                pushCmd(fxui::GtrBend, 3, 0, 9.f);
+                pushCmd(fxui::GtrTrigger, 5, 0, 0.8f);
+                pushCmd(fxui::GtrBar, 0, 1, 0.6f);
+                pushCmd(fxui::GtrPianoKey, 4, 1, 0.8f);
             } else if (screen == "fret" && std::getenv("LEPP_FXUI_MAP")) {
                 gFretMapMode = true; gFretTab = 1; gMapStr = 1; gMapFret = 3;
                 pushCmd(fxui::FretAssignKey, 0, 0, (float)'9');
@@ -821,12 +868,13 @@ int main(int argc, char** argv) {
         else if (screen == "drums") drawDrums();
         else if (screen == "scope") drawScope();
         else if (screen == "sf") drawSoundFont();
+        else if (screen == "leppew") drawLeppew();
         else if (screen == "soundcard") drawSoundCard();
         else if (screen == "panel") drawPanel();
         else drawEq();
         if (isAmp || screen == "eq") classicSwitch(DW - 158, 4);
         if (isAmp || screen == "eq") drawPresets(DW, DH);
-        if (g->deckPresent) drawMidiDeck(Rectangle{ 0, DH - kDeckH, DW, kDeckH });
+        if (g->deckPresent) { gDrawingDeck = true; drawMidiDeck(Rectangle{ 0, DH - kDeckH, DW, kDeckH }); gDrawingDeck = false; }
         drawTooltip();
         EndMode2D();
         EndDrawing();

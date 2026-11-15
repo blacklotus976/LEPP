@@ -84,6 +84,8 @@ std::unique_ptr<IMusicEngine>  createMusicEngine(const std::string& name);
 std::unique_ptr<IAudioAPI>     createAudioAPI(const std::string& name);
 std::unique_ptr<IInputHandler> createInputHandler(const std::string& name);
 std::unique_ptr<ISoundEffect>  createSoundEffect(const std::string& name);
+std::string effectDisplayName(const std::string& name);   // "amp" -> "Lepp-Amp", "eq" -> "Lepp-Eq"
+std::string effectSettingsKey(const std::string& name);   // the reverse: settings files keep the old names
 
 // Reads src/apiconfig.json's "params" block for a given category+name
 // ("MUSIC_ENGINES"/"AUDIO_DRIVERS"/"INPUT_MODES") and flattens it into the

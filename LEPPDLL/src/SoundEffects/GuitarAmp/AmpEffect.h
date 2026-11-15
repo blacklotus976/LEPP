@@ -69,8 +69,8 @@ public:
     // goes through them. Pedals before AMP feed its input, pedals after it sit in
     // its effects loop. The UI thread changes it; the audio thread picks the new
     // order up at the top of a block, never in the middle of one.
-    enum Slot : int { SComp, SWah, SOd, SFuzz, SOct, SAmp, SMod, SDelay, SReverb, SGate, SBoost, STuner, SVol, SWhammy, SHarm, SEnvf, SVibe, SRotary, SRing, SCrush, STape, SShim, SAcou, STalk, kSlots };
-    static const std::array<int, 24>& defaultChain();
+    enum Slot : int { SComp, SWah, SOd, SFuzz, SOct, SAmp, SMod, SDelay, SReverb, SGate, SBoost, STuner, SVol, SWhammy, SHarm, SEnvf, SVibe, SRotary, SRing, SCrush, STape, SShim, SAcou, STalk, SSinh, SDop, kSlots };
+    static const std::array<int, kSlots>& defaultChain();
     static const char* slotKey(int s);
     std::array<int, kSlots> chainOrder() const;
     void setChainOrder(const std::array<int, kSlots>& order);      // UI thread
@@ -84,6 +84,8 @@ public:
     void applySettings(const std::map<std::string, std::string>& s);   // knobs and order, live, no allocation on the audio side
     std::string m_presetStatus, m_presetNameFromUi;
     bool m_presetsDirty = true;
+    std::atomic<bool> m_frozen{false};       // FREEZE: knobs and order locked (the footswitches and the tuner still work)
+    static bool freezeExempt(const char* name);
     float tunerHz() const { return m_tuner.hz.load(); }
     float meterIn()  const { return meterInPeak; }    // input peak, for the panel's VU meter
     float meterOut() const { return meterOutPeak; }   // output peak (post-limiter)
@@ -319,7 +321,7 @@ private:
     pedals::Gate m_gate; pedals::Boost m_boost; pedals::Tuner m_tuner; pedals::Volume m_vol;
     pedals::Whammy m_whammy; pedals::Harmony m_harm; pedals::EnvFilter m_envf; pedals::Vibe m_vibe;
     pedals::Rotary m_rotary; pedals::Ring m_ring; pedals::Crush m_crush; pedals::Tape m_tape; pedals::Shimmer m_shim;
-    pedals::Acoustic m_acou; pedals::TalkBox m_talk;
+    pedals::Acoustic m_acou; pedals::TalkBox m_talk; pedals::SinhZ m_sinh; pedals::Doppler m_dop;
     // Footswitches never click: a pedal switched on or off crossfades over 12 ms.
     std::array<float, kSlots> m_fade{};      // 0 off .. 1 on, per slot
     float ampOn = 1.0f;        // AMP ON: 0 = the whole effect passes the input through

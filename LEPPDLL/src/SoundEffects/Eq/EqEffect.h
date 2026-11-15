@@ -69,6 +69,7 @@ public:
 private:
     std::string m_presetStatus, m_presetName;
     bool m_presetsDirty = true;
+    std::atomic<bool> m_frozen{false};       // FREEZE: every knob locked except ON
 
     // Audio state
     std::array<Biquad, kBands> m_bandL, m_bandR;

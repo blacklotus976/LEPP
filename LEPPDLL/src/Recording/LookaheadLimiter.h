@@ -15,7 +15,9 @@
 // never faster, so the guarantee holds).
 // Below the ceiling it is a pure delay: the sound is untouched.
 //
-// Real-time: no allocation after init(), O(L) per sample with L ~ 72.
+// Real-time: no allocation after init(). The window minimum m[n] comes from a
+// monotonic queue (each r enters and leaves once), so the cost per sample is
+// constant at any rate -- the same numbers as scanning all L+1 values.
 #pragma once
 #include <algorithm>
 #include <cmath>
@@ -33,6 +35,8 @@ public:
         m_x.assign(2 * (size_t)m_L, 0.0f);   // exactly L samples of delay: the window of r below covers the sample leaving
         m_r.assign(m_size, 1.0f);
         m_m.assign(m_size, 1.0f);
+        m_qv.assign(m_size, 1.0f); m_qt.assign(m_size, 0);
+        m_qh = 0; m_qn = 0; m_t = 0;
         m_pos = 0; m_xpos = 0; m_sum = (double)m_size; m_g = 1.0f; m_min = 1.0f;
     }
     int latency() const { return m_L; }
@@ -53,8 +57,12 @@ public:
             m_x[2 * q] = l; m_x[2 * q + 1] = r;
             m_xpos = (q + 1) % (size_t)m_L;
             m_r[p] = need;
-            float mn = 1.0f;
-            for (size_t k = 0; k < m_size; ++k) mn = std::min(mn, m_r[k]);
+            // window minimum: drop values that can never be the minimum again, then expired ones
+            while (m_qn && m_qv[(m_qh + m_qn - 1) % m_size] >= need) --m_qn;
+            { const size_t b = (m_qh + m_qn) % m_size; m_qv[b] = need; m_qt[b] = m_t; ++m_qn; }
+            while (m_t - m_qt[m_qh] >= m_size) { m_qh = (m_qh + 1) % m_size; --m_qn; }
+            ++m_t;
+            const float mn = std::min(1.0f, m_qv[m_qh]);   // the window starts filled with 1.0
             m_sum += (double)mn - (double)m_m[p];
             m_m[p] = mn;
             const float b = std::min(1.0f, (float)(m_sum / (double)m_size));
@@ -75,7 +83,10 @@ private:
     unsigned m_blocks = 0;
     float m_ceiling = 0.98f, m_rel = 0.0003f, m_g = 1.0f, m_min = 1.0f;
     double m_sum = 73.0;
-    std::vector<float> m_x, m_r, m_m;
+    std::vector<float> m_x, m_r, m_m, m_qv;
+    std::vector<unsigned long long> m_qt;
+    size_t m_qh = 0, m_qn = 0;
+    unsigned long long m_t = 0;
 };
 
 } // namespace lepp_rec
