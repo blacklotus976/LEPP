@@ -176,38 +176,47 @@ public:
             const double x = std::sqrt((1.0 - wwsq * k) * (1.0 - wwsq / k)) / (1.0 + wwsq);
             m_c[(size_t)i] = (float)((1.0 - x) / (1.0 + x));
         }
-        m_upA.assign((size_t)n, {}); m_upB.assign((size_t)n, {}); m_dnA.assign((size_t)n, {}); m_dnB.assign((size_t)n, {});
+        // Path A (the even-indexed coefficients) and path B (the odd ones) never meet until the end, so they run side by side as the two lanes of one SSE register:
+        // section s of A in lane 0, section s of B in lane 1. B has one section less when n is odd: that lane passes the signal through (the mask).
+        m_np = std::min((n + 1) / 2, kMaxPairs);
+        for (int q = 0; q < kMaxPairs; ++q) {
+            m_cv[q][0] = (2 * q < n) ? m_c[(size_t)(2 * q)] : 0.0f;     m_cv[q][1] = (2 * q + 1 < n) ? m_c[(size_t)(2 * q + 1)] : 0.0f;
+            m_mk[q][0] = (2 * q < n) ? -1 : 0;                        m_mk[q][1] = (2 * q + 1 < n) ? -1 : 0;
+        }
         reset();
     }
-    void reset() {
-        for (auto* v : { &m_upA, &m_upB, &m_dnA, &m_dnB }) for (auto& s : *v) s = {};
-    }
+    void reset() { std::memset(m_up, 0, sizeof m_up); std::memset(m_dn, 0, sizeof m_dn); }
     int coefCount() const { return (int)m_c.size(); }
 
     inline void up(float x, float& out0, float& out1) {
-        out0 = chain(x, 0, m_upA);
-        out1 = chain(x, 1, m_upB);
+        const __m128 v = run(_mm_set1_ps(x), m_up);
+        out0 = _mm_cvtss_f32(v); out1 = _mm_cvtss_f32(_mm_shuffle_ps(v, v, 1));
     }
     // H(z) = 1/2 [A0(z^2) + z^-1 A1(z^2)]. With (s0, s1) = (x[2n-1], x[2n]):
     // y[n] = 1/2 (A0 applied to the even samples + A1 applied to the odd ones).
     inline float down(float s0, float s1) {
-        return 0.5f * (chain(s1, 0, m_dnA) + chain(s0, 1, m_dnB));
+        const __m128 v = run(_mm_set_ps(0.0f, 0.0f, s0, s1), m_dn);    // lane 0: path A takes s1; lane 1: path B takes s0
+        return 0.5f * (_mm_cvtss_f32(v) + _mm_cvtss_f32(_mm_shuffle_ps(v, v, 1)));
     }
 
 private:
-    struct St { float x1 = 0.f, y1 = 0.f; };
-    // Even-indexed coefficients form path A, odd-indexed path B. Each stage is
-    // A(z) = (c + z^-1) / (1 + c z^-1) at the LOW rate (= z^-2 at the high rate).
-    inline float chain(float x, int parity, std::vector<St>& st) {
-        size_t s = 0;
-        for (size_t i = (size_t)parity; i < m_c.size(); i += 2, ++s) {
-            const float y = m_c[i] * (x - st[s].y1) + st[s].x1;
-            st[s].x1 = x; st[s].y1 = y; x = y;
+    static constexpr int kMaxPairs = 12;          // up to 24 sections: an order-49 half-band
+    // Each section is A(z) = (c + z^-1) / (1 + c z^-1) at the LOW rate (= z^-2 at the high rate), in its transposed form:
+    //   y = c x + s,   s' = x - c y        (one fused multiply-add from the input to the output: half the latency of y = c (x - y1) + x1)
+    inline __m128 run(__m128 v, float (*st)[4]) const {
+        for (int q = 0; q < m_np; ++q) {
+            const __m128 c = _mm_loadu_ps(m_cv[q]), s = _mm_loadu_ps(st[q]);
+            const __m128 y = _mm_fmadd_ps(c, v, s);
+            _mm_storeu_ps(st[q], _mm_fnmadd_ps(c, y, v));
+            v = _mm_blendv_ps(v, y, _mm_castsi128_ps(_mm_loadu_si128((const __m128i*)m_mk[q])));
         }
-        return x;
+        return v;
     }
     std::vector<float> m_c;
-    std::vector<St> m_upA, m_upB, m_dnA, m_dnB;
+    int m_np = 0;
+    alignas(16) float m_cv[kMaxPairs][4] = {};      // [pair][lane]; lanes 2 and 3 unused, the 4-float load keeps the layout simple
+    alignas(16) int   m_mk[kMaxPairs][4] = {};
+    float m_up[kMaxPairs][4] = {}, m_dn[kMaxPairs][4] = {};
 };
 
 // 1x, 2x, 4x, 8x or 16x around a per-sample nonlinear function: a cascade
@@ -324,34 +333,37 @@ inline double logCosh(double x) {
     return a + (a > 20.0 ? expNonPositive(-2.0 * a) : log1pUnit(expNonPositive(-2.0 * a))) - 0.69314718055994530942;
 }
 
-// logCosh of n values at once: four per AVX2 instruction, the same algorithm
-// as the scalar one above (results agree to ~1e-15).
+// logCosh of four values in one AVX2 register: the same algorithm as the scalar one above (results agree to ~1e-15).
+#if defined(__AVX2__)
+inline __m256d logCosh4(__m256d xin) {
+    const __m256d sign = _mm256_set1_pd(-0.0), ln2 = _mm256_set1_pd(0.69314718055994530942);
+    const __m256d a = _mm256_andnot_pd(sign, xin);
+    __m256d e = _mm256_max_pd(_mm256_mul_pd(a, _mm256_set1_pd(-2.0)), _mm256_set1_pd(-700.0));
+    // exp(e), e <= 0
+    const __m256d k = _mm256_floor_pd(_mm256_fmadd_pd(e, _mm256_set1_pd(1.4426950408889634), _mm256_set1_pd(0.5)));
+    const __m256d r = _mm256_fnmadd_pd(k, _mm256_set1_pd(1.4286068203094172321e-6), _mm256_fnmadd_pd(k, _mm256_set1_pd(0.693145751953125), e));
+    __m256d p = _mm256_set1_pd(1.0 / 479001600.0);
+    p = _mm256_fmadd_pd(p, r, _mm256_set1_pd(1.0 / 39916800.0)); p = _mm256_fmadd_pd(p, r, _mm256_set1_pd(1.0 / 3628800.0)); p = _mm256_fmadd_pd(p, r, _mm256_set1_pd(1.0 / 362880.0));
+    p = _mm256_fmadd_pd(p, r, _mm256_set1_pd(1.0 / 40320.0)); p = _mm256_fmadd_pd(p, r, _mm256_set1_pd(1.0 / 5040.0)); p = _mm256_fmadd_pd(p, r, _mm256_set1_pd(1.0 / 720.0));
+    p = _mm256_fmadd_pd(p, r, _mm256_set1_pd(1.0 / 120.0)); p = _mm256_fmadd_pd(p, r, _mm256_set1_pd(1.0 / 24.0)); p = _mm256_fmadd_pd(p, r, _mm256_set1_pd(1.0 / 6.0));
+    p = _mm256_fmadd_pd(p, r, _mm256_set1_pd(0.5)); p = _mm256_fmadd_pd(p, r, _mm256_set1_pd(1.0)); p = _mm256_fmadd_pd(p, r, _mm256_set1_pd(1.0));
+    const __m128i ki = _mm_add_epi32(_mm256_cvtpd_epi32(k), _mm_set1_epi32(1023));
+    const __m256d scale = _mm256_castsi256_pd(_mm256_slli_epi64(_mm256_cvtepi32_epi64(ki), 52));
+    const __m256d t = _mm256_mul_pd(p, scale);
+    // log1p(t), t in [0, 1]
+    const __m256d z = _mm256_div_pd(t, _mm256_add_pd(_mm256_set1_pd(2.0), t)), z2 = _mm256_mul_pd(z, z);
+    __m256d s = _mm256_set1_pd(1.0 / 27.0);
+    for (int kk = 25; kk >= 3; kk -= 2) s = _mm256_fmadd_pd(s, z2, _mm256_set1_pd(1.0 / kk));
+    s = _mm256_fmadd_pd(s, z2, _mm256_set1_pd(1.0));
+    const __m256d l = _mm256_mul_pd(_mm256_mul_pd(_mm256_set1_pd(2.0), z), s);
+    const __m256d big = _mm256_cmp_pd(a, _mm256_set1_pd(20.0), _CMP_GT_OQ);
+    return _mm256_sub_pd(_mm256_add_pd(a, _mm256_blendv_pd(l, t, big)), ln2);
+}
+#endif
 inline void logCoshBatch(const double* x, double* F, int n) {
     int i = 0;
 #if defined(__AVX2__)
-    const __m256d sign = _mm256_set1_pd(-0.0), ln2 = _mm256_set1_pd(0.69314718055994530942);
-    for (; i + 4 <= n; i += 4) {
-        const __m256d a = _mm256_andnot_pd(sign, _mm256_loadu_pd(x + i));
-        __m256d e = _mm256_max_pd(_mm256_mul_pd(a, _mm256_set1_pd(-2.0)), _mm256_set1_pd(-700.0));
-        // exp(e), e <= 0
-        const __m256d k = _mm256_floor_pd(_mm256_fmadd_pd(e, _mm256_set1_pd(1.4426950408889634), _mm256_set1_pd(0.5)));
-        const __m256d r = _mm256_fnmadd_pd(k, _mm256_set1_pd(1.4286068203094172321e-6), _mm256_fnmadd_pd(k, _mm256_set1_pd(0.693145751953125), e));
-        static const double c[13] = { 1.0 / 479001600.0, 1.0 / 39916800.0, 1.0 / 3628800.0, 1.0 / 362880.0, 1.0 / 40320.0, 1.0 / 5040.0,
-                                      1.0 / 720.0, 1.0 / 120.0, 1.0 / 24.0, 1.0 / 6.0, 0.5, 1.0, 1.0 };
-        __m256d p = _mm256_set1_pd(c[0]);
-        for (int j = 1; j < 13; ++j) p = _mm256_fmadd_pd(p, r, _mm256_set1_pd(c[j]));
-        const __m128i ki = _mm_add_epi32(_mm256_cvtpd_epi32(k), _mm_set1_epi32(1023));
-        const __m256d scale = _mm256_castsi256_pd(_mm256_slli_epi64(_mm256_cvtepi32_epi64(ki), 52));
-        const __m256d t = _mm256_mul_pd(p, scale);
-        // log1p(t), t in [0, 1]
-        const __m256d z = _mm256_div_pd(t, _mm256_add_pd(_mm256_set1_pd(2.0), t)), z2 = _mm256_mul_pd(z, z);
-        __m256d s = _mm256_set1_pd(1.0 / 27.0);
-        for (int kk = 25; kk >= 3; kk -= 2) s = _mm256_fmadd_pd(s, z2, _mm256_set1_pd(1.0 / kk));
-        s = _mm256_fmadd_pd(s, z2, _mm256_set1_pd(1.0));
-        const __m256d l = _mm256_mul_pd(_mm256_mul_pd(_mm256_set1_pd(2.0), z), s);
-        const __m256d big = _mm256_cmp_pd(a, _mm256_set1_pd(20.0), _CMP_GT_OQ);
-        _mm256_storeu_pd(F + i, _mm256_sub_pd(_mm256_add_pd(a, _mm256_blendv_pd(l, t, big)), ln2));
-    }
+    for (; i + 4 <= n; i += 4) _mm256_storeu_pd(F + i, logCosh4(_mm256_loadu_pd(x + i)));
 #endif
     for (; i < n; ++i) F[i] = logCosh(x[i]);
 }
@@ -371,6 +383,36 @@ struct AdaaTanh {
         return (float)y;
     }
 };
+
+// n consecutive inputs through one ADAA-tanh stage at once; the state moves exactly as n single calls would move it, so the result is the same as calling st(x) in order.
+// Four values per AVX2 step: logCosh of all four, the "previous" vector built by shifting the lanes by one (lane 0 takes the state), and ONE vector division
+// instead of four scalar ones; only a lane whose input barely moved (|d| < 1e-5: the limit is tanh at the midpoint) is finished by hand.
+inline void adaaTanhBatch(AdaaTanh& st, const float* in, float* out, int n) {
+    int i = 0;
+#if defined(__AVX2__)
+    for (; i + 4 <= n; i += 4) {
+        const __m256d u = _mm256_cvtps_pd(_mm_loadu_ps(in + i)), F = logCosh4(u);
+        const __m256d up = _mm256_blend_pd(_mm256_permute4x64_pd(u, _MM_SHUFFLE(2, 1, 0, 3)), _mm256_set1_pd(st.x1), 1);   // [x1, u0, u1, u2]
+        const __m256d Fp = _mm256_blend_pd(_mm256_permute4x64_pd(F, _MM_SHUFFLE(2, 1, 0, 3)), _mm256_set1_pd(st.F1), 1);
+        const __m256d d = _mm256_sub_pd(u, up);
+        __m128 y = _mm256_cvtpd_ps(_mm256_div_pd(_mm256_sub_pd(F, Fp), d));
+        const int nearZero = _mm256_movemask_pd(_mm256_cmp_pd(_mm256_andnot_pd(_mm256_set1_pd(-0.0), d), _mm256_set1_pd(1e-5), _CMP_LT_OQ));
+        if (nearZero) {
+            double uv[4], pv[4]; float yf[4]; _mm256_storeu_pd(uv, u); _mm256_storeu_pd(pv, up); _mm_storeu_ps(yf, y);
+            for (int k = 0; k < 4; ++k) if (nearZero & (1 << k)) yf[k] = (float)std::tanh(0.5 * (uv[k] + pv[k]));
+            y = _mm_loadu_ps(yf);
+        }
+        _mm_storeu_ps(out + i, y);
+        const __m128d uh = _mm256_extractf128_pd(u, 1), Fh = _mm256_extractf128_pd(F, 1);
+        st.x1 = _mm_cvtsd_f64(_mm_unpackhi_pd(uh, uh)); st.F1 = _mm_cvtsd_f64(_mm_unpackhi_pd(Fh, Fh));
+    }
+#endif
+    for (; i < n; ++i) {
+        const double u = (double)in[i], F = logCosh(u), d = u - st.x1;
+        out[i] = (float)(std::fabs(d) < 1e-5 ? std::tanh(0.5 * (u + st.x1)) : (F - st.F1) / d);
+        st.x1 = u; st.F1 = F;
+    }
+}
 
 // Hard clip to [-L, L]. F(x) = x^2/2 inside, L|x| - L^2/2 outside.
 struct AdaaHardClip {

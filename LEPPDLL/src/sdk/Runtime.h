@@ -240,6 +240,7 @@ public:
     // (an input can only feed one group), its own effect chain, and its own
     // mixer strip. Ids are stable; 0 = failure (message in err).
     int  addGroup(const std::string& engineName, const std::string& inputName, std::string& err);
+    size_t groupEffectStageCount(int id) const { auto* g = findGroup(id); return g && g->bridge ? g->bridge->effectStageCount() : 999; }   // tests
     bool removeGroup(int id);
     std::string setGroupEngine(int id, const std::string& engineName);
     std::string setGroupInput(int id, const std::string& inputName);

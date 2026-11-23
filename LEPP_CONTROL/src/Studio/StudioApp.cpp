@@ -94,6 +94,7 @@ void StudioApp::demoSetup() {
         if (f2) m_chFx[g][9].push_back({ f2, "Lepp-Eq" });
     }
     lepp_metronome_set_enabled(m_rt, 1);
+    if (std::getenv("LEPP_STUDIO_BARS")) { m_barView = true; lepp_metronome_set_accents(m_rt, 0x9u); }   // tests: bar view on, beats 1 and 4 accented
     // a short take so the studio page has something to show
     lepp_take_start_overdub(m_rt, 0, 1, 0);
     for (int i = 0; i < 6; ++i) { lepp_note_named(m_rt, i % 2 ? "E4" : "C4", 1, 100, 0); WaitTime(0.15); lepp_note_named(m_rt, i % 2 ? "E4" : "C4", 0, 0, 0); }
@@ -441,6 +442,20 @@ void StudioApp::drawFlow(Rectangle r) {
                 "follow input (\"in ...\"): the rate of the sound coming in, so the input is never converted.\n"
                 "The speakers get it at that rate if they can, otherwise Windows converts on the way out (never the recording).");
     x += 144;
+    // where the sound goes: Windows' default (followed live: headphones <-> speakers) or one device
+    if (m_api == "WASAPI_Exclusive") {
+        label("output to", x);
+        std::vector<std::string> devs = { "Windows default" };
+        for (int i = 0, n = lepp_output_device_count(); i < n; ++i) devs.push_back(lepp_output_device_name(i));
+        const std::string cur = lepp_output_device(m_rt);
+        const std::string shown = cur == "default" ? "Windows default" : cur;
+        if (ui::combo("outdev", { x, top.y + 32, 230, 34 }, shown, devs, picked)) {
+            if (lepp_set_output_device(m_rt, picked == "Windows default" ? "default" : picked.c_str())) ui::toast("Output: " + picked);
+            else fail();
+        }
+        ui::tooltip("Where the sound goes.\nWindows default: follows Windows, also mid-play (pull the headphones -> the speakers take over).\nA device: always that one.");
+        x += 254;
+    }
 
     label("game", x);
     std::vector<std::string> games = { "None" };
@@ -1058,6 +1073,62 @@ void StudioApp::drawTransport(Rectangle r) {
     }
 }
 
+// ── Bar view: the metronome's bars and clicks, drawn from the LIVE metronome settings ──
+// frameAtLeft = the frame at clip.x, pxPerFrame = zoom. Each bar gets a numbered line; each click inside it a small
+// bar; clicks the player accented (the red dots in the transport) are red and taller. Works with the click off:
+// it only reads BPM, beats per bar and the accents. rulerH is the height of the ruler strip at rulerY;
+// lineFrom..lineTo (y) also gets faint lines through the lanes / the waveform (nothing if lineTo <= lineFrom).
+static void drawBeatGrid(LeppRuntime* rt, int rate, Rectangle clip, double frameAtLeft, double pxPerFrame,
+                         float rulerY, float rulerH, float lineFrom, float lineTo) {
+    if (rate <= 0 || pxPerFrame <= 0) return;
+    const double bpm = std::max(20.0f, lepp_metronome_bpm(rt));
+    const int bpb = std::max(1, lepp_metronome_beats_per_bar(rt));
+    const unsigned acc = lepp_metronome_accents(rt);
+    const double fpb = (double)rate * 60.0 / bpm;
+    const double pxBeat = fpb * pxPerFrame, pxBar = pxBeat * bpb;
+    const bool showBeats = pxBeat >= 6.0;                               // too close together: bars only
+    int barEvery = 1; while (pxBar * barEvery < 40.0 && barEvery < 4096) barEvery *= 2;   // number every 2nd / 4th ... bar when zoomed out
+    const long long n0 = std::max(0LL, (long long)std::floor(frameAtLeft / fpb) - 1);
+    const long long n1 = (long long)std::ceil((frameAtLeft + clip.width / pxPerFrame) / fpb) + 1;
+    const Color red = T.rec, tick{ 120, 126, 144, 255 }, barCol{ 205, 210, 225, 255 };
+    const float base = rulerY + rulerH;
+    ui::pushClip(clip);
+    for (long long n = n0; n <= n1; ++n) {
+        const long long bar = n / bpb; const int k = (int)(n % bpb);
+        if (k == 0 && bar % barEvery != 0) continue;
+        if (k != 0 && (!showBeats || barEvery > 1)) continue;
+        const float x = clip.x + (float)((n * fpb - frameAtLeft) * pxPerFrame);
+        if (x < clip.x - 40 || x > clip.x + clip.width) continue;
+        const bool accented = ((acc >> k) & 1u) != 0;
+        if (k == 0) {
+            if (lineTo > lineFrom) DrawLineV({ x, lineFrom }, { x, lineTo }, accented ? Color{ red.r, red.g, red.b, 70 } : Color{ 90, 96, 116, 110 });
+            DrawLineEx({ x, base - rulerH * 0.62f }, { x, base }, 2.0f, barCol);
+            ui::text(std::to_string(bar + 1), x + 4, rulerY + 1, 12, T.text);
+            if (accented) DrawCircleV({ x, base - rulerH * 0.62f - 3 }, 2.6f, red);
+        } else {
+            if (lineTo > lineFrom) DrawLineV({ x, lineFrom }, { x, lineTo }, accented ? Color{ red.r, red.g, red.b, 38 } : Color{ 90, 96, 116, 38 });
+            const float th = accented ? rulerH * 0.55f : rulerH * 0.32f;
+            DrawLineEx({ x, base - th }, { x, base }, accented ? 2.0f : 1.0f, accented ? red : tick);
+            if (accented) DrawCircleV({ x, base - th - 3 }, 2.4f, red);
+        }
+    }
+    ui::popClip();
+}
+// "3.2" = bar 3, beat 2 (1-based, with the fraction) for a frame at this rate.
+static std::string barLenText(LeppRuntime* rt, int rate, long long frames) {      // a LENGTH: "6.67 bars"
+    const double fpb = (double)std::max(1, rate) * 60.0 / std::max(20.0f, lepp_metronome_bpm(rt));
+    const int bpb = std::max(1, lepp_metronome_beats_per_bar(rt));
+    char b[40]; snprintf(b, sizeof b, "%.2f bars", (double)frames / fpb / bpb);
+    return b;
+}
+static std::string barBeatText(LeppRuntime* rt, int rate, long long frame) {
+    const double fpb = (double)std::max(1, rate) * 60.0 / std::max(20.0f, lepp_metronome_bpm(rt));
+    const int bpb = std::max(1, lepp_metronome_beats_per_bar(rt));
+    const double beats = (double)frame / fpb;
+    char b[48]; snprintf(b, sizeof b, "bar %d beat %.1f", (int)(beats / bpb) + 1, std::fmod(beats, (double)bpb) + 1.0);
+    return b;
+}
+
 void StudioApp::drawWave(int take, int track, long long start, long long frames, Rectangle r, Color c) {
     const int buckets = std::max(1, (int)r.width);
     if (frames <= 0) return;
@@ -1093,6 +1164,9 @@ void StudioApp::drawTimeline(Rectangle r) {
     }
     if (ui::chip({ bx - 60, r.y + 10, 60, 24 }, "snap", m_snap, T.accent)) m_snap = !m_snap;
     bx -= 68;
+    if (ui::chip({ bx - 92, r.y + 10, 92, 24 }, m_barView ? "BARS" : "TIME", m_barView, T.warn)) m_barView = !m_barView;
+    ui::tooltip("Time view: seconds.\nBar view: bars and the metronome's clicks (red = accented), live with the\nBPM / beats per bar / accents set at the top. Works with the click off too.");
+    bx -= 100;
     ui::slider("zoom", { bx - 100, r.y + 12, 92, 20 }, m_pxPerSec, 10.0f, 400.0f, "%.0f px/s", true);
     bx -= 108;
     {
@@ -1134,19 +1208,26 @@ void StudioApp::drawTimeline(Rectangle r) {
     ui::popClip();   // beginHScroll clipped to the lanes; re-clip per element below
     auto xOf = [&](double frame) { return lanes.x - hOff + (float)(frame / sr * m_pxPerSec); };
 
-    // ruler (bars when the click is on)
-    const bool bars = lepp_metronome_enabled(m_rt) != 0;
-    const double step = bars ? fpb * bpb : (double)sr;
-    ui::pushClip(lanes);
+    // ruler: seconds, or (bar view) bars with the metronome's clicks in them
+    const bool bars = m_barView;
     const float rulerY = area.y - vOff;
-    DrawRectangleRec({ lanes.x, rulerY, lanes.width, 20 }, Color{ 18, 19, 24, 255 });
-    for (int k = 0; k * step / sr <= secs; ++k) {
-        const float xx = xOf(k * step);
-        if (xx < lanes.x - 40 || xx > lanes.x + lanes.width) continue;
-        DrawLineV({ xx, rulerY + 12 }, { xx, area.y + area.height }, Color{ 60, 64, 78, 90 });
-        ui::text(bars ? std::to_string(k + 1) : std::to_string(k) + "s", xx + 4, rulerY + 2, 12, T.faint);
-    }
+    ui::pushClip(lanes);
+    DrawRectangleRec({ lanes.x, rulerY, lanes.width, bars ? 26.0f : 20.0f }, Color{ 18, 19, 24, 255 });
     ui::popClip();
+    if (bars) {
+        drawBeatGrid(m_rt, sr, lanes, (double)hOff / m_pxPerSec * sr, m_pxPerSec / (double)sr, rulerY, 26.0f, rulerY + 26.0f, area.y + area.height);
+    } else {
+        const double step = (double)sr;
+        ui::pushClip(lanes);
+        for (int k = 0; k * step / sr <= secs; ++k) {
+            const float xx = xOf(k * step);
+            if (xx < lanes.x - 40 || xx > lanes.x + lanes.width) continue;
+            DrawLineV({ xx, rulerY + 12 }, { xx, area.y + area.height }, Color{ 60, 64, 78, 90 });
+            ui::text(std::to_string(k) + "s", xx + 4, rulerY + 2, 12, T.faint);
+        }
+        ui::popClip();
+    }
+    (void)fpb; (void)bpb;
 
     if (clips == 0)
         ui::text("No clips yet. Use  -> clips  on a take's track, or  + Load WAV.", lanes.x + 16, area.y + 40, 15, T.faint);
@@ -1705,6 +1786,8 @@ void StudioApp::drawEditorModal() {
     x += 10;
     if (tool(84, "Zoom in", "Show only the selection", sel)) { e.viewA = a; e.viewB = b; }
     if (tool(90, "Zoom out", "Show everything")) { e.viewA = 0; e.viewB = frames; }
+    x += 10;
+    if (tool(86, m_barView ? "BARS" : "TIME", "Time view: seconds.\nBar view: bars and the metronome's clicks (red = accented), live with the BPM, beats per bar\nand accents set in the transport. The clip's start is bar 1, beat 1.", true, m_barView ? ui::Style::Accent : ui::Style::Normal)) m_barView = !m_barView;
 
     // ── waveform ──
     const long long fr = (long long)e.buf.size() / 2;
@@ -1730,10 +1813,20 @@ void StudioApp::drawEditorModal() {
     if (playing) { const float px = xOf(sa + lepp_take_play_position(m_rt)); if (px >= w.x && px <= w.x + w.width) DrawLineEx({ px, w.y }, { px, w.y + w.height }, 2, WHITE); }
     if (ui::hovered(w) && IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && !e.askDone && !e.askDiscard) { e.selA = e.selB = fAt((float)GetMouseX()); e.dragging = true; }
     if (e.dragging) { if (IsMouseButtonDown(MOUSE_BUTTON_LEFT)) e.selB = fAt((float)GetMouseX()); else e.dragging = false; }
-    // ruler
-    for (int k = 0; k <= 10; ++k) { const long long f = e.viewA + (e.viewB - e.viewA) * k / 10; const float px = w.x + w.width * k / 10.0f;
-        DrawLineV({ px, w.y + w.height }, { px, w.y + w.height + 6 }, T.faint); ui::text(secs(f), px - 22, w.y + w.height + 8, 12, T.dim); }
-    char info[200];
+    // ruler: seconds, or bars with the metronome's clicks
+    if (m_barView) {
+        drawBeatGrid(m_rt, e.rate, Rectangle{ w.x, w.y, w.width, w.height + 34.0f }, (double)e.viewA, 1.0 / fpp, w.y + w.height + 2, 24.0f, w.y, w.y + w.height);
+    } else {
+        for (int k = 0; k <= 10; ++k) { const long long f = e.viewA + (e.viewB - e.viewA) * k / 10; const float px = w.x + w.width * k / 10.0f;
+            DrawLineV({ px, w.y + w.height }, { px, w.y + w.height + 6 }, T.faint); ui::text(secs(f), px - 22, w.y + w.height + 8, 12, T.dim); }
+    }
+    char info[260];
+    if (m_barView)
+        snprintf(info, sizeof info, "length %s  |  selection %s  (%s - %s)  |  %.0f BPM, %d/bar  |  %d Hz  |  drag on the wave to select%s",
+                 barLenText(m_rt, e.rate, fr).c_str(), sel ? barLenText(m_rt, e.rate, b - a).c_str() : "-",
+                 sel ? barBeatText(m_rt, e.rate, a).c_str() : "-", sel ? barBeatText(m_rt, e.rate, b).c_str() : "-",
+                 lepp_metronome_bpm(m_rt), lepp_metronome_beats_per_bar(m_rt), e.rate, e.changed ? "  |  EDITED" : "");
+    else
     snprintf(info, sizeof info, "length %s  |  selection %s  (%s - %s)  |  %d Hz  |  drag on the wave to select%s", secs(fr).c_str(), sel ? secs(b - a).c_str() : "-",
              sel ? secs(a).c_str() : "-", sel ? secs(b).c_str() : "-", e.rate, e.changed ? "  |  EDITED" : "");
     ui::text(info, w.x, w.y + w.height + 30, 13, e.changed ? T.warn : T.dim);

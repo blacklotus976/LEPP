@@ -121,6 +121,7 @@ private:
     int  m_followTried = 0;          // the last rate we asked for (never retried in a loop)
     int  m_storeRate = 0;            // STORE: 0 = as recorded, else convert to this
     void followInputRate();
+    bool m_barView = false;          // time view (seconds) / bar view (bars + the metronome clicks), clips and the take editor
     bool m_moveClips = false;        // the Move button: on = drag clips, off = click sets the playback cursor
     long long m_cursor = 0;          // where Play starts (timeline frame)
     int m_realizeClip = 0;           // the looping clip being realized (0 = no question showing)

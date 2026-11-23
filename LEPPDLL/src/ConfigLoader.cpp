@@ -1,6 +1,7 @@
 #include "ConfigLoader.h"
 #include "ENGINES_PARAMS.h" // <<< Required to access all constants and externs
 #include <fstream>
+#include <filesystem>
 #include <iostream>
 #include <sstream>
 #include <limits>
@@ -70,6 +71,16 @@ bool LoadConfiguration(const std::string& configFilePath) {
                     std::string dir = configFilePath;
                     const size_t cut = dir.find_last_of("/\\");
                     dir = cut == std::string::npos ? std::string(".") : dir.substr(0, cut);
+                    // The build copies config.json next to the exe (build\Release\...), where the
+                    // sound files are not: walk up to the folder that really holds LEPPDLL\.
+                    if (INSTALLATION_ROOT.empty() || INSTALLATION_ROOT == ".") {
+                        std::error_code ec;
+                        std::filesystem::path p = std::filesystem::absolute(dir, ec);
+                        for (int up = 0; up < 5 && !ec; ++up, p = p.parent_path()) {
+                            if (std::filesystem::exists(p / "LEPPDLL" / "src" / "apiconfig.json", ec)) { dir = p.string(); break; }
+                            if (p == p.parent_path()) break;
+                        }
+                    }
                     INSTALLATION_ROOT = (INSTALLATION_ROOT.empty() || INSTALLATION_ROOT == ".") ? dir : dir + "\\" + INSTALLATION_ROOT;
                 }
                 if (!INSTALLATION_ROOT.empty() && INSTALLATION_ROOT.back() != '\\' && INSTALLATION_ROOT.back() != '/') INSTALLATION_ROOT += "\\";

@@ -86,6 +86,13 @@ target_link_libraries(amp_bench PRIVATE lepp_core_objs)
 target_include_directories(amp_bench PRIVATE ${CMAKE_SOURCE_DIR}/LEPPDLL/src ${CMAKE_SOURCE_DIR}/LEPPDLL/src/sdk)
 target_compile_definitions(amp_bench PRIVATE __WINDOWS_MM__ LEPP_BUILDING_CORE _USE_MATH_DEFINES)
 
+# --- pedal_audit: every pedal's CPU and its maths against the textbook (tests/pedal_audit.cpp).
+add_executable(pedal_audit tests/pedal_audit_v2.cpp)
+target_sources(pedal_audit PRIVATE ${LEPP_SDK_SOURCES})
+target_link_libraries(pedal_audit PRIVATE lepp_core_objs)
+target_include_directories(pedal_audit PRIVATE ${CMAKE_SOURCE_DIR}/LEPPDLL/src ${CMAKE_SOURCE_DIR}/LEPPDLL/src/sdk)
+target_compile_definitions(pedal_audit PRIVATE __WINDOWS_MM__ LEPP_BUILDING_CORE _USE_MATH_DEFINES)
+
 # --- guitar_model_test: the headless Floyd guitar model on its own, measured from its audio.
 add_executable(guitar_model_test tests/guitar_model_test.cpp LEPPDLL/src/Engines/GuitarSimulation/HeadlessFloydModel.cpp)
 target_include_directories(guitar_model_test PRIVATE ${CMAKE_SOURCE_DIR}/LEPPDLL/src/Engines/GuitarSimulation)

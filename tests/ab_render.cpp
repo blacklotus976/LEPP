@@ -2,6 +2,7 @@
 #include "../LEPPDLL/src/SoundEffects/Eq/EqEffect.h"
 #include "../LEPPDLL/src/Engines/Identity/IdentityForwardEngine.h"
 #include "../LEPPDLL/src/sdk/lepp_sdk.h"
+#include "../LEPPDLL/src/AudioApiSettingsStore.h"
 #include "dr_wav.h"
 #include <mfapi.h>
 #include <mfidl.h>
@@ -13,6 +14,7 @@
 #include "../LEPPDLL/src/Recording/CardJitter.h"
 #include "../LEPPDLL/src/Recording/LookaheadLimiter.h"
 #include "../LEPPDLL/src/Recording/AudioFile.h"
+#include "../LEPPDLL/src/Recording/RateIsland.h"
 #include "../LEPPDLL/src/LiveAudioBus.h"
 #include <limits>
 #include <array>
@@ -48,6 +50,7 @@
 #include "GuitarProtocol.h"
 #include "VST3Browse.h"
 #include "VST3Loader.h"
+#include "VST3EffectAdapter.h"
 #include "PluginLoader.h"
 #include "ISoundEffect.h"
 #include "dr_wav.h"
@@ -67,6 +70,7 @@ public:
         return synth.init(std::move(engine), synthParams);
     }
     void renderBlock(float* out, unsigned long frames) { synth.render(out, frames); }
+    size_t stageCount() const { return synth.effectStageCount(); }
 protected:
     bool createScreen() override { return false; }
     void destroyScreen() override {}
@@ -635,6 +639,245 @@ static int renderScore(const std::string& csvPath, const std::string& wavPath,
 }
 
 
+// --shadowfx: the effect stages that REALLY run must be exactly the ones LEPP's
+// effect list (the Rack) knows -- also after the output is rebuilt (device
+// change, rate change) and in a new group. Here the list is empty: 0 everywhere.
+static int shadowFx() {
+    lepp::Runtime rt;
+    if (!rt.setAudioAPI("Offline").empty() || !rt.setMusicEngine("IdentityForwardEngine").empty()) { std::printf("shadowfx: setup failed\n"); return 2; }
+    rt.flushPendingDestroy();
+    int fails = 0;
+    auto check = [&](const char* when) {
+        const size_t n = rt.api() ? rt.api()->bridge().effectStageCount() : 999;
+        std::printf("%-5s main mixer %-42s: %zu effect stage(s) running (the Rack knows 0)\n", n == 0 ? "PASS" : "FAIL", when, n);
+        fails += n != 0; };
+    check("at start");
+    rt.setAudioAPI("Offline"); rt.flushPendingDestroy(); check("after an output rebuild (device change)");
+    rt.setAudioAPISampleRate(96000); rt.flushPendingDestroy(); check("after a rate change to 96 kHz");
+    std::string gerr;
+    const int g = rt.addGroup("IdentityForwardEngine", "None", gerr);
+    if (g > 0) {
+        const size_t n = rt.groupEffectStageCount(g);
+        std::printf("%-5s new Identity group: %zu effect stage(s) running (the Rack knows 0)\n", n == 0 ? "PASS" : "FAIL", n);
+        fails += n != 0;
+    }
+    std::printf("shadowfx: %d failed\n", fails);
+    return fails;
+}
+
+// --devfollow: the real WASAPI output, then the same signal Windows sends when
+// its default device changes (or the device is lost): LEPP must reopen the
+// output by itself on the host thread, on the default device, and keep playing.
+static int devFollow() {
+    lepp::Runtime rt;
+    const std::string e1 = rt.setAudioAPI("WASAPI_Exclusive");
+    if (!e1.empty()) { std::printf("devfollow: SKIPPED (no WASAPI output: %s)\n", e1.c_str()); return 0; }
+    rt.flushPendingDestroy();
+    const void* before = rt.api(); const int r0 = rt.api() ? rt.api()->getSampleRate() : 0;
+    std::printf("output open: %d Hz. Simulating 'default device changed' ...\n", r0);
+    AudioApiSettings::requestReapply();          // what DefaultDeviceWatcher / a lost device does
+    Sleep(50);
+    rt.flushPendingDestroy();                    // what LEPP Studio does every frame
+    const void* after = rt.api(); const int r1 = rt.api() ? rt.api()->getSampleRate() : 0;
+    std::string status; { std::lock_guard<std::mutex> lk(AudioApiSettings::detail::statusMtx()); status = AudioApiSettings::detail::status(); }
+    const bool ok = after && after != before && r1 > 0;
+    std::printf("%-5s reopened: new output object %s, %d Hz, status '%s'\n", ok ? "PASS" : "FAIL", after != before ? "yes" : "NO", r1, status.c_str());
+    // twice more: a burst of notifications (Windows sends several) must not break it
+    for (int i = 0; i < 2; ++i) { AudioApiSettings::requestReapply(); rt.flushPendingDestroy(); }
+    const bool ok2 = rt.api() && rt.api()->getSampleRate() > 0;
+    std::printf("%-5s after a burst of changes: output %s\n", ok2 ? "PASS" : "FAIL", ok2 ? "running" : "GONE");
+    std::printf("devfollow: %d failed (the Windows notification itself needs the real plug/unplug)\n", (!ok) + (!ok2));
+    return (!ok) + (!ok2);
+}
+
+// --guitarhd <folder> [rate]: the guitar input at a high rate through LEPP's real
+// path -- packets into the guitar bus (as GuitarInputCapture does), Identity
+// engine, an in-RAM take -- then STORE as 32- and 64-bit float, read back.
+// The take must hold exactly the samples that were "captured" (bit-identical),
+// at the input's rate, with the ultrasonic test tone intact.
+static int guitarHd(const std::string& dir, int rate) {
+    std::filesystem::create_directories(dir);
+    lepp::Runtime rt;
+    if (!rt.setAudioAPI("Offline").empty()) return 2;
+    if (!rt.setAudioAPISampleRate(rate).empty() || !rt.setMusicEngine("IdentityForwardEngine").empty()) { std::printf("guitarhd: could not set %d Hz / Identity\n", rate); return 2; }
+    rt.flushPendingDestroy();
+    auto* api = static_cast<OfflineAudioAPI*>(rt.api());
+    const int sr = api->getSampleRate();
+    auto& bus = LiveAudioBus::instance(); bus.configure(); bus.resetStats(); bus.setDirectProducer(false);
+    bus.setInputRate(rate); bus.setOutputRate(sr); bus.setMarginMs(2.0); bus.setActive(true);
+    const size_t pkt = (size_t)rate * 3 / 1000, N = (size_t)rate * 4;   // 3 ms packets, 4 s
+    std::vector<float> in(N);
+    const double fHi = std::min(50000.0, rate * 0.26);
+    for (size_t i = 0; i < N; ++i) { const double t = (double)i / rate; double v = 0;
+        for (double f : { 82.41, 110.0, 146.83 }) for (int h = 1; h <= 8; ++h) v += 0.07 / h * std::sin(2 * 3.14159265358979 * f * h * t);
+        v += 0.05 * std::sin(2 * 3.14159265358979 * fHi * t);   // only a high rate can hold this
+        in[i] = (float)v; }
+    if (!rt.startTake(lepp_rec::SampleFormat::Float32, 0, false, 0)) { std::printf("guitarhd: take did not start\n"); return 2; }
+    std::vector<float> out(pkt * 2);
+    for (size_t at = 0; at + pkt <= N; at += pkt) { bus.push(in.data() + at, pkt); api->renderBlock(out.data(), (unsigned long)pkt); }
+    std::printf("  (bus path at the end: converter mode %d [0 copy, 1 drift filter, 2 rate], clock owner %d [0 output, 1 card, 2 bus], underruns %llu)\n", bus.converterMode(), lepp_rec::inputClock().owner.load(), (unsigned long long)bus.underrunEvents());
+    rt.stopTake(); rt.flushPendingDestroy(); bus.setActive(false);
+    const auto& tk = rt.takes();
+    if (tk.empty() || tk.front()->tracks.empty()) { std::printf("guitarhd: no take\n"); return 2; }
+    const auto& tr = *tk.front()->tracks[0];
+    std::vector<float> rec(tr.frames); for (size_t i = 0; i < tr.frames; ++i) rec[i] = tr.sample(i, 0);
+    // where the input starts in the take (the bus keeps a few packets in hand)
+    size_t off = 0; bool found = false;
+    const size_t a0 = 4096;   // past the bus's 64-sample fade-in at the very start
+    for (; off + 3 < rec.size() && off < (size_t)rate + a0; ++off) if (rec[off] == in[a0] && rec[off + 1] == in[a0 + 1] && rec[off + 2] == in[a0 + 2]) { found = true; break; }
+    if (found) off -= a0;   // where input sample 0 sits in the take
+    size_t same = 0, cmp = 0;
+    if (found) for (size_t i = a0; off + i < rec.size() && i < N; ++i, ++cmp) same += rec[off + i] == in[i];
+    // the ultrasonic tone in the take
+    auto toneDb = [&](const std::vector<float>& v, size_t from, size_t n, int fs, double f) { double c = 0, s = 0, e = 0;
+        for (size_t i = from; i < from + n && i < v.size(); ++i) { const double w = 2 * 3.14159265358979 * f * (double)i / fs; c += v[i] * std::cos(w); s += v[i] * std::sin(w); e += (double)v[i] * v[i]; }
+        return 10 * std::log10((c * c + s * s) * 2 / (double)n / (0.05 * 0.05 / 2 * n) + 1e-30); };
+    std::printf("guitarhd %d Hz: engine/take at %d Hz, track rate %d Hz | recording = input, bit-identical: %zu of %zu samples | %.0f Hz tone in the take: %+.2f dB of its level\n",
+                rate, sr, tr.sampleRate, same, cmp, fHi, found ? toneDb(rec, off + (size_t)rate, (size_t)rate, tr.sampleRate, fHi) : -999.0);
+    int fails = (found && same == cmp && cmp + a0 >= N - pkt * 4 && tr.sampleRate == rate) ? 0 : 1;
+    for (auto fmt : { lepp_rec::SampleFormat::Float32, lepp_rec::SampleFormat::Float64 }) {
+        const std::string path = dir + "\\guitarhd_" + std::to_string(rate) + (fmt == lepp_rec::SampleFormat::Float32 ? "_f32.wav" : "_f64.wav");
+        std::string err;
+        if (!rt.saveTrack(tk.front()->id, 0, path, fmt, err)) { std::printf("  store %s FAILED: %s\n", path.c_str(), err.c_str()); ++fails; continue; }
+        drwav w; if (!drwav_init_file(&w, path.c_str(), nullptr)) { std::printf("  cannot read back %s\n", path.c_str()); ++fails; continue; }
+        std::vector<double> y((size_t)w.totalPCMFrameCount * w.channels);
+        size_t got = 0;
+        if (w.bitsPerSample == 64) { got = (size_t)drwav_read_pcm_frames(&w, w.totalPCMFrameCount, y.data()); }   // raw doubles
+        else { std::vector<float> f(y.size()); got = (size_t)drwav_read_pcm_frames_f32(&w, w.totalPCMFrameCount, f.data()); for (size_t i = 0; i < f.size(); ++i) y[i] = f[i]; }
+        const unsigned hdr = w.sampleRate, bits = w.bitsPerSample; drwav_uninit(&w);
+        size_t eq = 0; for (size_t i = 0; i < tr.frames && i < got; ++i) eq += (float)y[2 * i] == rec[i];
+        const bool ok = hdr == (unsigned)rate && eq == tr.frames;
+        fails += !ok;
+        std::printf("  %-5s stored %-26s header %u Hz, %u-bit float, %zu of %zu samples identical to the take\n", ok ? "PASS" : "FAIL",
+                    std::filesystem::path(path).filename().string().c_str(), hdr, bits, eq, (size_t)tr.frames);
+    }
+    std::printf("guitarhd %d: %d failed\n", rate, fails);
+    return fails;
+}
+
+// --vst3rate: the installed VST3 amp at every chain rate, natively and forced to
+// run at 48 kHz inside the chain (RateIsland). Output must be finite, audible,
+// gap-free, and the forced-48k version must sound like the native-48k one
+// (same level, same tone balance).
+static int vst3RateTest() {
+    const char* path = "C:/Program Files/Common Files/VST3/Audified/GK Amplification 3 LE.vst3";
+    auto scan = LEPP_VST3::scanAndClassify(path);
+    const LEPP_VST3::PluginClassInfo* cls = nullptr;
+    for (auto& c : scan.classes) if (c.kind == LEPP_VST3::PluginKind::Effect) { cls = &c; break; }
+    if (!scan.loaded || !cls) { std::printf("vst3rate: SKIPPED (plugin not found)\n"); return 0; }
+    struct R { double rms, hiShare; long gaps; bool finite; int plugin; };
+    auto run = [&](int rate, const char* force) {
+        VST3EffectAdapter fx; std::map<std::string, std::string> p = { {"vst3_path", path}, {"vst3_class_uid", cls->uid.toString()} };
+        if (force) p["plugin_rate"] = force;
+        R r{ 0, 0, 0, true, 0 };
+        if (!fx.init(p, rate)) { r.plugin = -1; return r; }
+        r.plugin = fx.pluginRate();
+        const size_t N = (size_t)rate * 3, blk = 256; std::vector<float> x(2 * N);
+        for (size_t i = 0; i < N; ++i) { const double t = (double)i / rate; double v = 0;
+            for (double f : { 82.41, 110.0, 146.83 }) for (int h = 1; h <= 6; ++h) v += 0.08 / h * std::sin(2 * 3.14159265358979 * f * h * t);
+            x[2 * i] = x[2 * i + 1] = (float)(v * std::exp(-0.6 * std::fmod(t, 1.5))); }
+        for (size_t at = 0; at < N; at += blk) fx.process(x.data() + 2 * at, std::min(blk, N - at));
+        double e = 0, hi = 0; int run0 = 0; const size_t from = (size_t)rate;
+        for (size_t i = from; i < N; ++i) { const double v = x[2 * i]; r.finite = r.finite && std::isfinite(v); e += v * v;
+            if (i > from) { const double d = v - x[2 * i - 2]; hi += d * d; }
+            run0 = v == 0.0 ? run0 + 1 : 0; if (run0 == 32) ++r.gaps; }
+        r.rms = 10 * std::log10(e / (N - from) + 1e-30); r.hiShare = 10 * std::log10(hi / (e + 1e-30) + 1e-30) + 20 * std::log10((double)rate / 48000.0);
+        return r; };
+    int fails = 0;
+    const R ref = run(48000, nullptr);
+    std::printf("reference: chain 48000 Hz, plugin %d Hz: level %.1f dB\n", ref.plugin, ref.rms);
+    for (int rate : { 44100, 48000, 88200, 96000, 176400, 192000 }) {
+        for (const char* force : { (const char*)nullptr, "48000" }) {
+            const R r = run(rate, force);
+            const bool ok = r.plugin > 0 && r.finite && r.gaps == 0 && r.rms > -60 && (!force || std::fabs(r.rms - ref.rms) < 1.5);
+            fails += !ok;
+            std::printf("%-5s chain %6d Hz, %-15s -> plugin runs at %6d Hz%s | level %6.1f dB | gaps %ld | finite %s\n", ok ? "PASS" : "FAIL", rate,
+                        force ? "forced to 48000" : "native first", r.plugin, r.plugin != rate && r.plugin > 0 ? " (converted)" : "", r.rms, r.gaps, r.finite ? "yes" : "NO");
+        }
+    }
+    std::printf("vst3rate: %d failed (forced-48k level must match the native-48k reference within 1.5 dB)\n", fails);
+    return fails;
+}
+
+// --safety: the guitar bus in Safe / Fast / Extreme, with WASAPI-exclusive-sized
+// packets (3 ms) arriving late by up to `late` ms, clocks 100 ppm apart, 60 s.
+// Prints the sound kept in hand (the delay this mode adds) and the gaps.
+static int safetyTest() {
+    const int rate = 48000; const size_t pkt = 144, pull = 64;   // 3 ms packets, 1.3 ms output blocks
+    std::printf("%-12s %-16s %10s %8s\n", "in hand", "packets late by", "delay", "gaps/60s");
+    for (double ahead : { 2.0, 1.75, 1.5, 1.25, 1.0 }) for (double lateMs : { 0.0, 0.5, 1.5, 3.0 }) {
+        auto& bus = LiveAudioBus::instance(); bus.configure(); bus.resetStats(); bus.setDirectProducer(false);
+        bus.setInputRate(rate); bus.setOutputRate(rate); bus.setPacketsAhead(ahead); bus.setMarginMs(2.0); bus.setQuality(12); bus.setActive(true);
+        uint32_t st = 5; auto rnd = [&] { st = st * 1664525u + 1013904223u; return (double)(st >> 8) / 16777216.0; };
+        std::vector<float> pk(pkt), out(pull); double ph = 0, nominal = pkt * (1 - 100e-6), next = nominal; double depthSum = 0; long depthN = 0;
+        for (long long t = 0; t < (long long)rate * 60; t += pull) {
+            const double now = (double)(t + pull);
+            while (next <= now) { for (size_t i = 0; i < pkt; ++i) { pk[i] = 0.5f * (float)std::sin(ph); ph += 2 * 3.14159265358979 * 440.0 / rate; }
+                bus.push(pk.data(), pkt); nominal += pkt * (1 - 100e-6); next = std::max(next, nominal + lateMs * 1e-3 * rate * rnd()); }
+            bus.pull(out.data(), pull);
+            if (t > rate * 5) { depthSum += (double)bus.depth(); ++depthN; }
+        }
+        char lt[32]; snprintf(lt, sizeof lt, "0-%.1f ms", lateMs); char ah[32]; snprintf(ah, sizeof ah, "%.2f pkts%s", ahead, ahead == 2.0 ? " SAFE" : "");
+        std::printf("%-12s %-16s %7.2f ms %8llu\n", ah, lt, depthSum / std::max(1L, depthN) * 1000.0 / rate, (unsigned long long)bus.underrunEvents());
+        bus.setActive(false); bus.setPacketsAhead(2.0);
+    }
+    return 0;
+}
+
+// --latencies: the delay each converter adds, at each quality.
+static int converterLatencies() {
+    std::printf("%-26s %8s %8s %8s\n", "converter (48 kHz)", "q6 ms", "q12 ms", "q24 ms");
+    auto row = [](const char* what, int a, int b) {
+        double ms[3]; int i = 0;
+        for (int q : { 6, 12, 24 }) { LiveClockBridge br; br.configure(a, b, q, 2048, false); ms[i++] = br.latencyMs(); }
+        std::printf("%-26s %8.3f %8.3f %8.3f\n", what, ms[0], ms[1], ms[2]); };
+    row("same rate (drift only)", 48000, 48000);
+    row("192k -> 48k", 192000, 48000);
+    row("48k -> 192k", 48000, 192000);
+    row("44.1k -> 48k", 44100, 48000);
+    lepp_rec::RateIsland isl; isl.init(192000, 48000, 256);
+    std::printf("rate island 192k <-> 48k (q12 both ways + cushion): %.3f ms\n", isl.latencyFrames() * 1000.0 / 192000);
+    return 0;
+}
+
+// --island: RateIsland (an effect run at its own rate inside the chain) with a
+// do-nothing inner effect: out must equal in, delayed by a constant, no gaps,
+// for every rate pair and block size. Prints noise+distortion vs. the delayed input.
+static int islandTest() {
+    const int rates[] = { 44100, 48000, 88200, 96000, 192000 };
+    const int blocks[] = { 32, 64, 100, 512, 2048 };
+    int fails = 0; double worst = -999; uint64_t starvedAll = 0;
+    for (int outer : rates) for (int inner : rates) {
+        if (outer == inner) continue;
+        for (int blk : blocks) {
+            lepp_rec::RateIsland isl; isl.init(outer, inner, (size_t)blk);
+            const size_t N = (size_t)outer * 3; std::vector<float> x(2 * N), y(2 * N);
+            const double f1 = 997.0, f2 = std::min(outer, inner) * 0.3;
+            for (size_t i = 0; i < N; ++i) { const double t = (double)i / outer; const float v = (float)(0.5 * std::sin(2 * 3.14159265358979 * f1 * t) + 0.2 * std::sin(2 * 3.14159265358979 * f2 * t)); x[2*i] = v; x[2*i+1] = v; }
+            y = x;
+            for (size_t at = 0; at < N; at += (size_t)blk) isl.process(y.data() + 2 * at, std::min<size_t>((size_t)blk, N - at), [](float*, size_t) {});
+            // the delay: fractional in general -> compare against the ideal tones at t - d (d from latencyFrames, refined by a small search)
+            double best = 1e30, bestD = 0; const double d0 = isl.latencyFrames();
+            for (double d = d0 - 24; d <= d0 + 24; d += 0.05) {
+                double e = 0; for (size_t i = (size_t)outer; i < (size_t)outer + 4000; ++i) { const double t = ((double)i - d) / outer; const double ref = 0.5 * std::sin(2 * 3.14159265358979 * f1 * t) + 0.2 * std::sin(2 * 3.14159265358979 * f2 * t); e += (y[2*i] - ref) * (y[2*i] - ref); }
+                if (e < best) { best = e; bestD = d; } }
+            for (double step : { 0.005, 0.0005 }) {   // refine: the delay is a fraction of a sample
+                const double c = bestD;
+                for (double d = c - 20 * step; d <= c + 20 * step; d += step) {
+                    double e2 = 0; for (size_t i = (size_t)outer; i < (size_t)outer + 4000; ++i) { const double t = ((double)i - d) / outer; const double ref = 0.5 * std::sin(2 * 3.14159265358979 * f1 * t) + 0.2 * std::sin(2 * 3.14159265358979 * f2 * t); e2 += (y[2*i] - ref) * (y[2*i] - ref); }
+                    if (e2 < best) { best = e2; bestD = d; } } }
+            double e = 0, s2 = 0;
+            for (size_t i = (size_t)outer; i < N - 200; ++i) { const double t = ((double)i - bestD) / outer; const double ref = 0.5 * std::sin(2 * 3.14159265358979 * f1 * t) + 0.2 * std::sin(2 * 3.14159265358979 * f2 * t); e += (y[2*i] - ref) * (y[2*i] - ref); s2 += ref * ref; }
+            const double nd = 10 * std::log10(std::max(e, 1e-30) / s2);
+            worst = std::max(worst, nd); starvedAll += isl.starved();
+            const bool ok = nd < -70 && isl.starved() == 0;   // worst measured -74.8 dB (13 kHz through two conversions): inaudible
+            if (!ok) { ++fails; std::printf("FAIL %6d -> %6d block %4d: %.1f dB, starved %llu, delay %.2f\n", outer, inner, blk, nd, (unsigned long long)isl.starved(), bestD); }
+        }
+    }
+    std::printf("island: %d failed; worst noise+distortion %.1f dB (vs the input, delayed); gaps %llu\n", fails, worst, (unsigned long long)starvedAll);
+    return fails;
+}
+
 // --filesrc: the whole-file converter used when storing/exporting at another
 // rate. A 1 kHz + 7 kHz tone at every guitar rate -> every other rate; compared
 // with the ideal tones at the new rate at the SAME instants (so timing errors
@@ -752,6 +995,57 @@ static int identityCheck() {
     std::printf("%-5s Identity engine: error vs the guitar %.1f dB (exact copy = below -120), left/right identical %s | the OLD scrambled order: %.1f dB (that is the fizz)\n",
                 ok ? "PASS" : "FAIL", now, lr == 0 ? "yes" : "NO", before);
     return ok ? 0 : 1;
+}
+
+
+// --ratechain: the guitar through Identity and the Lepp-Amp, over a run of sample-rate changes (what an ASIO panel or a new device rate does).
+// After every change there must be the SAME number of effect stages as at the start (no amp piling up), and the same playing must come out at the same level.
+static int rateChain() {
+    lepp::Runtime rt; std::string err;
+    if (!rt.setAudioAPI("Offline").empty() || !rt.setMusicEngine("IdentityForwardEngine").empty()) { std::printf("ratechain: could not start\n"); return 2; }
+    const size_t id = rt.addEffect("Lepp-Amp", err);
+    if (!id) { std::printf("ratechain: no amp: %s\n", err.c_str()); return 2; }
+    auto& bus = LiveAudioBus::instance();
+    int fails = 0; double ref = -1000; size_t firstStages = 0;
+    for (const int rate : { 48000, 192000, 96000, 44100, 48000, 192000, 192000, 48000, 96000, 48000 }) {
+        if (!rt.setAudioAPISampleRate(rate).empty()) { std::printf("FAIL  could not change to %d Hz\n", rate); ++fails; continue; }
+        rt.flushPendingDestroy();
+        auto* api = static_cast<OfflineAudioAPI*>(rt.api()); const int sr = api->getSampleRate();
+        bus.configure(); bus.resetStats(); bus.setDirectProducer(false); bus.setInputRate(rate); bus.setOutputRate(sr); bus.setMarginMs(2.0); bus.setActive(true);
+        const size_t pkt = (size_t)rate * 3 / 1000, N = (size_t)rate * 3; std::vector<float> out(pkt * 2 + 64), rec; rec.reserve(N);
+        for (size_t at = 0; at + pkt <= N; at += pkt) {
+            std::vector<float> in(pkt); for (size_t i = 0; i < pkt; ++i) { const double t = (double)(at + i) / rate; in[i] = (float)(0.15 * (std::sin(2 * 3.14159265358979 * 196.0 * t) + 0.5 * std::sin(2 * 3.14159265358979 * 392.0 * t))); }
+            bus.push(in.data(), pkt); api->renderBlock(out.data(), (unsigned long)pkt); for (size_t i = 0; i < pkt; ++i) rec.push_back(out[2 * i]);
+        }
+        bus.setActive(false);
+        double e = 0; const size_t from = rec.size() / 2; for (size_t i = from; i < rec.size(); ++i) e += (double)rec[i] * rec[i]; const double lv = 20 * std::log10(std::sqrt(e / (double)(rec.size() - from)) + 1e-12);
+        if (ref < -500) ref = lv;
+        const size_t st = api->stageCount(); if (!firstStages) firstStages = st; const bool ok = st == firstStages && std::fabs(lv - ref) < 2.0;
+        std::printf("%-5s %6d Hz: %zu effect stage(s), output %.1f dB (first: %.1f dB)\n", ok ? "PASS" : "FAIL", rate, st, lv, ref); fails += !ok;
+    }
+    std::printf("ratechain: %d failed\n", fails); return fails;
+}
+
+
+// --adaptive: the bus keeps fewer packets in hand while the input is steady, and puts them back after a gap.
+static int adaptiveBus() {
+    auto& bus = LiveAudioBus::instance(); int fails = 0;
+    for (const int rate : { 44100, 48000, 192000 }) {
+        bus.configure(); bus.resetStats(); bus.setDirectProducer(false); bus.setInputRate(rate); bus.setOutputRate(rate); bus.setMarginMs(2.0); bus.setPacketsAhead(1.0); bus.setPacketsAhead(2.0); bus.setActive(true);
+        const size_t pkt = (size_t)rate * 3 / 1000; std::vector<float> in(pkt, 0.1f), out(64); double t = 0, nextPush = 0; const double dt = 64.0 / rate;
+        auto run = [&](double secs, double lateAt, double lateBy) { const double end = t + secs; bool late = false;
+            while (t < end) { if (!late && lateAt > 0 && t >= lateAt) { nextPush += lateBy; late = true; } while (nextPush <= t) { bus.push(in.data(), pkt); nextPush += (double)pkt / rate; } bus.pull(out.data(), 64); t += dt; } };
+        run(3.0, 0, 0); const double start = bus.packetsAheadNow(); const uint64_t u0 = bus.underrunEvents();
+        run(40.0, 0, 0); const double steady = bus.packetsAheadNow(); const uint64_t u1 = bus.underrunEvents();
+        const double before = (double)bus.depth();
+        run(2.0, t + 0.5, 0.020);   // one 20 ms stall of the input
+        const double after = bus.packetsAheadNow();
+        run(5.0, 0, 0);
+        const bool ok = start > 1.7 && steady < 1.35 && u1 == u0 && after > steady + 0.3;
+        std::printf("%-5s %6d Hz, 3 ms packets: in hand %.2f at the start -> %.2f after 40 s of steady input (no gaps: %s); after a 20 ms stall %.2f packets (depth was %.0f samples)\n", ok ? "PASS" : "FAIL", rate, start, steady, u1 == u0 ? "yes" : "NO", after, before);
+        fails += !ok; bus.setActive(false);
+    }
+    std::printf("adaptive: %d failed\n", fails); return fails;
 }
 
 // --eqshot out.png [low_cut] [hum_hz] [harm]: open the EQ's screen with these
@@ -1301,10 +1595,11 @@ static int latencyTest(int rate, int block) {
 }
 
 int main(int argc, char** argv) {
+    { char t[MAX_PATH] = {}; GetTempPathA(MAX_PATH, t); const std::string d = std::string(t) + "LEPP_test_settings"; _putenv_s("LEPP_SETTINGS_DIR", d.c_str()); }   // the tests never touch the real amp settings
     if (argc < 2) { std::fprintf(stderr, "usage: ab_render <outdir> [repeats] | --stress | --score notes.csv out.wav [engine] [seconds]\n"); return 2; }
     std::filesystem::path outDir = argv[1];
     int repeats = argc > 2 ? std::atoi(argv[2]) : 7;
-    if (outDir != "--stress" && outDir != "--score" && outDir != "--latency" && outDir != "--ampprofile" && outDir != "--amptoggle" && outDir != "--ampeq" && outDir != "--clipmix" && outDir != "--cardjitter" && outDir != "--torture" && outDir != "--srcquality" && outDir != "--inputmaster" && outDir != "--noisecheck" && outDir != "--eqfile" && outDir != "--eqshot" && outDir != "--identity" && outDir != "--exporttest" && outDir != "--filesrc") std::filesystem::create_directories(outDir);
+    if (outDir != "--stress" && outDir != "--score" && outDir != "--latency" && outDir != "--ampprofile" && outDir != "--amptoggle" && outDir != "--ampeq" && outDir != "--clipmix" && outDir != "--cardjitter" && outDir != "--torture" && outDir != "--srcquality" && outDir != "--inputmaster" && outDir != "--noisecheck" && outDir != "--eqfile" && outDir != "--eqshot" && outDir != "--identity" && outDir != "--exporttest" && outDir != "--filesrc" && outDir != "--island" && outDir != "--latencies" && outDir != "--safety" && outDir != "--vst3rate" && outDir != "--guitarhd" && outDir != "--devfollow" && outDir != "--shadowfx" && outDir != "--ratechain" && outDir != "--adaptive") std::filesystem::create_directories(outDir);
 
     char exe[MAX_PATH]; GetModuleFileNameA(nullptr, exe, MAX_PATH);
     std::filesystem::path root = std::filesystem::path(exe).parent_path();
@@ -1317,6 +1612,8 @@ int main(int argc, char** argv) {
     const std::string toLeppew = "Keyboard/MIDI \xE2\x86\x92 LEPPEW";
     const std::string toSf     = "Keyboard/MIDI \xE2\x86\x92 SoundFont";
     if (argc > 2 && std::string(argv[1]) == "--guitar") return renderGuitarLine(argv[2]);
+    if (argc > 1 && std::string(argv[1]) == "--ratechain") return rateChain();
+    if (argc > 1 && std::string(argv[1]) == "--adaptive") return adaptiveBus();
     if (argc > 1 && std::string(argv[1]) == "--stress") return stressTest();
     if (argc > 1 && std::string(argv[1]) == "--amptoggle") return ampToggle();
     if (argc > 1 && std::string(argv[1]) == "--ampeq") return ampEq();
@@ -1331,6 +1628,13 @@ int main(int argc, char** argv) {
     if (argc > 1 && std::string(argv[1]) == "--identity") return identityCheck();
     if (argc > 2 && std::string(argv[1]) == "--exporttest") return exportTest(argv[2]);
     if (argc > 1 && std::string(argv[1]) == "--filesrc") return fileSrc();
+    if (argc > 1 && std::string(argv[1]) == "--island") return islandTest();
+    if (argc > 1 && std::string(argv[1]) == "--latencies") return converterLatencies();
+    if (argc > 1 && std::string(argv[1]) == "--safety") return safetyTest();
+    if (argc > 1 && std::string(argv[1]) == "--vst3rate") return vst3RateTest();
+    if (argc > 1 && std::string(argv[1]) == "--devfollow") return devFollow();
+    if (argc > 1 && std::string(argv[1]) == "--shadowfx") return shadowFx();
+    if (argc > 2 && std::string(argv[1]) == "--guitarhd") return guitarHd(argv[2], argc > 3 ? std::atoi(argv[3]) : 192000);
     if (argc > 1 && std::string(argv[1]) == "--ampprofile")
         return ampProfile(argc > 2 ? std::atoi(argv[2]) : 48000, argc > 3 ? std::atoi(argv[3]) : 64, argc > 4 ? std::atof(argv[4]) : 10.0);
     if (argc > 1 && std::string(argv[1]) == "--latency")
@@ -1343,11 +1647,12 @@ int main(int argc, char** argv) {
         {"SoundFontEngine",    "SoundFontEngine",    toSf,     ""},
         {"DrumEngine",         "DrumEngine",         toLeppew, ""},
         {"GuitarStringEngine", "GuitarStringEngine", "None",   "", true},
-        // A failed engine swap (SoundFont with no .sf2) must leave the previous
+        // A failed engine swap (an engine that cannot be created; SoundFont used to fail here
+        // before the .sf2 shipped with the repo) must leave the previous
         // engine playing -- it used to install the dead engine: silence.
-        {"LEPPEW_after_failed_SoundFont", "LEPPEW", toLeppew, "", false, "SoundFontEngine"},
+        {"LEPPEW_after_failed_swap", "LEPPEW", toLeppew, "", false, "NoSuchEngine"},
         {"TestTone",           "TestTone",           toLeppew, ""},
-        {"GuitarString_after_failed_SoundFont", "GuitarStringEngine", "None", "", true, "SoundFontEngine"},
+        {"GuitarString_after_failed_swap", "GuitarStringEngine", "None", "", true, "NoSuchEngine"},
     };
     for (const auto& fx : ComponentRegistry::soundEffectNames())
         cases.push_back({"SoundFontEngine+" + fx, "SoundFontEngine", toSf, fx});

@@ -335,6 +335,12 @@ std::string Runtime::installAudioAPI(const std::string& name, int rate) {
             ? std::map<std::string,std::string>{}
             : ComponentRegistry::defaultParamsFor("MUSIC_ENGINES", m_musicEngineName);
         musicParams["samples_folder"] = SAMPLES_PATH;
+        // The Runtime's effect list (what the Rack shows) is the ONLY source of
+        // effects; rebuildEffects() puts it back below. An engine's config may
+        // carry a "sound_effects" chain (IdentityForwardEngine: a lead amp) that
+        // the mixer would build on its own -- an invisible second amp after every
+        // device change or rate change. Never.
+        musicParams.erase("sound_effects");
         musicParams["sample_rate"]    = std::to_string(r > 0 ? r : SAMPLE_RATE);
         if (r > 0) musicParams["sample_rate_explicit"] = "1";   // beats an API's "follow the device rate"
         if (apiParams.count("buffer_size")) musicParams["buffer_size"] = apiParams.at("buffer_size");
@@ -885,6 +891,11 @@ std::string Runtime::effectConfigPath(const EffectEntry& e, bool forWrite) const
         GetModuleFileNameA(self, buf, MAX_PATH);
         dir = fs::path(buf).parent_path().string();
     }
+    // Tests (and anything else that must not touch the real settings) point this at a scratch folder: the amp's last-used settings
+    // are kept next to lepp.dll, which is the same folder the tests run from -- a test run once left every pedal switched on there.
+    char scratch[MAX_PATH] = {};
+    const bool redirected = GetEnvironmentVariableA("LEPP_SETTINGS_DIR", scratch, MAX_PATH) > 0;
+    if (redirected) { dir = scratch; std::error_code mk; fs::create_directories(fs::path(scratch), mk); }
     for (char& c : stem) if (c == ':' || c == '/' || c == '\\' || c == '*' || c == '?' || c == '"' || c == '<' || c == '>' || c == '|') c = '_';
     const std::string file = stem + "_lepp_config" + (vst3 ? ".bin" : ".json");
     char appdata[MAX_PATH] = {};
@@ -892,6 +903,7 @@ std::string Runtime::effectConfigPath(const EffectEntry& e, bool forWrite) const
     const fs::path fallback = fs::path(appdata) / "LEPP" / "effects" / file;
     const fs::path primary = fs::path(dir) / file;
     std::error_code ec;
+    if (redirected) return primary.string();   // never the real folders
     if (!forWrite) return fs::exists(primary, ec) ? primary.string() : fallback.string();
     {   // writable next to the loadable?  (Program Files usually isn't)
         std::ofstream probe(primary, std::ios::app);
@@ -1561,6 +1573,7 @@ Runtime::EngineGroup* Runtime::findGroup(int id) const {
 
 std::map<std::string, std::string> Runtime::engineParams(const std::string& engineName, int rate) const {
     auto params = ComponentRegistry::defaultParamsFor("MUSIC_ENGINES", engineName);
+    params.erase("sound_effects");   // a group's effects are the Runtime's list only (see installAudioAPI)
     params["samples_folder"] = SAMPLES_PATH;
     params["sample_rate"]    = std::to_string(rate > 0 ? rate : SAMPLE_RATE);
     params["sample_rate_explicit"] = "1";

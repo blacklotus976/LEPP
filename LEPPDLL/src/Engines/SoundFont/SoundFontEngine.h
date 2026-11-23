@@ -180,7 +180,18 @@ public:
             } else {
                 // relative: from the project root (shared in the repo), else next to the samples
                 const std::string fromRoot = INSTALLATION_ROOT + json_path;
-                sf2_path = fs::exists(fromRoot) ? fromRoot : samples_folder + "/" + json_path;
+                if (fs::exists(fromRoot)) sf2_path = fromRoot;
+                else {
+                    // A second copy of lepp.dll (loaded as a plugin) has its own globals, so it does not know the
+                    // install root: look for it above the samples folder instead.
+                    sf2_path = samples_folder + "/" + json_path;
+                    std::error_code ec;
+                    fs::path up = fs::absolute(samples_folder, ec);
+                    for (int i = 0; i < 8 && !ec; ++i, up = up.parent_path()) {
+                        if (fs::exists(up / json_path, ec)) { sf2_path = (up / json_path).string(); break; }
+                        if (up == up.parent_path()) break;
+                    }
+                }
             }
         }
 

@@ -213,6 +213,25 @@ void selector(int i, Vector2 c, float r, Color plate) {
 }
 
 // A needle VU meter with a cream dial.
+// The CPU this module takes (the amp and its pedals, nothing else): the average load as a filled curve, the worst block of each moment as a line on top.
+void cpuGraph(Rectangle r, const fxui::Shared* g) {
+    float top = 0.f; for (int i = 0; i < fxui::kCpuPoints; ++i) top = std::max(top, g->cpuPeak[i]);
+    static float scale = 0.10f; const float want = std::max(0.10f, std::ceil(top * 1.25f * 20.f) / 20.f); scale += (want - scale) * 0.1f;   // 10 % at least; the scale follows the peaks
+    DrawRectangleRec(Rectangle{ r.x - 2, r.y - 2, r.width + 4, r.height + 4 }, rgb(20, 20, 20));
+    DrawRectangleRec(r, rgb(28, 40, 30));
+    for (int k = 1; k < 4; ++k) DrawLineEx(Vector2{ r.x, r.y + r.height * k / 4.f }, Vector2{ r.x + r.width, r.y + r.height * k / 4.f }, 1.f, rgb(60, 85, 62));
+    const float dx = r.width / (float)(fxui::kCpuPoints - 1);
+    Vector2 prevA{}, prevP{};
+    for (int i = 0; i < fxui::kCpuPoints; ++i) {
+        const float x = r.x + dx * i, ya = r.y + r.height * (1.f - std::clamp(g->cpuAvg[i] / scale, 0.f, 1.f)), yp = r.y + r.height * (1.f - std::clamp(g->cpuPeak[i] / scale, 0.f, 1.f));
+        DrawLineEx(Vector2{ x, r.y + r.height }, Vector2{ x, ya }, std::max(1.f, dx), rgb(70, 200, 90, 150));
+        if (i) DrawLineEx(prevP, Vector2{ x, yp }, 1.f, rgb(255, 190, 70));
+        prevA = Vector2{ x, ya }; prevP = Vector2{ x, yp };
+    }
+    (void)prevA;
+    char b[40]; std::snprintf(b, sizeof b, "CPU %.1f%%", g->cpuNow * 100.f); text(b, r.x + 6, r.y + 5, 13, rgb(200, 235, 200), -1);
+    std::snprintf(b, sizeof b, "%.0f%%", scale * 100.f); text(b, r.x + r.width - 4, r.y + 5, 10, rgb(150, 200, 150), 1);
+}
 void vuMeter(Rectangle r, const char* label, float lin) {
     static float needle[2] = { 0, 0 };
     const int slot = label[0] == 'I' ? 0 : 1;
@@ -277,7 +296,7 @@ void screw(Vector2 c) {
 }
 
 // ── The amp ──────────────────────────────────────────────────────────────────
-constexpr float AW = 1500, AH = 1250;
+constexpr float AW = 1700, AH = 1560;   // 41 slots in four rows of 11
 
 void pushCmd(int kind, int a = 0, int b = 0, float f = 0.f);
 bool pillButton(Rectangle r, const char* label, bool lit = false, Color litColor = Color{ 245, 170, 60, 255 });
@@ -374,11 +393,13 @@ void drawPedal(const Unit& u, Rectangle r, Color body, bool tuner = false) {
     // knobs: up to three a row, small
     const int perRow = std::max(1, std::min(3, (int)rest.size()));
     const float cell = (r.width - 12) / perRow;
+    const int nRows = ((int)rest.size() + perRow - 1) / perRow;   // the rows share the room above the name plate: three rows (modulation's series knobs, SINH's series) are packed closer
+    const float pitch = nRows > 2 ? std::clamp((r.y + r.height - 60.f - 48.f - (knobTop + 14.f)) / (float)(nRows - 1), 34.f, 62.f) : 62.f;
     for (size_t k = 0; k < rest.size(); ++k) {
         const int row = (int)k / perRow, col = (int)k % perRow;
         const int inRow = std::min(perRow, (int)rest.size() - row * perRow);
         const float rowW = cell * inRow;
-        const Vector2 c{ r.x + (r.width - rowW) * 0.5f + cell * (col + 0.5f), knobTop + 14 + row * 62.f };
+        const Vector2 c{ r.x + (r.width - rowW) * 0.5f + cell * (col + 0.5f), knobTop + 14 + row * pitch };
         const fxui::Param& p = g->params[rest[k]];
         if (p.kind == (uint8_t)fxui::Kind::Selector) { gCompactSel = true; selector(rest[k], c, 10, body); gCompactSel = false; }
         else knob(rest[k], c, 11, body, false);
@@ -452,9 +473,11 @@ void drawPresets(float W, float Hh) {
     text(g->presetDir, p.x + 20, p.y + p.height - 30, 11, rgb(110, 112, 120), -1);
 }
 
+#include "FxUiGuide.inl"
+
 void drawAmp() {
     // the presets panel sits on top: what is under it must not take its clicks
-    struct Guard { Guard() { gNoInput = gPresetsOpen && CheckCollisionPointRec(gMouse, Rectangle{ AW - 560, 4, 540, 552 }); } ~Guard() { gNoInput = false; } } guard;
+    struct Guard { Guard() { gNoInput = gGuideOpen || (gPresetsOpen && CheckCollisionPointRec(gMouse, Rectangle{ AW - 560, 4, 540, 552 })); } ~Guard() { gNoInput = false; } } guard;
     ClearBackground(rgb(12, 12, 14));
     // ── Head cabinet (tolex) ──
     const Rectangle head{ 20, 16, AW - 40, 440 };
@@ -513,7 +536,7 @@ void drawAmp() {
     }
 
     // ── Pedalboard: the whole signal chain, in order, the amp a card in it ──
-    const float cabW = 250;
+    const float cabW = 345;       // 18 controls, three a row
     const Rectangle board{ 20, head.y + head.height + 24, AW - 40 - cabW - 14, AH - head.height - 70 };
     DrawRectangleRounded(board, 0.02f, 8, rgb(36, 36, 40));
     for (float yy = board.y + 30; yy < board.y + board.height - 10; yy += 26)   // velcro rails
@@ -529,7 +552,7 @@ void drawAmp() {
     struct Slot { std::string key; int unit; };
     std::vector<Slot> chain;
     if (g->chainCount > 0) {
-        for (int k = 0; k < g->chainCount && k < 32; ++k) {
+        for (int k = 0; k < g->chainCount && k < fxui::kMaxChain; ++k) {
             const std::string key = g->chainKey[k];
             int unit = -1;
             for (size_t u = 0; u < all.size(); ++u) if (keyOf(all[u]) == key) unit = (int)u;
@@ -544,14 +567,18 @@ void drawAmp() {
             { "whammy", rgb(190, 30, 60) }, { "harm", rgb(60, 120, 200) }, { "envf", rgb(220, 110, 30) }, { "vibe", rgb(110, 40, 120) },
             { "rotary", rgb(140, 90, 50) }, { "ring", rgb(40, 140, 120) }, { "crush", rgb(120, 140, 40) }, { "tape", rgb(150, 120, 80) },
             { "shim", rgb(110, 150, 210) }, { "acou", rgb(176, 124, 72) }, { "talk", rgb(200, 60, 130) },
-            { "sinh", rgb(24, 34, 78) }, { "dop", rgb(80, 196, 222) } };   // sinh(z): midnight blue (the complex plane), doppler: sky
+            { "sinh", rgb(24, 34, 78) }, { "dop", rgb(80, 196, 222) },
+            { "fold", rgb(30, 80, 120) }, { "cheb", rgb(52, 64, 140) }, { "fnx", rgb(76, 52, 128) }, { "zpl", rgb(22, 100, 128) },   // the math pedals: blues and violets
+            { "lor", rgb(150, 44, 96) }, { "gli", rgb(205, 84, 40) }, { "grn", rgb(64, 138, 84) }, { "spc", rgb(94, 156, 176) }, { "string", rgb(124, 94, 54) }, { "cor", rgb(166, 164, 62) },   // chaos and texture
+            { "htr", rgb(122, 80, 52) }, { "swl", rgb(72, 112, 152) }, { "revdly", rgb(104, 82, 144) }, { "drop", rgb(62, 62, 114) }, { "dist", rgb(150, 24, 24) }, { "chorus", rgb(20, 120, 140) }, { "fshift", rgb(110, 60, 160) }, { "tzf", rgb(150, 90, 20) }, { "ladder", rgb(170, 60, 40) }, { "box", rgb(120, 128, 96) }, { "apan", rgb(40, 110, 150) }, { "loop", rgb(150, 40, 60) }, { "bbd", rgb(100, 70, 30) }, { "opto", rgb(190, 175, 140) }, { "ph90", rgb(220, 120, 20) } };   // sinh(z): midnight blue (the complex plane), doppler: sky
         for (const auto& e : c) if (k == e.first) return e.second;
         return rgb(80, 80, 86);
     };
     text("IN  >  the sound goes left to right, row by row  >  OUT.   Drag a pedal by its body to move it.", board.x + 16, board.y + 8, 12, rgb(170, 170, 178), -1);
     const int n = (int)chain.size();
-    const int perRow = std::max(1, (n + 2) / 3);
-    const float pw = (board.width - 24) / perRow - 8, ph = (board.height - 40) / 3.f - 8;
+    const int boardRows = n > 30 ? 4 : 3;   // 27 slots fit in three rows, 41 need four
+    const int perRow = std::max(1, (n + boardRows - 1) / boardRows);
+    const float pw = (board.width - 24) / perRow - 8, ph = (board.height - 40) / (float)boardRows - 8;
     const auto slotRect = [&](int k) { const int r = k / perRow, c = k % perRow; return Rectangle{ board.x + 14 + c * (pw + 8), board.y + 30 + r * (ph + 8), pw, ph }; };
     // Dragging: the pedal follows the mouse, faded; the others make room where it hovers.
     static int dragFrom = -1;
@@ -609,11 +636,15 @@ void drawAmp() {
         }
     }
 
+    // The CPU of this module (the amp and its pedals only), in the free tail of the last row of the pedalboard.
+    { const int total = boardRows * perRow, row = n / perRow, last = std::min(total - 1, (row + 1) * perRow - 1);
+      if (n < total && last - n + 1 >= 2) { const Rectangle a0 = slotRect(n), b0 = slotRect(last); cpuGraph(Rectangle{ a0.x + 8, a0.y + 8, b0.x + b0.width - a0.x - 16, a0.height - 16 }, g); } }
+
     // ── Cabinet panel: the speaker, its controls two a row ──
     const Rectangle cab{ board.x + board.width + 14, board.y, cabW, board.height };
     tile(gTolex, cab);
     DrawRectangleLinesEx(cab, 3, rgb(40, 40, 42));
-    const Rectangle cloth{ cab.x + 12, cab.y + 12, cab.width - 24, 150 };
+    const Rectangle cloth{ cab.x + 12, cab.y + 12, cab.width - 24, 96 };
     tile(gGrille, cloth);
     const Vector2 cone{ cloth.x + cloth.width * 0.5f, cloth.y + cloth.height * 0.5f };
     const float cr = std::min(cloth.width, cloth.height) * 0.42f;
@@ -626,7 +657,7 @@ void drawAmp() {
     const Color cabPlate = rgb(210, 200, 175);
     const Rectangle cp{ cab.x + 12, cloth.y + cloth.height + 34, cab.width - 24, cab.y + cab.height - (cloth.y + cloth.height + 34) - 12 };
     DrawRectangleRec(cp, cabPlate);
-    const int per = 2;
+    const int per = cabParams.size() > 12 ? 3 : 2;
     const float cw = cp.width / per, rh = std::min(96.f, cp.height / std::max(1.f, std::ceil(cabParams.size() / (float)per)));
     for (size_t k = 0; k < cabParams.size(); ++k)
         control(cabParams[k], Vector2{ cp.x + cw * ((int)k % per + 0.5f), cp.y + rh * 0.5f + ((int)k / per) * rh }, cabPlate, 17);
@@ -873,7 +904,8 @@ int main(int argc, char** argv) {
         else if (screen == "panel") drawPanel();
         else drawEq();
         if (isAmp || screen == "eq") classicSwitch(DW - 158, 4);
-        if (isAmp || screen == "eq") drawPresets(DW, DH);
+        if ((isAmp || screen == "eq") && !gGuideOpen) drawPresets(DW, DH);
+        if (isAmp) { drawGuide(DW, DH); if (gGuideOpen) gNoInput = false; }   // the manual: modal, drawn last
         if (g->deckPresent) { gDrawingDeck = true; drawMidiDeck(Rectangle{ 0, DH - kDeckH, DW, kDeckH }); gDrawingDeck = false; }
         drawTooltip();
         EndMode2D();

@@ -61,6 +61,14 @@ public:
     void setQuality(int q)          { if (q != quality.load()) { quality.store(q); version.fetch_add(1); } }   // 6 / 12 / 24
     void setAlwaysConvert(bool on)  { if (on != alwaysConvert.load()) { alwaysConvert.store(on); version.fetch_add(1); } }
     void setMarginMs(double ms)     { marginMs.store(std::clamp(ms, 0.0, 50.0)); }
+    // Input packets kept in hand, a smooth amount from 1.0 to 4.0. 2.0 = safe (a
+    // packet may arrive a whole packet late). Less = less delay, but a packet
+    // arriving later than the spare amount is a dropout. Below 1.0 is impossible:
+    // the input arrives a packet at a time, so one packet must always be in hand.
+    void setPacketsAhead(double n)  { const double c = std::clamp(n, 1.0, 4.0); if (c > packetsAhead.load()) paEff.store(c); packetsAhead.store(c); }   // raising the knob raises what is kept at once
+    double packetsAheadValue() const { return packetsAhead.load(); }       // the IN HAND knob: the most the bus will ever keep
+    double packetsAheadNow() const { return paEff.load(std::memory_order_relaxed); }   // what it keeps now (adaptive: starts at the knob, falls toward 1 while the input is steady,
+                                                                                         // jumps back up by 0.5 packets after a gap)
     double marginMsValue() const    { return marginMs.load(); }
     // Latency cap in INPUT samples (0 = automatic: 2x the safety depth).
     void setMaxDepth(size_t d) { maxDepth.store(d, std::memory_order_relaxed); }
@@ -123,7 +131,8 @@ public:
         // latency cap (input samples): skip ahead, fade back in
         const size_t marginIn = (size_t)(marginMs.load(std::memory_order_relaxed) * curIn / 1000.0);
         size_t need = bridge.inputNeededFor(n);
-        const size_t tgt = need + 2 * lastPush.load(std::memory_order_relaxed) + marginIn;   // depth to keep AFTER this pull: TWO input packets (one was not enough for 10-20 ms WASAPI packets: --torture)
+        adaptPackets(n, curOut);
+        const size_t tgt = need + (size_t)std::lround(paEff.load(std::memory_order_relaxed) * (double)lastPush.load(std::memory_order_relaxed)) + marginIn;   // depth to keep AFTER this pull: TWO input packets (one was not enough for 10-20 ms WASAPI packets: --torture)
         target.store(tgt, std::memory_order_relaxed);
         size_t cap = maxDepth.load(std::memory_order_relaxed);
         if (cap == 0) cap = 2 * tgt + need;
@@ -163,7 +172,7 @@ public:
             if (fadeGain < 1.f) for (size_t i = 0; i < got; ++i) { fadeGain = std::min(1.f, fadeGain + kStep); out[i] *= fadeGain; }
             if (got) lastSample = out[got - 1];
             (void)keep;
-            if (got < n) { underruns.fetch_add(n - got); underrunEv.fetch_add(1); fadeOutSilence(out + got, n - got); waiting = true; }
+            if (got < n) { underruns.fetch_add(n - got); underrunEv.fetch_add(1); fadeOutSilence(out + got, n - got); waiting = true; gapSeen(); }
             convMode.store((int)LiveClockBridge::Mode::Bypass, std::memory_order_relaxed);
             ppm.store(0.0, std::memory_order_relaxed);
             return got;
@@ -187,7 +196,7 @@ public:
             underruns.fetch_add(n - got, std::memory_order_relaxed);
             underrunEv.fetch_add(1, std::memory_order_relaxed);
             fadeOutSilence(out + got, n - got);
-            waiting = true;
+            waiting = true; gapSeen();
             return got;
         }
 
@@ -284,6 +293,7 @@ private:
     std::atomic<double> inRate{48000.0}, outRate{48000.0}, marginMs{1.0};
     std::atomic<int>    quality{12};
     std::atomic<bool>   alwaysConvert{false};
+    std::atomic<double> packetsAhead{2.0};
     std::atomic<uint64_t> version{1};
 
     // status (consumer -> UI)
@@ -297,5 +307,17 @@ private:
     DriftController drift;
     double runSeconds = 0.0, baseline = -1.0, learnAt = 3.0;
     bool   waiting = true;
+    // ADAPTIVE DEPTH. Two packets in hand was the safe worst case (a packet may arrive a whole packet late), and it is 6 ms of delay with 3 ms packets. A steady input
+    // needs one. So: the depth starts at the knob, creeps down 0.1 packet every 4 s without a gap (to 1.0), and a gap puts back 0.5 packet (to the knob) and
+    // holds it for 30 s. The knob stays the ceiling, so 1.0 there still means "always the floor".
+    std::atomic<double> paEff{2.0}; double paQuiet = 0.0, paHold = 0.0;
+    void gapSeen() { if (runSeconds < 2.0) return;   /* the first fill is not a gap */ const double top = packetsAhead.load(std::memory_order_relaxed); paEff.store(std::min(top, paEff.load(std::memory_order_relaxed) + 0.5), std::memory_order_relaxed); paQuiet = 0.0; paHold = 15.0; }
+    void adaptPackets(size_t n, double outRate) {
+        const double top = packetsAhead.load(std::memory_order_relaxed), dt = (double)n / std::max(1.0, outRate); double cur = paEff.load(std::memory_order_relaxed);
+        if (cur > top) cur = top;
+        if (paHold > 0.0) paHold -= dt;
+        else { paQuiet += dt; if (paQuiet >= 2.0) { paQuiet = 0.0; cur = std::max(1.25, cur - 0.05); } }
+        paEff.store(cur, std::memory_order_relaxed);
+    }
     float  fadeGain = 0.f, lastSample = 0.f;
 };

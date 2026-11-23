@@ -1265,10 +1265,13 @@ void drawSoundCard() {
     onOff(Rectangle{ cx + 100, y, 230, 32 }, 6, "Drift: always correct", "Drift: auto (copy if ok)");
     y += rowStep;
     rowLabel(y, "Jitter margin", "Extra buffered audio between capture and output. Raise it if you see gaps.", area(y));
-    { char b[24]; sprintf_s(b, "%.1f ms", g->params[7].value); stepper(cx, y, 7, 0.5f, b); }
+    const auto byLabel = [&](const char* name) { for (int i = 0; i < g->paramCount && i < fxui::kMaxParams; ++i) if (std::strcmp(g->params[i].label, name) == 0) return i; return -1; };
+    const int iHand = byLabel("In hand"), iMargin = byLabel("Margin"), iCap = byLabel("Cap"), iTrim = byLabel("TRIM");
+    if (iMargin >= 0) { char b[24]; sprintf_s(b, "%.1f ms", g->params[iMargin].value); stepper(cx, y, iMargin, 0.5f, b); }
+    if (iHand >= 0) { char b[24]; sprintf_s(b, "%.2f packets", g->params[iHand].value); stepper(cx + 250, y, iHand, 0.25f, b); }
     y += rowStep;
     rowLabel(y, "Latency cap", "Most samples buffered before the bus skips ahead with a crossfade. Auto = 2x the target.", area(y));
-    { char b[24]; if (g->params[8].value < 1.f) sprintf_s(b, "Auto"); else sprintf_s(b, "%.0f", g->params[8].value); stepper(cx, y, 8, 256.f, b); }
+    if (iCap >= 0) { char b[24]; if (g->params[iCap].value < 1.f) sprintf_s(b, "Auto"); else sprintf_s(b, "%.0f", g->params[iCap].value); stepper(cx, y, iCap, 256.f, b); }
     text(hint, 40, left.y + left.height - 28, 15, kAccent, -1);
 
     // Level
@@ -1281,13 +1284,13 @@ void drawSoundCard() {
     cardMeter(Rectangle{ right.x + 80, right.y + 62, 400, 24 }, "IN", gCardRaw);
     cardMeter(Rectangle{ right.x + 80, right.y + 102, 400, 24 }, "OUT", gCardOut);
     text("Dig in hard: IN should peak around -12 to -6 dB.  Set it with the gain knob on the UGM first.", right.x + right.width * 0.5f, right.y + 156, 15, rgb(70, 50, 25));
-    knob(9, Vector2{ right.x + right.width * 0.5f, right.y + 250 }, 44, rgb(206, 196, 170), false);
-    { char b[24]; sprintf_s(b, "%+.1f dB", g->params[9].value); text(b, right.x + right.width * 0.5f, right.y + 322, 20, rgb(50, 34, 16)); }
+    if (iTrim >= 0) knob(iTrim, Vector2{ right.x + right.width * 0.5f, right.y + 250 }, 44, rgb(206, 196, 170), false);
+    if (iTrim >= 0) { char b[24]; sprintf_s(b, "%+.1f dB", g->params[iTrim].value); text(b, right.x + right.width * 0.5f, right.y + 322, 20, rgb(50, 34, 16)); }
     const Rectangle apply{ right.x + 120, right.y + 366, right.width - 240, 48 };
     DrawRectangleRounded(Rectangle{ apply.x, apply.y + 3, apply.width, apply.height }, 0.3f, 8, rgb(0, 0, 0, 120));
     DrawRectangleRounded(apply, 0.3f, 8, !modal && hit(apply) ? rgb(50, 170, 100) : rgb(36, 136, 80));
     text("APPLY & RESTART", apply.x + apply.width * 0.5f, apply.y + 13, 22, WHITE);
-    if (!modal && hit(apply) && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) send(10, 1.f);
+    if (!modal && hit(apply) && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) { const int iApply = byLabel("Apply"); if (iApply >= 0) send(iApply, 1.f); }
     text("Trim and channel change live. The rest needs Apply.", right.x + right.width * 0.5f, right.y + 422, 15, rgb(70, 50, 25));
 
     // Status

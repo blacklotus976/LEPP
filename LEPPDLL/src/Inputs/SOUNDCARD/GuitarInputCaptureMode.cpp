@@ -244,6 +244,14 @@ protected:
         if (button(cx + 90, y - 2, 24, "-")) P->m_marginMs = std::max(0.0, P->m_marginMs.load() - 0.5);
         if (button(cx + 118, y - 2, 24, "+")) P->m_marginMs = std::min(50.0, P->m_marginMs.load() + 0.5);
 
+        // ─── Packets in hand (smooth) ───
+        y += 30;
+        label("In hand", 16, y, "Input packets kept in hand, 1.0 .. 4.0 (2.0 = safe). Less = less delay; a packet later than the spare part is a crack. 1.0 is the floor: sound arrives a packet at a time.");
+        { char pb[48]; const double ph = P->m_packetsAhead.load(); sprintf_s(pb, "%.2f packets%s", ph, ph >= 1.999 ? " (safe)" : ph <= 1.001 ? " (floor)" : "");
+          text(dc, cx + 8, y, pb, ph < 2.0 ? RGB(255, 200, 120) : RGB(220, 235, 255), 13);
+          if (button(cx + 160, y - 2, 24, "-")) P->m_packetsAhead = std::max(1.0, P->m_packetsAhead.load() - 0.25);
+          if (button(cx + 188, y - 2, 24, "+")) P->m_packetsAhead = std::min(4.0, P->m_packetsAhead.load() + 0.25); }
+
         // ─── Monitor cap ──────────────────────────────────────────────────────
         y += 30;
         label("Latency cap", 16, y, "Max buffered samples before the bus skips ahead (crossfaded). Auto = 2x the target.");
@@ -567,6 +575,7 @@ bool GuitarInputCaptureMode::init(const std::map<std::string, std::string>& para
     m_inputTrim       = (float)num("input_trim", 1.0);
     m_monitorCap      = (size_t)std::max(0.0, num("monitor_latency_cap", 0.0));
     m_marginMs        = std::clamp(num("jitter_margin_ms", 2.0), 0.0, 50.0);
+    m_packetsAhead    = std::clamp(num("packets_in_hand", 2.0), 1.0, 4.0);
     m_bridgeQuality   = (int)std::clamp(num("converter_quality", 12.0), 3.0, 64.0);
     m_bridgeAlwaysOn  = boolp("converter_always_on", false);
     {
@@ -1013,6 +1022,8 @@ void GuitarInputCaptureMode::processPacket(const unsigned char* data, uint32_t f
 
     // 4) hand it to the bus AT THE CAPTURE RATE -- the bus converts to the
     //    universal rate where the engine pulls (one fixed point, LiveAudioBus.h)
+    // How much sound is kept in hand (live, no restart): packets + margin.
+    bus.setPacketsAhead(m_packetsAhead.load(std::memory_order_relaxed));
     bus.setMarginMs(m_marginMs.load(std::memory_order_relaxed));
     bus.setMaxDepth(m_monitorCap.load(std::memory_order_relaxed));
     bus.push(mono, frames);
@@ -1047,6 +1058,7 @@ bool GuitarInputCaptureMode::createRaylibScreen() {
         toggle("RAW", "A", [this] { return m_rawMode.load() ? 1.f : 0.f; }, [this](float v) { m_rawMode = v > 0.5f; }),
         selector("Quality", "A", { "6", "12", "24" }, [this, indexOf] { return indexOf(qVals, m_bridgeQuality.load()); }, [this](float v) { m_bridgeQuality = qVals[(size_t)std::lround(v)]; }),
         toggle("Drift always", "A", [this] { return m_bridgeAlwaysOn.load() ? 1.f : 0.f; }, [this](float v) { m_bridgeAlwaysOn = v > 0.5f; }),
+        knob("In hand", "A", 1.f, 4.f, [this] { return (float)m_packetsAhead.load(); }, [this](float v) { m_packetsAhead = std::clamp((double)v, 1.0, 4.0); }),
         knob("Margin", "A", 0.f, 50.f, [this] { return (float)m_marginMs.load(); }, [this](float v) { m_marginMs = v; }),
         knob("Cap", "A", 0.f, 32768.f, [this] { return (float)m_monitorCap.load(); }, [this](float v) { m_monitorCap = (size_t)v; }),
         knob("TRIM", "A", -12.f, 36.f, [this] { return 20.f * std::log10(std::max(m_inputTrim.load(), 1e-6f)); }, [this](float v) { m_inputTrim = std::pow(10.f, v / 20.f); }),

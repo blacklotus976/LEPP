@@ -21,8 +21,9 @@
 namespace fxui {
 
 constexpr uint32_t kMagic   = 0x5546584Cu;   // "LXFU"
-constexpr uint32_t kVersion = 7;
-constexpr int kMaxParams  = 160;
+constexpr uint32_t kVersion = 10;
+constexpr int kMaxParams  = 384;
+constexpr int kMaxChain   = 64;     // pedal slots + the amp
 constexpr int kMaxOptions = 12;
 constexpr int kCurvePoints = 256;            // EQ response, log-spaced 20 Hz .. 20 kHz
 
@@ -31,6 +32,7 @@ constexpr int kMaxFrets = 26;
 constexpr int kMaxPads = 16;
 constexpr int kCmdSlots = 128;
 constexpr int kScopePoints = 512;
+constexpr int kCpuPoints = 120;             // the amp's own CPU history: one point every ~130 ms, 16 s in all
 
 enum class Kind : uint8_t { Knob = 0, Toggle = 1, Selector = 2, Button = 3 };
 
@@ -95,6 +97,7 @@ struct Param {
     char    group[20];                // faceplate section
     float   lo, hi;
     float   value;                    // host-owned live value
+    float   def;                      // the value a fresh amp starts at (the guide shows it)
     uint8_t kind;                     // Kind
     uint8_t optionCount;
     uint8_t pad[2];
@@ -165,7 +168,7 @@ struct Shared {
     int32_t tuneHeld;                   // the tuner shows its last good reading while the note dies                     // amp / EQ: the knobs are locked (FREEZE), and stay locked after a restart              // the cassette's label: the folder / file in the deck (full path)              // UI -> host: a .mid dropped on the window (picked up by the host's tick)
     // The amp's signal chain, in order: one key per slot ("comp", "amp", "delay"...).
     int32_t chainCount;
-    char    chainKey[32][8];
+    char    chainKey[kMaxChain][8];
     // Presets: UI -> host the name to store; host -> UI what is stored, and what happened.
     char    ampPresetName[48];
     int32_t ampPresetCount;
@@ -174,6 +177,9 @@ struct Shared {
     char    presetDir[160];
     GtrLive gtr;                      // the headless Floyd screen
     FretLive fretLive;                // the fretboard input in live mode
+    // The CPU this one module takes (the amp and all its pedals: nothing else), as a share of one core's time for the audio it made.
+    float cpuAvg[kCpuPoints], cpuPeak[kCpuPoints];   // per point: the average load and the worst block; the newest point is last
+    float cpuNow;
 };
 
 inline float curveHz(int i) {         // the frequency of curveDb[i]

@@ -7,23 +7,39 @@
 #include <array>
 #include <atomic>
 #include <cmath>
+#include <cstring>
 #include <vector>
-#include "AntiAlias.h"   // the sinh(z) pedal's 4x oversampler
+#include "../AmpDsp.h"      // AmpShape::fastTanh
+#include "AntiAlias.h"   // the sinh(z) pedal's oversampler
 #include <immintrin.h>    // and its SSE shaper
 
 namespace pedals {
 
 constexpr float kPi = 3.14159265358979f;
 
-// Fractional read from a ring (d samples behind the write position w).
+// Fractional read from a ring (d samples behind the write position w): 3rd-order Lagrange interpolation on the four samples around the point (Laakso, Valimaki, Karjalainen
+// & Laine 1996; Dattorro 1997): flat to about a quarter of the sample rate, where linear interpolation (a 2-tap low-pass) loses 0.45 dB at 5 kHz and the pitch shifters'
+// read heads image. The newest sample the four taps reach is 2 samples nearer than the point, so a read closer than 3 samples to the write position falls back to linear.
 inline float readRing(const std::vector<float>& b, int w, float d) {
     const int n = (int)b.size();
     float pos = (float)w - d;
     while (pos < 0) pos += (float)n;
-    const int i0 = (int)pos % n, i1 = (i0 + 1) % n;
-    const float f = pos - std::floor(pos);
-    return b[(size_t)i0] * (1.0f - f) + b[(size_t)i1] * f;
+    const int fi = (int)pos;                       // pos >= 0: truncation is floor
+    const float f = pos - (float)fi;
+    const int i0 = fi >= n ? fi - n : fi, i1 = i0 + 1 == n ? 0 : i0 + 1;   // no division
+    if (d < 3.0f) return b[(size_t)i0] * (1.0f - f) + b[(size_t)i1] * f;
+    const int im = i0 == 0 ? n - 1 : i0 - 1, i2 = i1 + 1 == n ? 0 : i1 + 1;
+    const float c0 = -f * (f - 1.0f) * (f - 2.0f) * (1.0f / 6.0f), c1 = (f + 1.0f) * (f - 1.0f) * (f - 2.0f) * 0.5f, c2 = -(f + 1.0f) * f * (f - 2.0f) * 0.5f, c3 = (f + 1.0f) * f * (f - 1.0f) * (1.0f / 6.0f);
+    return c0 * b[(size_t)im] + c1 * b[(size_t)i0] + c2 * b[(size_t)i1] + c3 * b[(size_t)i2];
 }
+// A turning pair (cos, sin) advanced by a fixed angle per sample: one rotation instead of a sin() call. Kept honest by a
+// renormalisation every 1024 steps (the rotation's rounding would otherwise let |z| drift over hours).
+struct Osc {
+    double c = 1, s = 0, cd = 1, sd = 0; unsigned n = 0; float hz = -1;
+    void set(double sr, float f) { if (f == hz) return; hz = f; const double a = 2.0 * 3.14159265358979323846 * (double)f / sr; cd = std::cos(a); sd = std::sin(a); }
+    void reset(double phase = 0) { c = std::cos(phase); s = std::sin(phase); n = 0; }
+    inline void tick() { const double nc = c * cd - s * sd; s = s * cd + c * sd; c = nc; if ((++n & 1023u) == 0) { const double r = 1.0 / std::sqrt(c * c + s * s); c *= r; s *= r; } }
+};
 inline float flush(float x) { return std::fabs(x) < 1e-20f ? 0.0f : x; }
 
 // Keeps a filter pedal at the level its input came in at, whatever notes are
@@ -51,6 +67,8 @@ struct OnePole {   // a gentle lowpass
 // each one is silent where it jumps back. The classic delay-line pitch shifter.
 struct PitchShift {
     std::vector<float> buf; int w = 0; float phase = 0, win = 2400, ratio = 1;
+    float tab[2050];   // sin^2(pi k / 2048): the first head's window; the second head, half a window on, is 1 - it (sin^2 + cos^2 = 1)
+    PitchShift() { for (int k = 0; k <= 2049; ++k) { const double s = std::sin(3.14159265358979323846 * k / 2048.0); tab[k] = (float)(s * s); } }
     void init(double sr) { buf.assign((size_t)(sr * 0.2), 0.0f); win = baseWin = (float)(sr * 0.045); phase = 0; w = 0; }
     void reset() { std::fill(buf.begin(), buf.end(), 0.0f); phase = 0; }
     void setSemis(float s) { ratio = std::pow(2.0f, s / 12.0f); }
@@ -68,9 +86,10 @@ struct PitchShift {
         while (phase < 0) phase += win;
         while (phase >= win) phase -= win;
         float p2 = phase + win * 0.5f; if (p2 >= win) p2 -= win;
-        const float g1 = std::sin(kPi * phase / win), g2 = std::sin(kPi * p2 / win);
-        const float y = readRing(buf, w, phase + 2.0f) * g1 * g1 + readRing(buf, w, p2 + 2.0f) * g2 * g2;
-        w = (w + 1) % (int)buf.size();
+        const float ws = phase * (2048.0f / win); const int k = std::min((int)ws, 2047); const float fr = ws - (float)k;
+        const float g1 = tab[k] + fr * (tab[k + 1] - tab[k]);      // sin^2(pi phase / win)
+        const float y = readRing(buf, w, phase + 2.0f) * g1 + readRing(buf, w, p2 + 2.0f) * (1.0f - g1);
+        if (++w >= (int)buf.size()) w = 0;
         return y;
     }
 };
@@ -103,24 +122,30 @@ struct Gate {
 // ── CLEAN BOOST: just level, smoothed ─────────────────────────────────────────
 struct Boost {
     bool force = false;   // the host's on/off crossfade runs it while the switch says off
-    void reset() { g = 1; }
-    float on = 0, db = 9; float g = 1;
+    void init(double s) { sr = s; seeded = false; }
+    void reset() { seeded = false; }
+    float on = 0, db = 9; float g = 1; bool seeded = false; double sr = 48000;
     void process(float* b, size_t n) {
         if (on < 0.5f && !force) return;
         const float t = std::pow(10.0f, db / 20.0f);
-        for (size_t i = 0; i < n; ++i) { g += 0.002f * (t - g); b[2 * i] *= g; b[2 * i + 1] *= g; }
+        if (!seeded) { g = t; seeded = true; }                                  // it wakes AT its level: no fade-in from 1
+        const float k = 1.0f - std::exp(-1.0f / (0.0113f * (float)sr));        // the glide is 11.3 ms at every sample rate (it was 0.002 per sample)
+        for (size_t i = 0; i < n; ++i) { g += k * (t - g); b[2 * i] *= g; b[2 * i + 1] *= g; }
     }
 };
 
 // ── VOLUME (expression) pedal ─────────────────────────────────────────────────
 struct Volume {
     bool force = false;   // the host's on/off crossfade runs it while the switch says off
-    void reset() { g = 1; }
-    float on = 0, level = 0.8f; float g = 1;
+    void init(double s) { sr = s; seeded = false; }
+    void reset() { seeded = false; }
+    float on = 0, level = 0.8f; float g = 1; bool seeded = false; double sr = 48000;
     void process(float* b, size_t n) {
         if (on < 0.5f && !force) return;
         const float t = level * level;   // a pot taper: half way is about -12 dB
-        for (size_t i = 0; i < n; ++i) { g += 0.002f * (t - g); b[2 * i] *= g; b[2 * i + 1] *= g; }
+        if (!seeded) { g = t; seeded = true; }
+        const float k = 1.0f - std::exp(-1.0f / (0.0113f * (float)sr));
+        for (size_t i = 0; i < n; ++i) { g += k * (t - g); b[2 * i] *= g; b[2 * i + 1] *= g; }
     }
 };
 
@@ -156,6 +181,21 @@ struct Tuner {
         for (int i = 0; i < 2048; ++i) hann[(size_t)i] = 0.5f - 0.5f * std::cos(2 * kPi * i / 2048);
         reset();
     }
+    // sum of (a[i] - b[i])^2 over the analysis stretch: 16 floats per step, two accumulators (kN is a multiple of 16)
+    static inline float sqDiff(const float* a, const float* b) {
+#if defined(__AVX2__)
+        __m256 s0 = _mm256_setzero_ps(), s1 = _mm256_setzero_ps();
+        for (int i = 0; i < kN; i += 16) {
+            const __m256 d0 = _mm256_sub_ps(_mm256_loadu_ps(a + i), _mm256_loadu_ps(b + i)), d1 = _mm256_sub_ps(_mm256_loadu_ps(a + i + 8), _mm256_loadu_ps(b + i + 8));
+            s0 = _mm256_fmadd_ps(d0, d0, s0); s1 = _mm256_fmadd_ps(d1, d1, s1);
+        }
+        s0 = _mm256_add_ps(s0, s1);
+        __m128 h = _mm_add_ps(_mm256_castps256_ps128(s0), _mm256_extractf128_ps(s0, 1)); h = _mm_add_ps(h, _mm_movehl_ps(h, h)); h = _mm_add_ss(h, _mm_shuffle_ps(h, h, 1));
+        return _mm_cvtss_f32(h);
+#else
+        float s = 0; for (int i = 0; i < kN; ++i) { const float q = a[i] - b[i]; s += q * q; } return s;
+#endif
+    }
     float yin() {
         const int minLag = std::max(2, (int)(rs / 1500.0)), maxLag = std::min(kRing - kN - 2, (int)(rs / 38.0));
         float x[kRing];
@@ -166,7 +206,7 @@ struct Tuner {
         if (e / kN < 1e-7f) return 0.0f;
         float run = 0; dd[0] = 1;
         for (int t = 1; t <= maxLag; ++t) {
-            float s = 0; for (int i = 0; i < kN; ++i) { const float q = v[i] - v[i + t]; s += q * q; }
+            const float s = sqDiff(v, v + t);
             run += s; dd[(size_t)t] = run > 0 ? s * t / run : 1;
         }
         int best = -1;
@@ -200,8 +240,29 @@ struct Tuner {
             return re * re + im * im;
         };
         if (f * 3.0f > (float)rs * 0.45f || f < 30.0f) return f;
-        float bestM = -1, bestR = 1; float m[41];
+        float bestM = -1, bestR = 1; float m[48];
+#if defined(__AVX2__)
+        // The same 41 magnitudes, eight candidate frequencies per pass: each lane is its own rotating phasor (the recurrence
+        // in mag() above, just in parallel), so the 2048-step dependent chain runs six times instead of 41.
+        for (int g = 0; g < 6; ++g) {
+            alignas(32) float cwA[8], swA[8], out[8];
+            for (int l = 0; l < 8; ++l) { const float wst = 2 * kPi * f * (0.98f + 0.001f * (float)(g * 8 + l)) / (float)rs; cwA[l] = std::cos(wst); swA[l] = std::sin(wst); }
+            const __m256 cw = _mm256_load_ps(cwA), sw = _mm256_load_ps(swA);
+            __m256 c = _mm256_set1_ps(1.0f), sn = _mm256_setzero_ps(), re = _mm256_setzero_ps(), im = _mm256_setzero_ps();
+            for (int i = 0; i < L; ++i) {
+                const __m256 wv = _mm256_set1_ps(v[i] * hann[(size_t)i]);
+                re = _mm256_fmadd_ps(wv, c, re); im = _mm256_fmadd_ps(wv, sn, im);
+                const __m256 c2 = _mm256_fnmadd_ps(sn, sw, _mm256_mul_ps(c, cw));    // c cos - s sin
+                sn = _mm256_fmadd_ps(c, sw, _mm256_mul_ps(sn, cw));                   // s cos + c sin
+                c = c2;
+            }
+            _mm256_store_ps(out, _mm256_fmadd_ps(re, re, _mm256_mul_ps(im, im)));
+            for (int l = 0; l < 8; ++l) m[g * 8 + l] = out[l];
+        }
+        for (int k = 0; k < 41; ++k) if (m[k] > bestM) { bestM = m[k]; bestR = 0.98f + 0.001f * k; }
+#else
         for (int k = 0; k < 41; ++k) { const float r = 0.98f + 0.001f * k; m[k] = mag(f * r); if (m[k] > bestM) { bestM = m[k]; bestR = r; } }
+#endif
         const int k = (int)std::lround((bestR - 0.98f) / 0.001f);
         if (k <= 0 || k >= 40) return f;   // no peak inside the scan: keep YIN's answer
         const float a = std::log(m[k - 1] + 1e-30f), b = std::log(m[k] + 1e-30f), c = std::log(m[k + 1] + 1e-30f), den = a - 2 * b + c;
@@ -267,7 +328,7 @@ struct Whammy {
     bool force = false;   // the host's on/off crossfade runs it while the switch says off
     void reset() { ps.reset(); track.reset(); }
     Tuner track; double srate = 48000;
-    float on = 0, shift = 12, mix = 1.0f, windowMs = 45; PitchShift ps;
+    float on = 0, shift = 12, mix = 1.0f, windowMs = 28; PitchShift ps;
     void init(double sr) { ps.init(sr); track.init(sr); track.on = 1; track.out = 0; track.display = false; srate = sr; }
     void process(float* b, size_t n) {
         if (on < 0.5f && !force) return;
@@ -288,7 +349,7 @@ struct Harmony {
     bool force = false;   // the host's on/off crossfade runs it while the switch says off
     void reset() { ps.reset(); track.reset(); }
     Tuner track; double srate = 48000;
-    float on = 0, interval = 7, mix = 0.5f, windowMs = 45, pan = 0.2f; PitchShift ps;
+    float on = 0, interval = 7, mix = 0.5f, windowMs = 28, pan = 0.2f; PitchShift ps;
     void init(double sr) { ps.init(sr); track.init(sr); track.on = 1; track.out = 0; track.display = false; srate = sr; }
     void process(float* b, size_t n) {
         if (on < 0.5f && !force) return;
@@ -306,24 +367,30 @@ struct Harmony {
 
 // ── ENVELOPE FILTER: picking harder opens a resonant filter (state-variable) ──
 struct EnvFilter {
+    // A zero-delay-feedback (topology-preserving) state-variable filter, Zavalishin: stable at any cutoff and any Q, and exact under fast cutoff modulation
+    // (the Chamberlin form it replaces needed a cap at 0.2 of the sample rate and a double step). The cutoff follows the playing's envelope.
     bool force = false;   // the host's on/off crossfade runs it while the switch says off
-    void reset() { env = lp = bp = 0; lm.init(sr, 1.5f); }
+    void reset() { env = ic1 = ic2 = 0; tick = 0; lm.init(sr, 1.5f); }
     float on = 0, sens = 6, range = 6, q = 4, decayMs = 120, low = 200; LevelMatch lm;
-    float env = 0, lp = 0, bp = 0; double sr = 48000;
-    void init(double s) { sr = s; env = lp = bp = 0; lm.init(s, 1.5f); }
+    float env = 0, ic1 = 0, ic2 = 0, a1 = 1, a2 = 0, a3 = 0; int tick = 0; double sr = 48000;
+    void init(double s) { sr = s; env = ic1 = ic2 = 0; tick = 0; lm.init(s, 1.5f); }
     void process(float* b, size_t n) {
         if (on < 0.5f && !force) return;
         const float atk = 1.0f - std::exp(-1.0f / (0.004f * (float)sr)), rel = 1.0f - std::exp(-1.0f / (decayMs * 0.001f * (float)sr));
-        const float damp = 1.0f / std::max(0.5f, q);
+        const float k = 1.0f / std::max(0.5f, q);
         for (size_t i = 0; i < n; ++i) {
             const float x = 0.5f * (b[2 * i] + b[2 * i + 1]);
             const float a = std::fabs(x) * sens * 0.6f;
             env += (a > env ? atk : rel) * (a - env);
-            const float fc = std::min(low + std::min(env, 1.0f) * range * 450.0f, (float)sr * 0.2f);
-            const float f = 2.0f * std::sin(kPi * fc / (float)sr);
-            // Chamberlin SVF, run twice per sample for stability at high cutoffs
-            for (int k = 0; k < 2; ++k) { const float hp = x - lp - damp * bp; bp = flush(bp + f * 0.5f * hp); lp = flush(lp + f * 0.5f * bp); }
-            const float y = lm.apply(x, bp * damp * 1.4f + lp * 0.4f);   // damp: the band's peak at 1; then the input's level
+            if (tick-- <= 0) {   // the cutoff is refreshed every 8 samples (a smooth envelope: no audible steps)
+                tick = 7;
+                // exponential in the envelope (equal octaves per step: the control-voltage law of an envelope filter), between the same two ends as before: LOW and LOW + RANGE x 450 Hz
+                const float top = low + range * 450.0f, fc = std::min(low * std::exp2(std::log2(std::max(top, low) / low) * std::min(env, 1.0f)), (float)sr * 0.45f);
+                const float g = std::tan(kPi * fc / (float)sr); a1 = 1.0f / (1.0f + g * (g + k)); a2 = g * a1; a3 = g * a2;
+            }
+            const float v3 = x - ic2, v1 = a1 * ic1 + a2 * v3, v2 = ic2 + a2 * ic1 + a3 * v3;
+            ic1 = flush(2 * v1 - ic1); ic2 = flush(2 * v2 - ic2);
+            const float y = lm.apply(x, v1 * k * 1.4f + v2 * 0.4f);   // v1 k: the band's peak at 1; then the input's level
             b[2 * i] = y; b[2 * i + 1] = y;
         }
     }
@@ -398,16 +465,16 @@ struct Rotary {
 struct Ring {
     bool force = false;   // the host's on/off crossfade runs it while the switch says off
     void reset() {}
-    float on = 0, freq = 220, mix = 0.6f; float ph = 0; double sr = 48000;
-    void init(double s) { sr = s; ph = 0; }
+    float on = 0, freq = 220, mix = 0.6f; Osc osc; double sr = 48000;
+    void init(double s) { sr = s; osc = Osc{}; }
     void process(float* b, size_t n) {
         if (on < 0.5f && !force) return;
+        osc.set(sr, freq);
+        // x times (a + b sin): its average power is a^2 + b^2/2; scaled back to 1
+        const float a = 1 - mix, bb = mix * 1.4142136f, k = 1.0f / std::sqrt(a * a + bb * bb * 0.5f);
         for (size_t i = 0; i < n; ++i) {
-            ph += 2 * kPi * freq / (float)sr; if (ph > 2 * kPi) ph -= 2 * kPi;
-            const float c = std::sin(ph);
-            // x times (a + b sin): its average power is a^2 + b^2/2; scaled back to 1
-            const float a = 1 - mix, bb = mix * 1.4142136f, k = 1.0f / std::sqrt(a * a + bb * bb * 0.5f);
-            const float m = (a + bb * c) * k;
+            osc.tick();
+            const float m = (a + bb * (float)osc.s) * k;
             b[2 * i] *= m; b[2 * i + 1] *= m;
         }
     }
@@ -417,77 +484,133 @@ struct Ring {
 struct Crush {
     bool force = false;   // the host's on/off crossfade runs it while the switch says off
     void reset() { hL = hR = 0; count = 0; }
-    float on = 0, bits = 8, down = 4, mix = 1.0f; float hL = 0, hR = 0; int count = 0; double sr = 48000;
+    float on = 0, bits = 8, down = 4, mix = 1.0f; float hL = 0, hR = 0; int count = 0; double sr = 48000;   // count: samples left until the next hold
     void init(double s) { sr = s; }
     void process(float* b, size_t n) {
         if (on < 0.5f && !force) return;
-        const float q = std::pow(2.0f, std::round(bits) - 1.0f);
+        const float q = std::pow(2.0f, std::round(bits) - 1.0f);   // N bits: 2^(N-1) steps per unit, signed: levels -q .. q-1
         const int every = std::max(1, (int)std::lround(down * sr / 44100.0));   // the same held rate at any sample rate
         for (size_t i = 0; i < n; ++i) {
-            if (count++ % every == 0) { hL = std::round(b[2 * i] * q) / q; hR = std::round(b[2 * i + 1] * q) / q; }
+            if (count <= 0) { count = every; hL = std::clamp(std::round(b[2 * i] * q), -q, q - 1.0f) / q; hR = std::clamp(std::round(b[2 * i + 1] * q), -q, q - 1.0f) / q; }
+            --count;
             b[2 * i] = b[2 * i] * (1 - mix) + hL * mix; b[2 * i + 1] = b[2 * i + 1] * (1 - mix) + hR * mix;
         }
     }
 };
 
-// ── TAPE ECHO: a wobbling head, repeats that darken and saturate ──────────────
+// ── TAPE ECHO: the tape, as Chowdhury's physical model (DAFx-19) ────────────────────────────────────────────────────────────────────────────
+// A tape echo records onto tape and plays it back a moment later: the signal goes  record head -> magnetisation of the tape -> (the tape travels) -> play head, and the play
+// head's output is fed back to the record head. Each part is the paper's:
+//   * RECORD HEAD: the field H = N E I / g from the head current (N 100 turns, E 0.1, g 6 um). The paper states 5e5 A/m peak to peak for the TC-260's nominal input, which does not follow from
+//     its own N, E, g and 0.1 mA (that gives about 170 A/m), and which, with a bias 5 times larger, steps the field across tens of coercivities in one sample and defeats the integration.
+//     Here 1.0 full scale is H = 27 kA/m (the tape's coercivity), DRIVE sets the input gain (DRIVE 0.2 is 1x, up to 5x), and the AC BIAS of 55 kHz is 5 times the nominal input, as in the paper (eq. 28).
+//   * MAGNETISATION: the Jiles-Atherton model (eq. 6 to 10, 18, 19), ferric oxide: Ms 3.5e5 A/m, a 22 kA/m, k 27 kA/m, c 0.17, alpha 1.6e-3.
+//        dM/dt = [ A + c (Ms/a) L'(Q) ] / [ 1 - c alpha (Ms/a) L'(Q) ] dH/dt,   A = (1-c) dM (Man - M) / [ (1-c) S k - alpha (Man - M) ],   Man = Ms L(Q),   Q = (H + alpha M) / a,
+//     L the Langevin function L(x) = coth x - 1/x, S = sign(dH/dt), dM = 1 where S and (Man - M) have the same sign and 0 otherwise.
+//     Advanced by the paper's explicit 4th-order Runge-Kutta step (eq. 22) with dH/dt by the trapezoidal rule (eq. 21): NO iteration; the paper found the low-order implicit
+//     methods unstable on a biased signal. It runs at 8x the sample rate below 88.2 kHz (384 kHz: the bias is 7 samples a cycle; the paper uses 16x). The bias is exactly 1/7 of that
+//     rate (54.9 kHz for the TC-260's 55): then every harmonic of the bias that the hysteresis makes falls, on sampling, on a multiple of the bias (0, 54.9 kHz, ...), never on an audible tone
+//     (at 55.0 kHz the 7th harmonic lands on 1 kHz: 7 x 55 = 385 against 384). The bias is removed by the
+//     oversampler's low-pass at the audio band, as the paper's de-biasing filter does. With bias the tape records the anhysteretic curve, so the output is scaled to UNIT
+//     GAIN for a small signal (3 a / (Ms H_FS)) and saturates at 3a/(H_FS g): 2.4 FS at DRIVE 0.2, 0.49 FS at DRIVE 1.
+//   * PLAY HEAD: the loss filter of eq. (13): |H| = e^(-k d) [(1 - e^(-k delta)) / (k delta)] [sin(k g / 2) / (k g / 2)], k = 2 pi f / v: spacing loss (d), thickness loss (delta 35 um)
+//     and the gap null (g 5 um); tape speed v = 15 ips; a FIR from its inverse DFT, as the paper does (101 taps at 48 kHz, in proportion to the rate). TONE sets the spacing: d = 20 um x 3200 Hz / TONE (3200 Hz = the
+//     paper's 20 um). The FIR sits before the delay (the tape is linear between the heads), and its delay (half its length) is taken off the echo time.
+//   * The play head is inductive, so DC is blocked by a 10 Hz high-pass (the paper's ideal V ~ M has none; the biased magnetisation carries an offset).
+//   * WOW AND FLUTTER: the paper measures the TC-260's timing error and builds a periodic function from it; those data are not published, so the delay is modulated by a 0.6 Hz
+//     and a 7.1 Hz sine as before (not from the paper). WOW is their depth.
+struct TapeHyst {
+    static constexpr double Ms = 3.5e5, a = 22e3, alpha = 1.6e-3, k = 27e3, c = 0.17;
+    double T = 1.0 / 384000.0, H1 = 0, Hd1 = 0, M = 0;
+    static inline double tanhR(double x) {   // the odd rational minimax (error ~1e-7, one division), |x| clamped to 7.9
+        x = std::max(-7.9, std::min(7.9, x)); const double z = x * x;
+        double p = -2.76076847742355e-16; p = p * z + 2.00018790482477e-13; p = p * z - 8.60467152213735e-11; p = p * z + 5.12229709037114e-08; p = p * z + 1.48572235717979e-05; p = p * z + 6.37261928875436e-04; p = p * z + 4.89352455891786e-03;
+        double q = 1.19825839466702e-06; q = q * z + 1.18534705686654e-04; q = q * z + 2.26843463243900e-03; q = q * z + 4.89352518554385e-03; return x * p / q;
+    }
+    static inline void langevinExact(double x, double& L, double& dL) {   // L = coth x - 1/x and L' = 1/x^2 - coth^2 x + 1, with the series where the difference of large terms would cancel
+        const double ax = std::fabs(x);
+        if (ax < 0.1) { const double x2 = x * x; L = x * (1.0 / 3.0 - x2 * (1.0 / 45.0 - x2 * (2.0 / 945.0 - x2 / 4725.0))); dL = 1.0 / 3.0 - x2 * (1.0 / 15.0 - x2 * (2.0 / 189.0 - x2 / 675.0)); return; }
+        if (ax > 7.9) { L = (x > 0 ? 1.0 : -1.0) - 1.0 / x; dL = 1.0 / (x * x); return; }
+        const double ct = 1.0 / tanhR(x); L = ct - 1.0 / x; dL = 1.0 / (x * x) - ct * ct + 1.0;
+    }
+    // L and L' tabulated on [0, 8] (L odd, L' even) and linearly interpolated: 2049 points, error under 2e-6 (the exact form above builds it)
+    struct LTable { double L[2050], dL[2050]; LTable() { for (int i = 0; i < 2050; ++i) langevinExact(8.0 * i / 2048.0, L[i], dL[i]); } };
+    static const LTable& table() { static const LTable t; return t; }
+    static inline void langevin(double x, double& L, double& dL) {
+        const LTable& t = table(); const double ax = std::fabs(x); if (ax >= 8.0) { langevinExact(x, L, dL); return; }
+        const double p = ax * (2048.0 / 8.0); const int i = (int)p; const double f = p - i, l = t.L[i] + f * (t.L[i + 1] - t.L[i]);
+        L = x < 0 ? -l : l; dL = t.dL[i] + f * (t.dL[i + 1] - t.dL[i]);
+    }
+    inline double f(double H, double Hd, double Mv) const {   // dM/dt
+        const double Q = (H + alpha * Mv) / a; double L, dL; langevin(Q, L, dL);
+        const double diff = Ms * L - Mv, S = Hd >= 0.0 ? 1.0 : -1.0, dM = (diff * S > 0.0) ? 1.0 : 0.0, sl = (Ms / a) * dL;
+        const double A = dM * (1.0 - c) * diff / ((1.0 - c) * S * k - alpha * diff);
+        return (A + c * sl) / (1.0 - c * alpha * sl) * Hd;
+    }
+    void reset() { H1 = Hd1 = M = 0.0; }
+    inline double step(double H) {   // the paper's eq. (21) and (22)
+        const double Hd = 2.0 / T * (H - H1) - Hd1, Hm = 0.5 * (H + H1), Hdm = 0.5 * (Hd + Hd1);
+        const double k1 = T * f(H1, Hd1, M), k2 = T * f(Hm, Hdm, M + 0.5 * k1), k3 = T * f(Hm, Hdm, M + 0.5 * k2), k4 = T * f(H, Hd, M + k3);
+        M += (k1 + 2.0 * k2 + 2.0 * k3 + k4) / 6.0; H1 = H; Hd1 = Hd; return M;
+    }
+};
 struct Tape {
     bool force = false;   // the host's on/off crossfade runs it while the switch says off
-    void reset() { std::fill(L.begin(), L.end(), 0.0f); std::fill(R.begin(), R.end(), 0.0f); tSm = -1; tlL.z = tlR.z = 0; }
+    void reset() { std::fill(L.begin(), L.end(), 0.0f); std::fill(hist.begin(), hist.end(), 0.0f); hw = 0; w = 0; tSm = -1; os.reset(); hy.reset(); bc = 1.0; bs = 0.0; deb1.reset(); deb2.reset(); dcX = dcY = 0; warm(); }
+    // a tape machine's bias is running before the signal arrives: 4 ms of bias settle the magnetisation (and its offset), and the DC block starts settled
+    void warm() { float y = 0.0f; const int n = (int)(0.004 * sr); for (int i = 0; i < n; ++i) y = record(0.0f, 1.0); dcX = (double)y; dcY = 0.0; }   // 4 ms
     float on = 0, time = 380, fb = 0.45f, wow = 0.4f, mix = 0.35f, tone = 3200, drive = 0.2f; float toneSet = -1;
-    std::vector<float> L, R; int w = 0; float ph1 = 0, ph2 = 0, tSm = -1; OnePole tlL, tlR; double sr = 48000;
-    void init(double s) { sr = s; L.assign((size_t)(s * 1.6), 0.0f); R = L; w = 0; tlL.set(s, 3200); tlR.set(s, 3000); tSm = -1; }
+    static constexpr double Hnom = 27e3, kSpeed = 0.381, kThick = 35e-6, kGap = 5e-6, kBiasHz = 55e3;   // 1 FS in A/m; 15 ips in m/s; tape thickness; play-head gap; bias frequency
+    int kTaps = 101;   // 101 at 48 kHz, in proportion to the rate (the same frequency resolution)
+    std::vector<float> L, hist, firF; std::vector<double> fir; int w = 0, hw = 0, fac = 8; double kSmall = 1.0; Biquad deb1, deb2; bool debias = false; double dcX = 0, dcY = 0, dcA = 0.999; Osc wowO, fluO; float tSm = -1; double sr = 48000, bc = 1.0, bs = 0.0, bcd = 1.0, bsd = 0.0; aa::OversamplerN os; TapeHyst hy;
+    void init(double s) { sr = s; L.assign((size_t)(s * 1.6), 0.0f); kTaps = 2 * (int)std::lround(s / 960.0) + 1; hist.assign((size_t)2 * kTaps, 0.0f); fir.assign((size_t)kTaps, 0.0); fir[(size_t)(kTaps / 2)] = 1.0; firF.assign((size_t)kTaps, 0.0f); firF[(size_t)(kTaps / 2)] = 1.0f; hw = 0; w = 0; tSm = -1; toneSet = -1;
+        fac = s < 88200.0 ? 8 : (s < 176400.0 ? 4 : 2); os.init(fac, 100.0, true); hy.T = 1.0 / (s * fac); const double wb = 2.0 * 3.14159265358979 / 7.0; bcd = std::cos(wb); bsd = std::sin(wb);   // the bias: 55 kHz rounded to exactly 1/7 of the internal rate (54.9 kHz at 384 kHz) bc = 1.0; bs = 0.0;
+        wowO = Osc{}; fluO = Osc{}; wowO.set(s, 0.6f); fluO.set(s, 7.1f); hy.reset();
+        debias = s >= 70000.0; deb1 = Biquad::lowpass(s, 24000.0, 0.5412); deb2 = Biquad::lowpass(s, 24000.0, 1.3066);   // the paper's de-biasing low-pass (24 kHz), where the bias is inside the audio rate's band
+        dcA = 1.0 - 2.0 * 3.14159265358979 * 10.0 / s; kSmall = 1.0; calibrate(); reset(); }
+    // unit gain for a small signal: the biased magnetisation's own slope (about 0.46 of the anhysteretic one, because of the bias cycle), measured once here, 1 kHz, 0.001 FS
+    void calibrate() {
+        const int N = (int)(s_cal * sr); double sa = 0, ca = 0; int cnt = 0;
+        for (int i = 0; i < N; ++i) { const float y = record((float)(1e-3 * std::sin(2.0 * 3.14159265358979 * 1000.0 * (double)i / sr)), 1.0); if (i >= N / 2) { const double ph = 2.0 * 3.14159265358979 * 1000.0 * (double)i / sr; sa += y * std::sin(ph); ca += y * std::cos(ph); ++cnt; } }
+        const double amp = 2.0 * std::sqrt(sa * sa + ca * ca) / cnt; kSmall = amp / 1e-3 > 1e-6 ? amp / 1e-3 : 1.0;
+    }
+    static constexpr double s_cal = 0.08;
+    // the play-head loss, eq. (13), as a 101-tap FIR (zero-phase design, Hann window, 50 samples late); the spacing d follows TONE
+    static double lossAt(double f, double d) {
+        if (f < 1.0) return 1.0; const double k = 2.0 * 3.14159265358979 * f / kSpeed, kd = k * kThick, kg = 0.5 * k * kGap;
+        return std::exp(-k * d) * ((1.0 - std::exp(-kd)) / kd) * (std::fabs(kg) < 1e-9 ? 1.0 : std::sin(kg) / kg);
+    }
+    void design(double d) {
+        const int Nf = 1024; std::vector<double> Hk((size_t)Nf / 2 + 1); for (int q = 0; q <= Nf / 2; ++q) Hk[(size_t)q] = lossAt((double)q * sr / Nf, d);
+        for (int n = 0; n < kTaps; ++n) { const int m = n - kTaps / 2; double acc = Hk[0]; for (int q = 1; q < Nf / 2; ++q) acc += 2.0 * Hk[(size_t)q] * std::cos(2.0 * 3.14159265358979 * q * m / Nf); acc += Hk[(size_t)Nf / 2] * std::cos(3.14159265358979 * m);
+            fir[(size_t)n] = acc / Nf * (0.5 + 0.5 * std::cos(2.0 * 3.14159265358979 * m / kTaps)); firF[(size_t)n] = (float)fir[(size_t)n]; }
+    }
+    // one sample through the record head, the tape's magnetisation and the de-biasing (the paper's Figure 7, up to the play head)
+    inline float record(float x, double gain) {
+        float hs[16]; os.upBlock(x, hs); const double inv = 3.0 * TapeHyst::a / (TapeHyst::Ms * Hnom * gain * kSmall), B = 5.0 * Hnom;
+        for (int j = 0; j < fac; ++j) { const double c2 = bc * bcd - bs * bsd, s2 = bs * bcd + bc * bsd; bc = c2; bs = s2; hs[j] = (float)(hy.step(Hnom * gain * (double)hs[j] + B * bc) * inv); }
+        const double r = 1.0 / std::sqrt(bc * bc + bs * bs); bc *= r; bs *= r;
+        const float y = os.downBlock(hs); return debias ? deb2.process(deb1.process(y)) : y;
+    }
     void process(float* b, size_t n) {
         if (on < 0.5f && !force) return;
-        if (tone != toneSet) { tlL.set(sr, tone); tlR.set(sr, tone * 0.94f); toneSet = tone; }
-        const float target = std::clamp(time * 0.001f * (float)sr, 10.0f, (float)L.size() - 4.0f);
+        if (tone != toneSet) { design(20e-6 * 3200.0 / std::max(500.0, (double)tone)); toneSet = tone; }
+        const double gain = std::max(1.0, 5.0 * (double)drive);   // below DRIVE 0.2 the tape is at its nominal level (a smaller input only buries the signal in the bias hiss)
+        const float target = std::clamp((time * 0.001f * (float)sr) - (float)(kTaps / 2), 10.0f, (float)L.size() - 4.0f);   // the FIR's delay comes off the time
         if (tSm < 0) tSm = target;
         const float glide = 1.0f - std::exp(-1.0f / (0.15f * (float)sr));   // a tape speed knob slides
         for (size_t i = 0; i < n; ++i) {
             tSm += glide * (target - tSm);
-            ph1 += 2 * kPi * 0.6f / (float)sr; if (ph1 > 2 * kPi) ph1 -= 2 * kPi;     // wow
-            ph2 += 2 * kPi * 7.1f / (float)sr; if (ph2 > 2 * kPi) ph2 -= 2 * kPi;     // flutter
-            const float mod = wow * (float)sr * (0.0022f * std::sin(ph1) + 0.0004f * std::sin(ph2));
+            wowO.tick(); fluO.tick();                                                   // wow 0.6 Hz, flutter 7.1 Hz
+            const float mod = wow * (float)sr * (0.0022f * (float)wowO.s + 0.0004f * (float)fluO.s);
             const float d = std::clamp(tSm + mod, 4.0f, (float)L.size() - 4.0f);
-            const float eL = readRing(L, w, d), eR = readRing(R, w, d * 1.003f);
-            L[(size_t)w] = flush(b[2 * i] + std::tanh(tlL.lp(eL) * fb * (1.0f + drive)));
-            R[(size_t)w] = flush(b[2 * i + 1] + std::tanh(tlR.lp(eR) * fb * (1.0f + drive)));
-            w = (w + 1) % (int)L.size();
+            const float eL = readRing(L, w, d), eR = readRing(L, w, d * 1.003f);
+            const float rm = record(0.5f * (b[2 * i] + b[2 * i + 1]) + fb * eL, gain);
+            const double dcv = (double)rm - dcX + dcA * dcY; dcX = (double)rm; dcY = dcv; const float rec = (float)dcv;   // the play head senses flux CHANGE: no DC (a 10 Hz one-pole; the paper's ideal V ~ M leaves it out)
+            hist[(size_t)hw] = rec; hist[(size_t)hw + (size_t)kTaps] = rec; float acc = 0.0f; { const float* hp = &hist[(size_t)hw + 1]; const float* fp = firF.data(); for (int t = 0; t < kTaps; ++t) acc += fp[t] * hp[t]; } if (++hw >= kTaps) hw = 0;   // the history is mirrored: a contiguous (vectorised) dot product
+            L[(size_t)w] = flush(acc);
+            if (++w >= (int)L.size()) w = 0;
             b[2 * i] += eL * mix; b[2 * i + 1] += eR * mix;   // the guitar stays; the echoes are added
-        }
-    }
-};
-
-// ── SHIMMER: a reverb whose tail is fed back an octave up ─────────────────────
-struct Shimmer {
-    bool force = false;   // the host's on/off crossfade runs it while the switch says off
-    void reset() { for (auto& l : line) std::fill(l.begin(), l.end(), 0.0f); for (auto& d : damp) d.z = 0; up.reset(); fbSig = 0; }
-    float on = 0, decay = 0.8f, amount = 0.5f, mix = 0.4f, tone = 5200, shift = 12; float toneSet = -1, shiftSet = -99; double srate = 48000;
-    std::array<std::vector<float>, 4> line; std::array<int, 4> len{}, pos{}; std::array<OnePole, 4> damp; PitchShift up; float fbSig = 0;
-    void init(double sr) {
-        static const double ms[4] = { 41.1, 53.7, 61.3, 73.9 };
-        for (int k = 0; k < 4; ++k) { len[(size_t)k] = (int)(sr * ms[k] / 1000.0); line[(size_t)k].assign((size_t)len[(size_t)k], 0.0f); pos[(size_t)k] = 0; damp[(size_t)k].set(sr, 5200); }
-        up.init(sr); up.setSemis(12); fbSig = 0; srate = sr; toneSet = -1; shiftSet = -99;
-    }
-    void process(float* b, size_t n) {
-        if (on < 0.5f && !force) return;
-        if (tone != toneSet) { for (auto& d : damp) d.set(srate, tone); toneSet = tone; }
-        if (shift != shiftSet) { up.setSemis(std::round(shift)); shiftSet = shift; }
-        const float g = 0.55f + 0.42f * std::clamp(decay, 0.0f, 1.0f);
-        for (size_t i = 0; i < n; ++i) {
-            const float in = 0.5f * (b[2 * i] + b[2 * i + 1]) * 0.35f + up.process(fbSig) * amount * 0.5f;
-            float o[4];
-            for (int k = 0; k < 4; ++k) o[k] = line[(size_t)k][(size_t)pos[(size_t)k]];
-            // Hadamard mix: energy stays, echoes spread
-            const float a = o[0] + o[1], c = o[0] - o[1], e = o[2] + o[3], f = o[2] - o[3];
-            const float m[4] = { (a + e) * 0.5f, (c + f) * 0.5f, (a - e) * 0.5f, (c - f) * 0.5f };
-            for (int k = 0; k < 4; ++k) {
-                line[(size_t)k][(size_t)pos[(size_t)k]] = flush(damp[(size_t)k].lp(in + m[k] * g));
-                pos[(size_t)k] = (pos[(size_t)k] + 1) % len[(size_t)k];
-            }
-            fbSig = (o[0] + o[2]) * 0.5f;
-            const float wL = (o[0] + o[2]) * 0.7f, wR = (o[1] + o[3]) * 0.7f;
-            b[2 * i] += wL * mix; b[2 * i + 1] += wR * mix;   // the guitar stays; the shimmer is added
         }
     }
 };
@@ -510,6 +633,49 @@ struct Bq {
     void highPass(double sr, double f, double q) {
         const double w = 2 * kPi * f / sr, al = std::sin(w) / (2 * q), c = std::cos(w);
         set((1 + c) / 2, -(1 + c), (1 + c) / 2, 1 + al, -2 * c, 1 - al);
+    }
+};
+
+// ── SHIMMER: a reverb whose tail is fed back an octave up ─────────────────────
+struct Shimmer {
+    bool force = false;   // the host's on/off crossfade runs it while the switch says off
+    void reset() { for (auto& l : line) std::fill(l.begin(), l.end(), 0.0f); for (auto& d : damp) d.z = 0; up.reset(); fbSig = 0; fbHp.reset(); }
+    float on = 0, decay = 0.8f, amount = 0.5f, mix = 0.4f, tone = 5200, shift = 12; float toneSet = -1, shiftSet = -99; double srate = 48000;
+    std::array<std::vector<float>, 4> line; std::array<int, 4> len{}, pos{}; std::array<OnePole, 4> damp; PitchShift up; float fbSig = 0;
+    // The loop gain is not provably below 1 (the network's 0.97 plus the shifted path), and a pitch shifter does not move DC or a
+    // very low rumble anywhere: it came straight back and grew without limit (measured: 9e12 after a few seconds at DECAY = AMOUNT = 1).
+    // So: (1) the shifted feedback passes a 2nd-order high-pass at 90 Hz (its low end has nowhere to climb to), and (2) the loop's input
+    // meets a soft ceiling, so even a mistuned or zero-shift setting can only sustain, never grow.
+    Bq fbHp;
+    void init(double sr) {
+        static const double ms[4] = { 41.1, 53.7, 61.3, 73.9 };
+        for (int k = 0; k < 4; ++k) { len[(size_t)k] = (int)(sr * ms[k] / 1000.0); line[(size_t)k].assign((size_t)len[(size_t)k], 0.0f); pos[(size_t)k] = 0; damp[(size_t)k].set(sr, 5200); }
+        up.init(sr); up.setSemis(12); fbSig = 0; srate = sr; toneSet = -1; shiftSet = -99;
+        fbHp = Bq{}; fbHp.highPass(sr, 90.0, 0.707);
+    }
+    void process(float* b, size_t n) {
+        if (on < 0.5f && !force) return;
+        if (tone != toneSet) { for (auto& d : damp) d.set(srate, tone); toneSet = tone; }
+        if (shift != shiftSet) { up.setSemis(std::round(shift)); shiftSet = shift; }
+        const float g = 0.55f + 0.42f * std::clamp(decay, 0.0f, 1.0f);
+        for (size_t i = 0; i < n; ++i) {
+            // soft ceiling (x / (1 + |x|), unity slope at 0 and exactly 1 at most): small signals are untouched
+            const float fbShift = up.process(fbHp.process(fbSig)) * amount * 0.5f;
+            const float raw = 0.5f * (b[2 * i] + b[2 * i + 1]) * 0.35f + fbShift;
+            const float in = raw / (1.0f + std::fabs(raw) * 0.25f);
+            float o[4];
+            for (int k = 0; k < 4; ++k) o[k] = line[(size_t)k][(size_t)pos[(size_t)k]];
+            // Hadamard mix: energy stays, echoes spread
+            const float a = o[0] + o[1], c = o[0] - o[1], e = o[2] + o[3], f = o[2] - o[3];
+            const float m[4] = { (a + e) * 0.5f, (c + f) * 0.5f, (a - e) * 0.5f, (c - f) * 0.5f };
+            for (int k = 0; k < 4; ++k) {
+                line[(size_t)k][(size_t)pos[(size_t)k]] = flush(damp[(size_t)k].lp(in + m[k] * g));
+                pos[(size_t)k] = (pos[(size_t)k] + 1) % len[(size_t)k];
+            }
+            fbSig = (o[0] + o[2]) * 0.5f;
+            const float wL = (o[0] + o[2]) * 0.7f, wR = (o[1] + o[3]) * 0.7f;
+            b[2 * i] += wL * mix; b[2 * i + 1] += wR * mix;   // the guitar stays; the shimmer is added
+        }
     }
 };
 
@@ -612,22 +778,46 @@ struct TalkBox {
     }
 };
 
-// A 90-degree phase splitter (two allpass chains, Olli Niemitalo's design): over
-// most of the audible band, `re` and `im` are the same sound a quarter turn apart.
-// Together they are the sound as a turning (complex) number z = re + i*im.
+// A 90-degree phase splitter (two chains of all-pass sections, the design of Olli Niemitalo): over the band that matters,
+// `re` and `im` are the same sound a quarter turn apart. Together they are the sound as a turning (complex) number z = re + i*im.
+// A fixed set of coefficients covers a fixed band in cycles per sample, so a high sample rate pushes the low end out of it: the
+// low E (41 Hz) at 192 kHz sat 18 degrees off. init(sr) therefore picks the set designed for the rate (each section's coefficient
+// a^2 was found by minimising the worst phase error over a log grid of 25 Hz..8 kHz; the maximum error of each set is below):
+//   up to 70 kHz   : 4 sections, Niemitalo's original (60 Hz..8 kHz within 1 degree)
+//   70..150 kHz    : 4 sections, designed at 96 kHz   (25 Hz..8 kHz within 1.6 degrees)
+//   150 kHz and up : 5 sections, designed at 192 kHz  (25 Hz..8 kHz within 0.5 degrees at 192 kHz, 0.9 at 176.4 kHz)
+// The state is in double: a coefficient this close to 1 amplifies float rounding.
 struct Hilbert {
-    static constexpr float kA[4] = { 0.6923878f, 0.9360654322959f, 0.9882295226860f, 0.9987488452737f };
-    static constexpr float kB[4] = { 0.4021921162426f, 0.8561710882420f, 0.9722909545651f, 0.9952884791278f };
-    float xa[4][2] = {}, ya[4][2] = {}, xb[4][2] = {}, yb[4][2] = {}, d1 = 0;
-    void reset() { *this = Hilbert{}; }
-    static float ap(float x, float a2, float (&xs)[2], float (&ys)[2]) {   // y[n] = a^2 (x[n] + y[n-2]) - x[n-2]
-        const float y = a2 * (x + ys[1]) - xs[1];
-        xs[1] = xs[0]; xs[0] = x; ys[1] = ys[0]; ys[0] = flush(y); return y;
+    static constexpr int kMax = 5;
+    double a2A[kMax] = { 0.6923878 * 0.6923878, 0.9360654322959 * 0.9360654322959, 0.9882295226860 * 0.9882295226860, 0.9987488452737 * 0.9987488452737, 0 };
+    double a2B[kMax] = { 0.4021921162426 * 0.4021921162426, 0.8561710882420 * 0.8561710882420, 0.9722909545651 * 0.9722909545651, 0.9952884791278 * 0.9952884791278, 0 };
+    int n = 4;
+    double xa[kMax][2] = {}, ya[kMax][2] = {}, xb[kMax][2] = {}, yb[kMax][2] = {}, d1 = 0;
+    void init(double sr) {
+        if (sr >= 150000.0) {
+            static const double A[5] = { 0.70211809443354, 0.9227731363445, 0.98021696327321, 0.99516486687103, 0.99937857531383 };
+            static const double B[5] = { 0.38079694867355, 0.84891899111712, 0.9607692539228, 0.99011316919551, 0.99781961161026 };
+            n = 5; for (int k = 0; k < 5; ++k) { a2A[k] = A[k]; a2B[k] = B[k]; }
+        } else if (sr >= 70000.0) {
+            static const double A[4] = { 0.63023331095102, 0.92160931786469, 0.98530621429929, 0.99843518918095 };
+            static const double B[4] = { 0.28136373223722, 0.82576253134103, 0.96566719742175, 0.99410103573699 };
+            n = 4; for (int k = 0; k < 4; ++k) { a2A[k] = A[k]; a2B[k] = B[k]; }
+        } else {
+            n = 4;
+            const double A[4] = { 0.6923878, 0.9360654322959, 0.9882295226860, 0.9987488452737 }, B[4] = { 0.4021921162426, 0.8561710882420, 0.9722909545651, 0.9952884791278 };
+            for (int k = 0; k < 4; ++k) { a2A[k] = A[k] * A[k]; a2B[k] = B[k] * B[k]; }
+        }
+        reset();
+    }
+    void reset() { std::memset(xa, 0, sizeof xa); std::memset(ya, 0, sizeof ya); std::memset(xb, 0, sizeof xb); std::memset(yb, 0, sizeof yb); d1 = 0; }
+    static double ap(double x, double a2, double (&xs)[2], double (&ys)[2]) {   // y[n] = a^2 (x[n] + y[n-2]) - x[n-2]
+        const double y = a2 * (x + ys[1]) - xs[1];
+        xs[1] = xs[0]; xs[0] = x; ys[1] = ys[0]; ys[0] = std::fabs(y) < 1e-30 ? 0.0 : y; return y;
     }
     void process(float x, float& re, float& im) {
-        float a = x, b = x;
-        for (int k = 0; k < 4; ++k) { a = ap(a, kA[k] * kA[k], xa[k], ya[k]); b = ap(b, kB[k] * kB[k], xb[k], yb[k]); }
-        re = d1; d1 = a; im = b;   // path A one sample later lines up with path B
+        double a = x, b = x;
+        for (int k = 0; k < n; ++k) { a = ap(a, a2A[k], xa[k], ya[k]); b = ap(b, a2B[k], xb[k], yb[k]); }
+        re = (float)d1; d1 = a; im = (float)b;   // path A one sample later lines up with path B
     }
 };
 
@@ -637,33 +827,45 @@ struct Hilbert {
 //   MODE   x: sinh of the plain signal (sharpens peaks; on chords its new notes go
 //          up AND down)   z: sinh of the complex signal (new notes mostly above)
 //   A      the drive: how big z is (small = nearly clean, big = bright)
+//   SERIES which series: 0 sinh z = z + z^3/3! + z^5/5! ... (ODD harmonics only), 1 cosh z - 1 = z^2/2! + z^4/4! + ... (EVEN harmonics
+//          only, no DC: the constant term is left out), 2 e^z - 1 = z + z^2/2! + z^3/3! ... (all of them). For one note all three are the
+//          same kind of thing; for two notes sinh adds only 3rd-order sums (2 f1 + f2), cosh and e^z add the 2nd-order sum f1 + f2 as well
+//          (a brighter, bell-like colour on chords). In z mode none of them ever makes a difference tone.
 //   HARM   how many terms of the series are kept: 1 = clean, 2 = up to the 3rd
-//          harmonic, ... 8 = up to the 15th. The maths sets their sizes; this caps them.
+//          harmonic, ... 8 = up to the 15th (the "all" series: up to the 16th). The maths sets their sizes; this caps them.
 //   TAME   0 raw, 1 the size of z is squeezed by tanh first: no explosion, less of
 //          the "whale" pulse that chords make (strings beating against each other)
 //   MIX, LEVEL; the output is kept at the input's loudness (LevelMatch), LEVEL from there.
 // Runs 4x oversampled. Chords burp by nature (see the guide); single notes stay clean.
 struct SinhZ {
     bool force = false;
-    float on = 0, mode = 1, drive = 3.0f, harm = 8, tame = 1, mix = 1.0f, level = 1.0f;
+    float on = 0, mode = 1, drive = 3.0f, harm = 8, tame = 1, mix = 1.0f, level = 1.0f, type = 0;
     // Fast path: the phase splitter runs at the guitar's own rate (a quarter of the work); the two parts (re, im)
     // are each upsampled 4x, and the 4 high-rate values of one guitar sample are shaped together in one SSE
     // register (4 lanes). No block is gathered: each sample goes straight through (a few samples of delay).
-    aa::OversamplerN osRe, osIm; Hilbert hb; LevelMatch lm; double sr = 48000;
-    void init(double s) { sr = s; osRe.init(4, 100.0, true); osIm.init(4, 100.0, true); reset(); }
+    aa::OversamplerN osRe, osIm; Hilbert hb; LevelMatch lm; double sr = 48000; int fac = 4;
+    // 4x up to 88.2 kHz, 2x up to 176.4 kHz, none above: the shaper's lanes beyond `fac` stay at zero (sinh(0) = 0)
+    void init(double s) { sr = s; fac = s < 88200.0 ? 4 : (s < 176400.0 ? 2 : 1); osRe.init(fac, 100.0, true); osIm.init(fac, 100.0, true); hb.init(s); reset(); }
     void reset() { osRe.reset(); osIm.reset(); hb.reset(); lm.init(sr, 1.0f); }
     void process(float* b, size_t n) {
         if (on < 0.5f && !force) return;
         const int terms = std::clamp((int)std::lround(harm), 1, 8);
         const float g = std::max(0.05f, drive), tm = std::clamp(tame, 0.0f, 1.0f);
-        float norm = 0, p = g;                                       // the series at |z| = 1: a full-size note peaks near 1
-        for (int k = 1; k <= terms; ++k) { norm += p; p *= g * g / (float)((2 * k) * (2 * k + 1)); }
+        const int ty = std::clamp((int)std::lround(type), 0, 2);       // 0 odd (sinh), 1 even (cosh - 1), 2 all (e^z - 1)
+        // the series' own size at |z| = g (a full-size note peaks near 1 after dividing by it), and the multiplier that turns
+        // term k into term k+1:  odd z^(2k+1)/(2k+1)!, even z^(2k)/(2k)!, all z^k/k!  (the last runs twice as many terms)
+        const int count = ty == 2 ? 2 * terms : terms;
+        float norm = 0, p = ty == 1 ? 0.5f * g * g : g;
+        for (int k = 1; k <= count; ++k) {
+            norm += p;
+            p *= ty == 0 ? g * g / (float)((2 * k) * (2 * k + 1)) : ty == 1 ? g * g / (float)((2 * k + 1) * (2 * k + 2)) : g / (float)(k + 1);
+        }
         const bool cplx = mode > 0.5f;
         const __m128 vg = _mm_set1_ps(g), vtm = _mm_set1_ps(tm), v1tm = _mm_set1_ps(1.0f - tm), v27 = _mm_set1_ps(27.0f), v9 = _mm_set1_ps(9.0f);
         const __m128 vtiny = _mm_set1_ps(1e-9f), vone = _mm_set1_ps(1.0f), vtwo = _mm_set1_ps(2.0f), vinvN = _mm_set1_ps(1.0f / norm);
-        __m128 vc[8];
-        for (int k = 1; k < 8; ++k) vc[k] = _mm_set1_ps(1.0f / (float)((2 * k) * (2 * k + 1)));
-        alignas(16) float ur[4], ui[4] = { 0, 0, 0, 0 }, yo[4];
+        __m128 vc[16];
+        for (int k = 1; k < 16; ++k) vc[k] = _mm_set1_ps(ty == 0 ? 1.0f / (float)((2 * k) * (2 * k + 1)) : ty == 1 ? 1.0f / (float)((2 * k + 1) * (2 * k + 2)) : 1.0f / (float)(k + 1));
+        alignas(16) float ur[4] = { 0, 0, 0, 0 }, ui[4] = { 0, 0, 0, 0 }, yo[4] = { 0, 0, 0, 0 };
         for (size_t i = 0; i < n; ++i) {
             const float x = 0.5f * (b[2 * i] + b[2 * i + 1]);
             float re = x, im = 0.0f;
@@ -684,10 +886,12 @@ struct SinhZ {
             }
             r = _mm_mul_ps(r, vg); q = _mm_mul_ps(q, vg);
             const __m128 w2r = _mm_sub_ps(_mm_mul_ps(r, r), _mm_mul_ps(q, q)), w2i = _mm_mul_ps(vtwo, _mm_mul_ps(r, q));
-            __m128 pr = r, pi = q, sum = r;
-            for (int k = 1; k < terms; ++k) {   // the next odd term: times z^2 / ((2k)(2k+1))
-                const __m128 nr = _mm_mul_ps(_mm_sub_ps(_mm_mul_ps(pr, w2r), _mm_mul_ps(pi, w2i)), vc[k]);
-                const __m128 ni = _mm_mul_ps(_mm_add_ps(_mm_mul_ps(pr, w2i), _mm_mul_ps(pi, w2r)), vc[k]);
+            // the first term and the multiplier of the series: odd z and z^2, even z^2/2 and z^2, all z and z
+            const __m128 mr = ty == 2 ? r : w2r, mi = ty == 2 ? q : w2i;
+            __m128 pr = ty == 1 ? _mm_mul_ps(w2r, _mm_set1_ps(0.5f)) : r, pi = ty == 1 ? _mm_mul_ps(w2i, _mm_set1_ps(0.5f)) : q, sum = pr;
+            for (int k = 1; k < count; ++k) {   // the next term: times z^2 / ((2k)(2k+1)), z^2 / ((2k+1)(2k+2)) or z / (k+1)
+                const __m128 nr = _mm_mul_ps(_mm_sub_ps(_mm_mul_ps(pr, mr), _mm_mul_ps(pi, mi)), vc[k]);
+                const __m128 ni = _mm_mul_ps(_mm_add_ps(_mm_mul_ps(pr, mi), _mm_mul_ps(pi, mr)), vc[k]);
                 pr = nr; pi = ni; sum = _mm_add_ps(sum, pr);
             }
             _mm_store_ps(yo, _mm_mul_ps(sum, vinvN));
@@ -723,6 +927,7 @@ struct Doppler {
     std::vector<float> line, cap; int w = 0, capLen = 0, capPos = 0; float ph = 0;
     bool wasPressed = false; int state = 0;
    double t = 0; float dist = 0; OnePole lpL; float lpZ = 0;
+    int tick = 0; float gainC = 1, airA = 1;   // loudness and air coefficients: re-derived every 16 samples (the distance moves slowly)
     bool busy() const { return state != 0; }   // still travelling: the host keeps it running after the switch goes off
     // state: 0 idle, 1 capturing (capture modes), 2 travelling, 3 holding near (hold modes), 4 leaving (hold modes)
     void init(double s) { sr = s; line.assign((size_t)(s * 1.0) + 8, 0.0f); cap.assign((size_t)(s * 2.0) + 8, 0.0f); reset(); }
@@ -769,19 +974,30 @@ struct Doppler {
             // what travels: the held slice, or your live playing
             const float src = capture ? (state >= 2 ? frozen() : 0.0f) : x;
             line[(size_t)w] = src;
-            const float d = std::clamp(dist / 343.0f * (float)sr, 1.0f, maxDelay);
+            // What you hear NOW left the source tau ago, where tau = r(t - tau) / c: the exact retarded time. For a source moving
+            // straight along its road at V the equation is a quadratic: (c^2 - V^2) tau^2 - 2 A V tau - (N^2 + A^2) = 0, A = where it is
+            // now along the road. (The shortcut tau = r(t) / c gives the pitch 1 + V/c, which is 24 cents flat at 40 m/s: the true Doppler
+            // shift of a moving source is c / (c - V).) Loudness, air and the side belong to where it WAS when it made the sound.
+            float tau = dist / 343.0f, rE = dist, alongE = (state == 0) ? 0.0f : (run - V * (float)t);
+            if (state == 2 || state == 4) {
+                const double c = 343.0, A = (double)run - (double)V * t, c2v2 = c * c - (double)V * V;
+                const double tt = (A * V + std::sqrt(A * A * (double)V * V + c2v2 * ((double)N * N + A * A))) / c2v2;
+                tau = (float)tt; alongE = (float)(A + (double)V * tt); rE = (float)(c * tt);
+            }
+            const float d = std::clamp(tau * (float)sr, 1.0f, maxDelay);
             float y = readRing(line, w, d);
             w = (w + 1) % (int)line.size();
-            // loudness: 1 when passing at NEAR, falling as 1/distance, fading to nothing at FAR
-            const float gain = N / std::max(dist, N) * std::clamp((F - dist) / (0.25f * F) + 0.0f, 0.0f, 1.0f);
-            // air: far = darker (a one-pole lowpass from ~16 kHz near to ~900 Hz far)
-            const float k = std::clamp((dist - N) / (F - N), 0.0f, 1.0f) * air;
-            const float fc = 16000.0f * std::pow(900.0f / 16000.0f, k);
-            const float a = 1.0f - std::exp(-2.0f * kPi * fc / (float)sr);
-            lpZ += a * (y - lpZ); y = lpZ * gain;
+            if ((tick++ & 15) == 0) {
+                // loudness: 1 when passing at NEAR, falling as 1/distance, fading to nothing at FAR
+                gainC = N / std::max(rE, N) * std::clamp((F - rE) / (0.25f * F) + 0.0f, 0.0f, 1.0f);
+                // air: far = darker (a one-pole lowpass from ~16 kHz near to ~900 Hz far)
+                const float k = std::clamp((rE - N) / (F - N), 0.0f, 1.0f) * air;
+                const float fc = 16000.0f * std::pow(900.0f / 16000.0f, k);
+                airA = 1.0f - std::exp(-2.0f * kPi * fc / (float)sr);
+            }
+            lpZ += airA * (y - lpZ); y = lpZ * gainC;
             // the side: from the left while coming, to the right while leaving
-            const float along = (state == 0) ? 0.0f : (run - V * (float)t);
-            const float pan = std::clamp(-along / std::max(dist, 0.1f), -1.0f, 1.0f);
+            const float pan = std::clamp(-alongE / std::max(rE, 0.1f), -1.0f, 1.0f);
             const float gl = std::sqrt(0.5f * (1.0f - pan)), gr = std::sqrt(0.5f * (1.0f + pan));
             float L, R;
             if (capture) { L = b[2 * i] + y * gl * mix * 1.4142f; R = b[2 * i + 1] + y * gr * mix * 1.4142f; }

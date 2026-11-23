@@ -73,6 +73,7 @@ public:
     std::atomic<int>        m_bridgeQuality{ 12 };    // converter zero-crossings: 6 / 12 / 24
     std::atomic<bool>       m_bridgeAlwaysOn{ false };// false: plain copy while rates match and no drift is seen
     std::atomic<double>     m_marginMs{ 2.0 };        // bus jitter headroom
+    std::atomic<double>     m_packetsAhead{ 2.0 };    // input packets kept in hand: 1.0 (least delay, riskiest) .. 4.0; 2.0 = safe
     std::atomic<bool>       m_rawMode{ true };        // ask Windows to skip all signal processing (RAW)
     std::string             m_deviceSelector = "auto";
     std::atomic<bool>       m_openUi{ false };

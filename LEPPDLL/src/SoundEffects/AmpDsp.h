@@ -29,6 +29,14 @@ struct Biquad {
         z2 = b2 * x - a2 * y;
         return (float)y;
     }
+    // The same filter staying in double: a cascade of these converts float <-> double once, not once per stage (each conversion
+    // is a few cycles of latency inside the filter's feedback, and each float rounding between stages is a little noise).
+    inline double processD(double x) {
+        const double y = b0 * x + z1;
+        z1 = b1 * x + z2 - a1 * y;
+        z2 = b2 * x - a2 * y;
+        return y;
+    }
     inline void reset() { z1 = z2 = 0.0; }
     // New coefficients, the same memory: a knob move does not restart the filter (that clicked).
     inline void setCoefs(const Biquad& n) { b0 = n.b0; b1 = n.b1; b2 = n.b2; a1 = n.a1; a2 = n.a2; }
@@ -245,6 +253,7 @@ struct CombBank8 {
     std::vector<float> mem;            // all eight delay lines, back to back
     alignas(32) int   base[8] = {}, size[8] = {}, pos[8] = {};
     alignas(32) float store[8] = {};
+    alignas(32) float fbv[8] = { 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f };   // one feedback per comb
     float feedback = 0.5f, damp1 = 0.5f, damp2 = 0.5f;
 
     void setSizes(const int* n) {
@@ -252,7 +261,13 @@ struct CombBank8 {
         for (int c = 0; c < 8; ++c) { size[c] = std::max(1, n[c]); base[c] = total; total += size[c]; pos[c] = 0; store[c] = 0.f; }
         mem.assign((size_t)total, 0.f);
     }
-    void setParams(float fb, float d) { feedback = fb; damp1 = d; damp2 = 1.f - d; }
+    void setParams(float fb, float d) { feedback = fb; for (int c = 0; c < 8; ++c) fbv[c] = fb; damp1 = d; damp2 = 1.f - d; }
+    // Reverberation time from the comb's own length: after t seconds a comb of L samples has looped t*fs/L times, each at gain g,
+    // and -60 dB is g^(t fs / L) = 10^-3  =>  g = 10^(-3 L / (rt60 fs)). Every comb then decays at the SAME rate (Schroeder 1962).
+    void setRt60(float rt60Seconds, float fs, float d) {
+        for (int c = 0; c < 8; ++c) fbv[c] = std::min(0.9995f, std::pow(10.0f, -3.0f * (float)size[c] / (std::max(0.05f, rt60Seconds) * fs)));
+        feedback = fbv[0]; damp1 = d; damp2 = 1.f - d;
+    }
     void reset() { std::fill(mem.begin(), mem.end(), 0.f); for (int c = 0; c < 8; ++c) { pos[c] = 0; store[c] = 0.f; } }
 
     inline float process(float x) {
@@ -267,7 +282,7 @@ struct CombBank8 {
         __m256 st = _mm256_load_ps(store);
         st = flush(_mm256_add_ps(_mm256_mul_ps(y, _mm256_set1_ps(damp2)), _mm256_mul_ps(st, _mm256_set1_ps(damp1))));
         _mm256_store_ps(store, st);
-        const __m256 w = flush(_mm256_add_ps(_mm256_set1_ps(x), _mm256_mul_ps(st, _mm256_set1_ps(feedback))));
+        const __m256 w = flush(_mm256_add_ps(_mm256_set1_ps(x), _mm256_mul_ps(st, _mm256_load_ps(fbv))));
         alignas(32) float wv[8], yv[8];
         _mm256_store_ps(wv, w);
         _mm256_store_ps(yv, y);
@@ -284,7 +299,7 @@ struct CombBank8 {
             float& cell = mem[(size_t)(base[c] + pos[c])];
             const float y = cell;
             store[c] = ampFlush(y * damp2 + store[c] * damp1);
-            cell = ampFlush(x + store[c] * feedback);
+            cell = ampFlush(x + store[c] * fbv[c]);
             if (++pos[c] >= size[c]) pos[c] = 0;
             sum += y;
         }
