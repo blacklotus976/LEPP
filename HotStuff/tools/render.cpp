@@ -93,7 +93,7 @@ int main(int argc, char** argv) {
         return 2;
     }
     std::string evPath = argv[1], which = argv[2], out = argv[3]; std::vector<std::string> inPaths;
-    Mode mode = Mode::B_FullTract; double f0 = 110; float len = 14.5f; bool dry = false; float character = 0.7f; float wetAmt = 0.7f; bool repluck = false; float drive = 0.f;
+    Mode mode = Mode::B_FullTract; double f0 = 110; float len = 14.5f; bool dry = false; float character = 0.85f; float wetAmt = 1.0f; bool repluck = false; float drive = 0.f; float folds = 0.3f; float foldQ = -1, foldLow = -1, foldChink = -1; float wordInert = -1, wordZ = -1, wordPs = -1, wordBreath = -1; float wordSustain = -1; std::string dumpPoses; float wordAir = -1, wordLevel = -1; float micCm = -1; float foldRest = -1, foldSwing = -1, foldSoft = -1; bool naturalT = true; std::string voicePath; bool glottisOn = false; float whistle = 0.f; float pharynx = -1.f, mouthW = 1.f; float sing = 0.f; float topHz = 7000.f; float gainDb = 0.f; float wander = -1.f; 
     for (int i = 4; i < argc; ++i) {
         std::string a = argv[i];
         if (a == "--in" && i + 1 < argc) inPaths.push_back(argv[++i]);   // repeat --in to play a chord
@@ -105,6 +105,31 @@ int main(int argc, char** argv) {
         else if (a == "--speak" && i + 1 < argc) wetAmt = (float)std::atof(argv[++i]);
         else if (a == "--drive" && i + 1 < argc) drive = (float)std::atof(argv[++i]);
         else if (a == "--char" && i + 1 < argc) character = (float)std::atof(argv[++i]);
+        else if (a == "--top" && i + 1 < argc) topHz = (float)std::atof(argv[++i]);
+        else if (a == "--gain" && i + 1 < argc) gainDb = (float)std::atof(argv[++i]);
+        else if (a == "--sing" && i + 1 < argc) sing = (float)std::atof(argv[++i]);
+        else if (a == "--pharynx" && i + 1 < argc) pharynx = (float)std::atof(argv[++i]);
+        else if (a == "--mouthw" && i + 1 < argc) mouthW = (float)std::atof(argv[++i]);
+        else if (a == "--voice" && i + 1 < argc) voicePath = argv[++i];
+        else if (a == "--whistle" && i + 1 < argc) whistle = (float)std::atof(argv[++i]);
+        else if (a == "--glottis") glottisOn = true;
+        else if (a == "--no-natural-timing") naturalT = false;
+        else if (a == "--fold-rest" && i + 1 < argc) foldRest = (float)std::atof(argv[++i]);
+        else if (a == "--fold-swing" && i + 1 < argc) foldSwing = (float)std::atof(argv[++i]);
+        else if (a == "--fold-soft" && i + 1 < argc) foldSoft = (float)std::atof(argv[++i]);
+        else if (a == "--fold-chink" && i + 1 < argc) foldChink = (float)std::atof(argv[++i]);
+        else if (a == "--fold-q" && i + 1 < argc) foldQ = (float)std::atof(argv[++i]);
+        else if (a == "--fold-low" && i + 1 < argc) foldLow = (float)std::atof(argv[++i]);
+        else if (a == "--mic" && i + 1 < argc) micCm = (float)std::atof(argv[++i]);
+        else if (a == "--word-air" && i + 1 < argc) wordAir = (float)std::atof(argv[++i]);
+        else if (a == "--word-level" && i + 1 < argc) wordLevel = (float)std::atof(argv[++i]);
+        else if (a == "--dump-poses" && i + 1 < argc) dumpPoses = argv[++i];
+        else if (a == "--word-sustain" && i + 1 < argc) wordSustain = (float)std::atof(argv[++i]);
+        else if (a == "--word-inert" && i + 1 < argc) wordInert = (float)std::atof(argv[++i]);
+        else if (a == "--word-z" && i + 1 < argc) wordZ = (float)std::atof(argv[++i]);
+        else if (a == "--word-ps" && i + 1 < argc) wordPs = (float)std::atof(argv[++i]);
+        else if (a == "--word-breath" && i + 1 < argc) wordBreath = (float)std::atof(argv[++i]);
+        else if (a == "--folds" && i + 1 < argc) folds = (float)std::atof(argv[++i]);
     }
     EventLibrary lib = loadLibrary(evPath);
     for (auto& e : lib.errors) std::fprintf(stderr, "%s\n", e.c_str());
@@ -124,13 +149,21 @@ int main(int argc, char** argv) {
     }
 
     Engine eng;
-    Settings s; s.mode = mode; s.body.lengthCm = len; s.autoNext = false; s.character = character; s.wet = wetAmt;
+    Settings s; s.mode = mode; s.body.lengthCm = len; s.autoNext = false; s.character = character; s.wet = wetAmt; s.folds = folds; if (wordInert >= 0) s.wordInertance = wordInert; if (wordZ >= 0) s.wordLoadZ = wordZ; if (wordPs >= 0) s.wordPs = wordPs; if (wordBreath >= 0) s.wordBreath = wordBreath; if (wordSustain >= 0) s.wordSustain = wordSustain; if (wordAir >= 0) s.wordAir = wordAir; if (wordLevel >= 0) s.wordLevel = wordLevel; if (micCm >= 0) s.micCm = micCm;  s.naturalTiming = naturalT; if (pharynx > 0.f) s.body.pharynxFraction = pharynx; s.body.mouthWidth = mouthW; s.sing = sing; s.topHz = topHz; s.outputGainDb = gainDb;
+    if (!voicePath.empty()) {
+        std::string err; auto v = loadVoiceProfile(voicePath, &err);
+        if (!v) { std::fprintf(stderr, "%s\n", err.c_str()); return 1; }
+        useVoice(s, v);
+    }
+    if (glottisOn) s.glottis = true; s.whistle = whistle;
+    if (foldRest >= 0) s.foldRest = foldRest; if (foldSwing >= 0) s.foldSwing = foldSwing; if (foldSoft >= 0) s.foldSoft = foldSoft; if (foldChink >= 0) s.foldChink = foldChink; if (foldQ > 0) s.foldQ = foldQ; if (foldLow >= 0) s.foldLowHz = foldLow;
     eng.setSettings(s);
     eng.prepare(rate);
     auto shared = std::make_shared<EventLibrary>(lib);
     eng.setLibrary(shared);
 
     std::vector<float> outAll, dryAll;
+    FILE* poseLog = dumpPoses.empty() ? nullptr : std::fopen(dumpPoses.c_str(), "w");   // tools/pose_clusters.py
     size_t pos = 0;
     for (int k : order) {
         const Event& e = lib.events[k];
@@ -154,11 +187,13 @@ int main(int argc, char** argv) {
         for (size_t i = 0; i < in.size(); i += 128) {
             if (i == 0) eng.pedal();
             eng.process(in.data() + i, o.data() + i, std::min<size_t>(128, in.size() - i));
+            if (poseLog) { const Pose pz = eng.view().pose; for (int a = 0; a < ART_COUNT; ++a) std::fprintf(poseLog, "%.4f ", pz[a]); std::fprintf(poseLog, "\n"); }
         }
         outAll.insert(outAll.end(), o.begin(), o.end());
         dryAll.insert(dryAll.end(), in.begin(), in.end());
         std::printf("%-18s %5.0f ms  %s\n", e.name.c_str(), e.durationMs, e.sourceText.c_str());
     }
+    if (poseLog) std::fclose(poseLog);
     writeWav(out, outAll, rate);
     if (dry) { std::string d = out.substr(0, out.size() - 4) + "_dry.wav"; writeWav(d, dryAll, rate); }
     std::printf("wrote %s (%.1f s, mode %c)\n", out.c_str(), outAll.size() / (double)rate, mode == Mode::A_Mouth ? 'A' : 'B');

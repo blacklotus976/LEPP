@@ -19,6 +19,10 @@
 #include "dr_wav.h"
 #include "Looper.h"
 #include "WavFormat.h"
+#include "Recording/LookaheadLimiter.h"
+#include "Recording/InputClock.h"
+#include "LiveClockBridge.h"
+#include "Studio.h"
 
 
 // #if USE_SYNTHESIS_ENGINE != 3
@@ -132,6 +136,15 @@ public:
 
     void render(float* outputBuffer, unsigned long frameCount);
 
+    // Health of the audio thread, for the UI. load: render time / block length
+    // (1.0 = out of time). takePeaks() reads and resets the peaks.
+    float loadAverage() const { return m_load.load(std::memory_order_relaxed); }
+    float takeLoadPeak() { return m_loadPeak.exchange(0.0f, std::memory_order_relaxed); }
+    uint64_t overruns() const { return m_overruns.load(std::memory_order_relaxed); }
+    uint64_t lockMisses() const { return m_lockMisses.load(std::memory_order_relaxed); }
+    float takeLimiterGain() { return m_limMin.exchange(1.0f, std::memory_order_relaxed); }
+    bool channelFxSkipped() const { return m_channelFxSkipped.load(std::memory_order_relaxed); }
+
     // ── Engine-level default recording (WAV + a parallel note-events TXT) ──
     // Lives here, not in GameEngine, so any orchestrator that owns a bridge
     // (the old GameEngine/VisualTest demo, or the new control panel) gets it
@@ -152,6 +165,45 @@ public:
     }
     void stopRecording();
     bool isRecording() const { return m_recording.load(std::memory_order_relaxed); }
+
+    // ── Takes (the Recording screen) ───────────────────────────────────────
+    // Same session WAV as startRecording(format), plus:
+    //   armFrame : nothing is written before this output frame (a count-in);
+    //              -1 = start with the next block. Sample-accurate.
+    //   stems    : every group's own track (pre-fader, post-effects) is
+    //              written next to the mix as <stamp>_stem<N>_<name>.wav.
+    bool startTake(lepp_rec::SampleFormat format, long long armFrame, bool stems);
+    // Frames still to go before the armed take really starts (0 = recording).
+    long long framesUntilTakeStarts() const {
+        const long long a = m_recordArmFrame.load(std::memory_order_relaxed);
+        const long long now = m_globalSampleCounter.load(std::memory_order_relaxed);
+        return (isRecording() && a > now) ? a - now : 0;
+    }
+    const std::string& lastTakeStamp() const { return m_recordStamp; }
+    long long currentFrame() const { return m_globalSampleCounter.load(std::memory_order_relaxed); }
+
+    // ── Engine groups / studio (all OWNED by the Runtime, borrowed here) ───
+    // The main engine (+ its effect chain) is group 0, mixed through
+    // `mainMix`. Each extra group is its own bridge (its own engine, note
+    // queue and effect chain) rendered and mixed in after it. Taking
+    // engineMutex in these setters means: once they return, no block of
+    // THIS bridge still uses the old pointers.
+    struct Group { CoreSynthesisBridge* bridge; lepp_rec::GroupMix* mix; };
+    void setGroups(lepp_rec::GroupMix* mainMix, std::vector<Group> groups) {
+        {   // swap, never copy, under the lock; the old list is freed after it
+            std::lock_guard<std::mutex> lock(engineMutex);
+            m_mainMix = mainMix;
+            m_groups.swap(groups);
+        }
+    }
+    void setMetronome(lepp_rec::Metronome* m) { std::lock_guard<std::mutex> lock(engineMutex); m_metronome = m; }
+    void setTakePlayer(lepp_rec::TakePlayer* p) { std::lock_guard<std::mutex> lock(engineMutex); m_takePlayer = p; }
+    // The in-RAM take (mix + every group, see Studio.h TakeRecorder).
+    void setTakeRecorder(lepp_rec::TakeRecorder* r) { std::lock_guard<std::mutex> lock(engineMutex); m_takeRec = r; }
+    // A GROUP bridge logs its notes into its own strip's RAM track.
+    void setOwnMix(lepp_rec::GroupMix* m) { std::lock_guard<std::mutex> lock(engineMutex); m_ownMix = m; }
+    // Waits out the block in flight (after this, no block is inside a capture).
+    void syncWithAudio() { std::lock_guard<std::mutex> lock(engineMutex); }
 
     // IAudioAPI::getEngine() forwards here so callers (the control panel, for
     // channel count / mute / pause) can reach the live engine without the
@@ -175,6 +227,32 @@ public:
     int sampleRate() const { return m_sampleRate; }
 
 private:
+    void renderLocked(float* outputBuffer, unsigned long frameCount);
+    void renderEngine(float* outputBuffer, unsigned long frameCount);   // the engine on ITS clock (the input card's)
+    // The one clock correction, at the very end (see InputClock.h).
+    LiveClockBridge m_outConvL, m_outConvR;
+    DriftController m_outDrift;
+    std::vector<float> m_engBuf, m_convInL, m_convInR, m_convOutL, m_convOutR;
+    int m_outConvRate = 0, m_lastOwner = 0;
+    uint64_t m_lastPulls = 0;
+    int m_ownerQuiet = 0, m_cardQuiet = 1000, m_busQuiet = 1000;
+    uint64_t m_lastCardAlive = 0, m_lastBusAlive = 0;
+public:
+    double outputDriftPpm() const { return m_outPpm.load(std::memory_order_relaxed); }
+    int clockOwner() const { return m_lastOwner; }   // 0 = output keeps time, 1 = card input, 2 = guitar bus
+private:
+    std::atomic<double> m_outPpm{ 0.0 };
+    void limitMaster(float* out, unsigned long frameCount);
+    std::atomic<float> m_load{0.0f}, m_loadPeak{0.0f}, m_limMin{1.0f};
+    std::atomic<uint64_t> m_overruns{0}, m_lockMisses{0};
+    std::atomic<bool> m_channelFxSkipped{false};
+    float m_limGain = 1.0f;
+    lepp_rec::LookaheadLimiter m_lim;   // audio thread only (limitMaster runs outside engineMutex)
+    int m_limRate = 0;
+    float m_lastOut[2] = { 0.0f, 0.0f };   // the last sample sent, for a fade instead of a step
+    std::chrono::steady_clock::time_point m_lastStart{};
+    double m_lastBlockSec = 0.0;
+    bool m_lastStartValid = false;
     std::unique_ptr<IMusicEngine> activeEngine;
     // Held by render() for its block, and briefly by swap/effect edits. Note
     // events do NOT take it any more (see the command ring below), so a UI/
@@ -213,6 +291,7 @@ private:
     void applyNoteCommand(const NoteCmd& c);        // caller holds engineMutex
 
     std::atomic<bool> m_recording{false};
+    size_t m_recordGap = 0;            // audio thread: dropped samples still to write as silence
     std::mutex m_recordMutex;          // guards m_wavWriter only -- never taken by render()
     drwav m_wavWriter{};
     std::string m_currentWavPath;
@@ -291,6 +370,34 @@ private:
         std::unique_ptr<ISoundEffect> fx;
     };
     std::vector<EffectEntry> effects;
+
+    // Studio (see setGroups()). m_groupScratch is sized once in the
+    // constructor: the audio thread never allocates for a group.
+    lepp_rec::GroupMix* m_mainMix = nullptr;
+    std::vector<Group> m_groups;
+    lepp_rec::Metronome* m_metronome = nullptr;
+    lepp_rec::TakePlayer* m_takePlayer = nullptr;
+    lepp_rec::TakeRecorder* m_takeRec = nullptr;
+    void attachDeck(IMusicEngine& engine);
+    void detachDeck(IMusicEngine& engine);
+    std::vector<float> m_cardScratch = std::vector<float>(1u << 16, 0.0f);   // 32k stereo frames: no real block is longer
+    void cardScratchTooSmall(unsigned long) {}                               // such a block simply carries no card input
+    lepp_rec::GroupMix* m_ownMix = nullptr;
+    static constexpr size_t kGroupChunk = 4096;
+    std::vector<float> m_groupScratch = std::vector<float>(kGroupChunk * 2);
+    std::atomic<long long> m_recordArmFrame{-1};
+    bool m_takeStems = false;
+    void mixGroups(float* out, unsigned long frameCount, long long recOffset, long long takeOffset);
+
+    // Per-channel effects (stages with a channelIndex): the engine renders
+    // its channels apart into m_split, each channel runs its own stages, the
+    // channels are summed, then the group's ordinary stages run on the sum.
+    static constexpr int    kMaxSplitChannels = 32;
+    static constexpr size_t kSplitChunk = 2048;
+    std::vector<float> m_split = std::vector<float>((size_t)kMaxSplitChannels * kSplitChunk * 2);
+    bool m_hasChannelFx = false;            // guarded by engineMutex
+    void refreshChannelFx() { m_hasChannelFx = false; for (auto& e : effects) if (e.channelIndex) m_hasChannelFx = true; }
+    bool renderSplit(float* out, unsigned long frameCount, long long blockStart);
     std::atomic<size_t> m_nextEffectStageId{1};
     int m_sampleRate = SAMPLE_RATE;
     void buildEffectChain(const std::map<std::string, std::string>& synth_params);

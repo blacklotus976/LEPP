@@ -19,6 +19,14 @@
 #include "Looper.h"
 #include "WavFormat.h"
 #include "AmpEffect.h"
+#include "CoreSynthesisBridge.h"
+#include "ENGINES_PARAMS.h"
+#include "Studio.h"
+#include "EqEffect.h"
+#include "MidiDeck.h"
+#include <tlhelp32.h>
+#include <map>
+#include <memory>
 
 using lepp_rec::Looper;
 static int g_fail = 0;
@@ -384,11 +392,482 @@ static void testHalfBand() {
     }
 }
 
+// ── Engine groups, armed takes, stems, metronome, take playback ───────────
+// A constant-output engine makes every expected sample exact.
+class ConstEngine : public IMusicEngine {
+public:
+    explicit ConstEngine(float v) : m_v(v) {}
+    bool init(const std::map<std::string, std::string>&) override { return true; }
+    bool noteOn(const std::string&, std::optional<double>) override { return true; }
+    void noteOff(const std::string&) override {}
+    void renderBuffer(float* out, size_t frames, long long) override { for (size_t i = 0; i < frames * 2; ++i) out[i] = m_v; }
+    void shutdown() override {}
+    int getChannelCount() const override { return 1; }
+    std::string getChannelName(int) const override { return "const"; }
+    void setChannelPreset(int, int) override {}
+    int getChannelPreset(int) const override { return 0; }
+    void setChannelVolume(int, float) override {}
+    float getChannelVolume(int) const override { return 1.0f; }
+    void setChannelMute(int, bool) override {}
+    bool getChannelMute(int) const override { return false; }
+private:
+    float m_v;
+};
+
+static std::vector<float> readWav(const std::string& path, unsigned& ch) {
+    unsigned rate = 0; drwav_uint64 n = 0;
+    float* d = drwav_open_file_and_read_pcm_frames_f32(path.c_str(), &ch, &rate, &n, nullptr);
+    std::vector<float> v;
+    if (d) { v.assign(d, d + n * ch); drwav_free(d, nullptr); }
+    return v;
+}
+
+static void testStudio() {
+    std::printf("\n[studio: engine groups, armed take, stems, metronome, take playback]\n");
+    namespace fs = std::filesystem;
+    const fs::path dir = fs::temp_directory_path() / "lepp_studio_test";
+    fs::remove_all(dir); fs::create_directories(dir);
+    RECORDING_STORING_FOLDER = dir.string() + "\\";
+    NOTES_RECORDING_STORING_FOLDER = dir.string() + "\\";
+
+    const std::map<std::string, std::string> params = {{"sample_rate", std::to_string(SR)}};
+    CoreSynthesisBridge mainB, pianoB;
+    mainB.init(std::make_unique<ConstEngine>(0.1f), params);
+    pianoB.init(std::make_unique<ConstEngine>(0.2f), params);
+    lepp_rec::GroupMix mainMix, pianoMix;
+    mainMix.name = "guitar"; pianoMix.name = "piano";
+    mainB.setGroups(&mainMix, {{&pianoB, &pianoMix}});
+
+    std::vector<float> buf(10000 * 2);
+    auto render = [&](unsigned long frames) { mainB.render(buf.data(), frames); };
+    auto all = [&](unsigned long frames, float v) {
+        for (size_t i = 0; i < frames * 2; ++i) if (std::fabs(buf[i] - v) > 1e-5f) return false;
+        return true;
+    };
+
+    render(BLOCK); render(BLOCK);   // the master limiter looks 1.5 ms ahead: the first block starts with that delay
+    CHECK(all(BLOCK, 0.3f), "two groups play together: 0.1 + 0.2 = %.3f", buf[0]);
+    render(10000);
+    CHECK(all(10000, 0.3f), "a block larger than the group chunk (10000 frames) mixes completely");
+    // faders glide (~5 ms, no zipper noise): let each change settle before reading the level
+    auto settle = [&] { render(4000); };
+    pianoMix.mute.store(true); settle(); render(BLOCK);
+    CHECK(all(BLOCK, 0.1f), "mute on the piano group leaves the guitar (%.3f)", buf[0]);
+    pianoMix.mute.store(false); pianoMix.solo.store(true); settle(); render(BLOCK);
+    CHECK(all(BLOCK, 0.2f), "solo on the piano group silences the guitar (%.3f)", buf[0]);
+    pianoMix.solo.store(false);
+    mainMix.pan.store(-1.0f); settle(); render(BLOCK);
+    CHECK(std::fabs(buf[0] - (0.1f * 1.41421356f + 0.2f)) < 1e-4f && std::fabs(buf[1] - 0.2f) < 1e-4f,
+          "pan hard left: L %.4f R %.4f", buf[0], buf[1]);
+    mainMix.pan.store(0.0f); settle();
+
+    // Armed take: starts 1000 frames into the future, mid-block, with stems
+    // and the metronome running (the click must not reach any file).
+    lepp_rec::Metronome met;
+    met.enabled.store(true); met.bpm.store(240.0f); met.anchorFrame.store(mainB.currentFrame());
+    mainB.setMetronome(&met);
+    const long long arm = mainB.currentFrame() + 1000;
+    CHECK(mainB.startTake(lepp_rec::SampleFormat::Float32, arm, true), "take armed");
+    long long rendered = 0;
+    bool heardClick = false;
+    while (mainB.currentFrame() < arm + 48000) {
+        const long long before = mainB.currentFrame();
+        render(BLOCK);
+        for (int i = 0; i < BLOCK * 2; ++i) if (std::fabs(buf[i] - 0.3f) > 1e-3f) heardClick = true;
+        if (before + BLOCK > arm) rendered += std::min<long long>(BLOCK, before + BLOCK - arm);
+    }
+    const std::string stamp = mainB.lastTakeStamp();
+    mainB.stopRecording();
+    CHECK(heardClick, "the click is heard on the output");
+
+    std::string mixPath, stem1, stem2;
+    for (auto& e : fs::directory_iterator(dir)) {
+        const std::string n = e.path().filename().string();
+        if (n.rfind(stamp + "_recording", 0) == 0 && e.path().extension() == ".wav") mixPath = e.path().string();
+        if (n.rfind(stamp + "_stem1_guitar", 0) == 0) stem1 = e.path().string();
+        if (n.rfind(stamp + "_stem2_piano", 0) == 0) stem2 = e.path().string();
+    }
+    unsigned ch = 0;
+    auto mix = readWav(mixPath, ch);
+    CHECK(!mix.empty() && (long long)mix.size() / 2 == rendered, "mix starts exactly at the armed frame: %lld frames (expected %lld)",
+          (long long)mix.size() / 2, rendered);
+    bool clean = !mix.empty();
+    for (size_t i = 0; i < mix.size(); ++i) if (std::fabs(mix[i] - 0.3f) > 1e-6f) { clean = false; std::printf("        first wrong sample %zu of %zu: %.7f\n", i, mix.size(), mix[i]); break; }
+    CHECK(clean, "mix holds both groups and NO click");
+    auto s1 = readWav(stem1, ch), s2 = readWav(stem2, ch);
+    bool s1ok = s1.size() == mix.size(), s2ok = s2.size() == mix.size();
+    for (float s : s1) if (std::fabs(s - 0.1f) > 1e-6f) { s1ok = false; break; }
+    for (float s : s2) if (std::fabs(s - 0.2f) > 1e-6f) { s2ok = false; break; }
+    CHECK(s1ok, "stem 1 (guitar) is the guitar alone, same length (%zu samples)", s1.size());
+    CHECK(s2ok, "stem 2 (piano) is the piano alone, same length (%zu samples)", s2.size());
+
+    // Take playback adds the take on top of the live groups (and is not recorded).
+    met.enabled.store(false);
+    lepp_rec::TakePlayer player;
+    std::string err;
+    CHECK(player.loadFile(stem2, SR, err), "take loads for audition");
+    mainB.setTakePlayer(&player);
+    player.play();
+    render(BLOCK); render(BLOCK);
+    CHECK(all(BLOCK, 0.5f), "audition: live 0.3 + take 0.2 = %.3f", buf[0]);
+    player.stop();
+
+    // ── RAM takes: every stream captured into memory, armed mid-block ─────
+    pianoB.setOwnMix(&pianoMix);
+    lepp_rec::TakeRecorder rec;
+    mainB.setTakeRecorder(&rec);
+    auto startTake = [&](long long arm) {
+        rec.mix.start("Mix", SR); mainMix.ram.start("guitar", SR); pianoMix.ram.start("piano", SR);
+        rec.armFrame.store(arm); rec.active.store(true);
+    };
+    auto stopTake = [&]() {
+        rec.active.store(false); mainB.syncWithAudio();
+        return std::vector<std::shared_ptr<lepp_rec::Track>>{ rec.mix.stop(), mainMix.ram.stop(), pianoMix.ram.stop() };
+    };
+    auto constant = [](const lepp_rec::Track& t, float v) {
+        for (size_t i = 0; i < t.frames; ++i) if (std::fabs(t.sample(i, 0) - v) > 1e-6f || std::fabs(t.sample(i, 1) - v) > 1e-6f) return false;
+        return t.frames > 0;
+    };
+    long long ramArm = mainB.currentFrame() + 777;
+    startTake(ramArm);
+    long long expect = 0;
+    for (int b = 0; b < 200; ++b) {
+        const long long before = mainB.currentFrame();
+        if (b == 50) pianoB.noteOn("C4", 0.9f, 0, std::nullopt, {});
+        if (b == 60) pianoB.noteOff("C4", 0, {});
+        render(BLOCK);
+        if (before + BLOCK > ramArm) expect += std::min<long long>(BLOCK, before + BLOCK - ramArm);
+    }
+    auto take1 = stopTake();
+    CHECK(take1[0] && (long long)take1[0]->frames == expect, "RAM take starts at the armed frame: %zu frames (expected %lld)", take1[0] ? take1[0]->frames : 0, expect);
+    CHECK(constant(*take1[0], 0.3f) && constant(*take1[1], 0.1f) && constant(*take1[2], 0.2f),
+          "RAM take: Mix = both, guitar track = guitar only, piano track = piano only");
+    CHECK(take1[2]->notes.size() == 2 && take1[1]->notes.empty(), "the piano's notes are logged on the piano track only (%zu)", take1[2]->notes.size());
+    CHECK(take1[0]->finished.load() && take1[0]->frames == take1[1]->frames && take1[1]->frames == take1[2]->frames, "all streams equally long and frozen");
+    {
+        std::vector<float> mn(64), mx(64);
+        const int n = take1[0]->peaks(0, (long long)take1[0]->frames, 64, mn.data(), mx.data());
+        CHECK(n == 64 && std::fabs(mx[10] - 0.3f) < 1e-6f, "waveform peaks read from RAM (%.3f)", mx[10]);
+    }
+
+    // Overdub "alone": the base (take 1's piano) is heard but NOT in the new Mix.
+    player.setTracks({take1[2]});
+    player.intoMode.store(0);   // heard only
+    ramArm = mainB.currentFrame() + 300;
+    player.startAt(ramArm);
+    startTake(ramArm);
+    bool heardBase = false;
+    for (int b = 0; b < 40; ++b) { render(BLOCK); if (std::fabs(buf[2 * (BLOCK - 1)] - 0.5f) < 1e-5f) heardBase = true; }
+    auto alone = stopTake();
+    CHECK(heardBase && constant(*alone[0], 0.3f), "overdub ALONE: base heard (0.5 out), new Mix holds only the live 0.3");
+
+    // Overdub "with base": the new Mix contains it, from its first frame.
+    player.intoMode.store(1);   // every clip into the new Mix
+    ramArm = mainB.currentFrame() + 300;
+    player.startAt(ramArm);
+    startTake(ramArm);
+    for (int b = 0; b < 40; ++b) render(BLOCK);
+    auto with = stopTake();
+    CHECK(constant(*with[0], 0.5f) && constant(*with[2], 0.2f), "overdub WITH base: new Mix = live 0.3 + base 0.2; group tracks stay clean");
+    player.stop();
+    mainB.setTakeRecorder(nullptr);
+
+    mainB.setTakePlayer(nullptr);
+    mainB.setMetronome(nullptr);
+    mainB.setGroups(nullptr, {});
+    fs::remove_all(dir);
+}
+
+// ── Arrangement clips: offset, loop, mute, gain -- sample-exact ───────────
+// A clip whose sample k holds the value k+1 shows exactly which clip frame
+// lands on which output frame.
+static std::shared_ptr<lepp_rec::Track> rampTrack(size_t n) {
+    auto t = std::make_shared<lepp_rec::Track>();
+    std::vector<float> d(n * 2);
+    for (size_t i = 0; i < n; ++i) d[2 * i] = d[2 * i + 1] = (float)(i + 1);
+    t->append(d.data(), n);
+    t->finished.store(true);
+    return t;
+}
+static void testClips() {
+    std::printf("\n[arrangement: clip offset / loop / mute / gain, sample-exact]\n");
+    lepp_rec::TakePlayer pl;
+    auto a = std::make_shared<lepp_rec::Clip>(); a->track = rampTrack(100);
+    pl.setClips({a});
+    std::vector<float> out(2 * 64);
+    auto run = [&](long long blockStart) { std::fill(out.begin(), out.end(), 0.0f); pl.begin(64, blockStart); pl.mix(out.data(), 64, true); pl.mix(out.data(), 64, false); pl.end(64); };
+
+    // offset 10: frames 0..9 silent, frame 10 = clip frame 0 (value 1)
+    a->offset.store(10); pl.play(); run(0);
+    CHECK(out[2 * 9] == 0.0f && out[2 * 10] == 1.0f && out[2 * 63] == 54.0f, "offset 10: starts on output frame 10 (got %.0f at 10)", out[20]);
+    // negative offset: the head is cut, frame 0 = clip frame 5
+    a->offset.store(-5); pl.play(); run(0);
+    CHECK(out[0] == 6.0f, "offset -5: first output frame is clip frame 5 (%.0f)", out[0]);
+    // loop: 100-frame clip, second block wraps at frame 100
+    a->offset.store(0); a->loop.store(true); pl.play(); run(0); run(64);
+    CHECK(out[2 * 35] == 100.0f && out[2 * 36] == 1.0f, "loop wraps exactly: ...100, 1 (%.0f, %.0f)", out[70], out[72]);
+    run(128); run(192);
+    CHECK(pl.playing(), "a looping clip keeps playing past its end");
+    // mute and gain
+    a->loop.store(false); a->muted.store(true); pl.play(); run(0);
+    CHECK(out[0] == 0.0f, "muted clip is silent");
+    a->muted.store(false); a->gain.store(0.5f); pl.play(); run(0);
+    CHECK(out[2 * 3] == 2.0f, "gain 0.5 halves it (%.1f)", out[6]);
+    a->gain.store(1.0f);
+    // two clips, one starting mid-block on the 2nd block; startAt delays timeline 0
+    auto b = std::make_shared<lepp_rec::Clip>(); b->track = rampTrack(50); b->offset.store(70);
+    pl.setClips({a, b});
+    a->offset.store(0);
+    pl.startAt(1000);
+    run(960);   // timeline 0 = output frame 1000 = buf index 40
+    CHECK(out[2 * 39] == 0.0f && out[2 * 40] == 1.0f, "startAt: timeline 0 lands on the armed frame (index 40 = %.0f)", out[80]);
+    run(1024);  // timeline 24..87; b starts at 70 = index 46
+    CHECK(out[2 * 46] == 71.0f + 1.0f && out[2 * 45] == 70.0f, "second clip joins at its offset: %.0f = a 71 + b 1", out[92]);
+    // non-looping arrangement ends by itself
+    pl.play(); for (int k = 0; k < 4; ++k) run(k * 64);
+    CHECK(!pl.playing(), "playback stops after the last clip ends");
+}
+
+// Mixdown at arrangement offsets (Runtime) is exercised through the C ABI in
+// tests/groups_smoke.py; here: the "WITH loops" take lines up at timeline 0.
+static void testLoopsIntoTake() {
+    std::printf("\n[arrangement under a take: recorded WITH the loops, aligned]\n");
+    const std::map<std::string, std::string> params = {{"sample_rate", std::to_string(SR)}};
+    CoreSynthesisBridge br;
+    br.init(std::make_unique<ConstEngine>(0.0f), params);
+    lepp_rec::GroupMix mm; br.setGroups(&mm, {});
+    lepp_rec::TakePlayer pl;
+    auto c = std::make_shared<lepp_rec::Clip>(); c->track = rampTrack(300); c->offset.store(20);
+    pl.setClips({c});
+    pl.intoMode.store(1);
+    lepp_rec::TakeRecorder rec;
+    br.setTakePlayer(&pl); br.setTakeRecorder(&rec);
+    std::vector<float> buf(2 * BLOCK);
+    for (int i = 0; i < 3; ++i) br.render(buf.data(), BLOCK);
+    const long long arm = br.currentFrame() + 101;     // mid-block
+    rec.mix.start("Mix", SR); rec.armFrame.store(arm); rec.active.store(true);
+    pl.startAt(arm);
+    for (int i = 0; i < 4; ++i) br.render(buf.data(), BLOCK);
+    rec.active.store(false); br.syncWithAudio();
+    auto t = rec.mix.stop();
+    CHECK(t && t->frames > 330 && t->sample(19, 0) == 0.0f && t->sample(20, 0) == 1.0f && t->sample(319, 0) == 300.0f,
+          "the take's frame 20 = the clip's first frame (clip at offset 20): %.0f", t ? t->sample(20, 0) : -1.0f);
+    br.setTakePlayer(nullptr); br.setTakeRecorder(nullptr); br.setGroups(nullptr, {});
+}
+
+// ── Per-channel effects: the channels are rendered apart ──────────────────
+class TwoChannelEngine : public ConstEngine {
+public:
+    TwoChannelEngine() : ConstEngine(0.3f) {}
+    int getChannelCount() const override { return 2; }
+    bool canRenderChannels() const override { return true; }
+    bool renderChannels(float* const* outs, int n, size_t frames, long long) override {
+        for (size_t i = 0; i < frames * 2; ++i) { outs[0][i] = 0.1f; if (n > 1) outs[1][i] = 0.2f; }
+        return true;
+    }
+};
+class GainFx : public ISoundEffect {
+public:
+    explicit GainFx(float g) : m_g(g) {}
+    bool init(const std::map<std::string, std::string>&, int) override { return true; }
+    bool init(const std::map<std::string, std::string>&) override { return true; }
+    void process(float* b, size_t n) override { for (size_t i = 0; i < n * 2; ++i) b[i] *= m_g; }
+    const char* name() const override { return "gain"; }
+private:
+    float m_g;
+};
+static void testChannelFx() {
+    std::printf("\n[per-channel effects: channel 2 x2, then the group chain x0.5]\n");
+    const std::map<std::string, std::string> params = {{"sample_rate", std::to_string(SR)}};
+    CoreSynthesisBridge br;
+    br.init(std::make_unique<TwoChannelEngine>(), params);
+    std::vector<float> buf(2 * 5000);
+    // the master limiter delays the output 1.5 ms (it looks ahead): each change is read a block later
+    const size_t last = 2 * (BLOCK - 1);
+    br.render(buf.data(), BLOCK); br.render(buf.data(), BLOCK);
+    CHECK(std::fabs(buf[last] - 0.3f) < 1e-6f, "no channel effects: the plain mix (%.3f)", buf[last]);
+    br.addEffectStage(std::make_unique<GainFx>(2.0f), 1);
+    br.render(buf.data(), BLOCK); br.render(buf.data(), BLOCK);
+    CHECK(std::fabs(buf[last] - 0.5f) < 1e-6f, "channel 2 doubled alone: 0.1 + 0.4 = %.3f", buf[last]);
+    br.addEffectStage(std::make_unique<GainFx>(0.5f));
+    br.render(buf.data(), BLOCK);
+    br.render(buf.data(), 5000);   // > one split chunk
+    bool all = true;
+    for (size_t i = 0; i < 10000; ++i) if (std::fabs(buf[i] - 0.25f) > 1e-6f) all = false;
+    CHECK(all, "then the group chain on the sum: 0.5 x 0.5 = 0.25 over 5000 frames (%.3f)", buf[9999]);
+}
+
+// Several effect screens open at once: one lepp_fxui.exe per screen.
+// Opens real windows, so it only runs with LEPP_UI_TEST=1.
+static int countFxUi() {
+    int n = 0;
+    HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+    PROCESSENTRY32 pe{}; pe.dwSize = sizeof(pe);
+    for (BOOL ok = Process32First(snap, &pe); ok; ok = Process32Next(snap, &pe))
+        if (_stricmp(pe.szExeFile, "lepp_fxui.exe") == 0) ++n;
+    CloseHandle(snap);
+    return n;
+}
+static void testManyScreens() {
+    if (!std::getenv("LEPP_UI_TEST")) return;
+    std::printf("\n[effect screens: amp + EQ + EQ open together]\n");
+    const int before = countFxUi();
+    AmpEffect amp; EqEffect eq1, eq2;
+    amp.init({}, SR); eq1.init({}, SR); eq2.init({}, SR);
+    amp.showUI(); eq1.showUI(); eq2.showUI();
+    std::this_thread::sleep_for(std::chrono::seconds(3));
+    const int open = countFxUi() - before;
+    CHECK(open == 3, "three screens running at once (%d lepp_fxui.exe)", open);
+    amp.hideUI(); eq1.hideUI(); eq2.hideUI();
+    std::this_thread::sleep_for(std::chrono::milliseconds(500));
+    CHECK(countFxUi() == before, "all three close cleanly");
+}
+
+// ── EQ: what you hear is exactly the curve on its screen ──────────────────
+// A sine through the EQ, measured after it settles, must match responseDb()
+// (the analytic product of every active biquad) to 0.05 dB -- at several host
+// rates, with bands, both cuts and the output trim all in play.
+static void testEqMath() {
+    std::printf("\n[EQ maths: measured gain == drawn curve]\n");
+    struct Case { int sr; std::map<std::string, std::string> p; const char* what; };
+    const std::vector<Case> cases = {
+        {48000, {}, "flat"},
+        {48000, {{"band0","6"},{"band3","-9"},{"band5","12"},{"band8","-4.5"},{"q","1.41"}}, "mixed bands"},
+        {44100, {{"band2","-15"},{"band6","15"},{"q","4"},{"low_cut_hz","120"},{"high_cut_hz","9000"},{"output_db","-6"}}, "narrow + cuts + trim"},
+        {96000, {{"band9","10"},{"band1","-8"},{"q","0.5"},{"low_cut_hz","40"}}, "96 kHz, wide Q"},
+    };
+    const double freqs[] = {40, 80, 160, 333, 700, 1000, 1500, 3100, 6000, 9000, 14000};
+    for (const auto& c : cases) {
+        double worst = 0.0, worstHz = 0.0;
+        for (double hz : freqs) {
+            EqEffect eq;
+            eq.init(c.p, c.sr);
+            const int settle = c.sr, meas = c.sr / 2;
+            std::vector<float> buf(2 * 512);
+            double inE = 0, outE = 0;
+            long long n = 0;
+            while (n < settle + meas) {
+                for (int i = 0; i < 512; ++i) {
+                    const float x = 0.1f * (float)std::sin(2.0 * 3.14159265358979 * hz * (n + i) / c.sr);
+                    buf[2 * i] = buf[2 * i + 1] = x;
+                }
+                std::vector<float> in(buf);
+                eq.process(buf.data(), 512);
+                if (n >= settle) for (int i = 0; i < 1024; ++i) { inE += in[i] * (double)in[i]; outE += buf[i] * (double)buf[i]; }
+                n += 512;
+            }
+            const double measured = 10.0 * std::log10(outE / inE);
+            const double err = std::fabs(measured - eq.responseDb(hz));
+            if (err > worst) { worst = err; worstHz = hz; }
+        }
+        CHECK(worst < 0.05, "%-22s %d Hz: worst |measured - curve| = %.4f dB (at %.0f Hz)", c.what, c.sr, worst, worstHz);
+    }
+    {   // flat EQ is a bit-exact pass-through
+        EqEffect eq; eq.init({}, 48000);
+        std::vector<float> a(2 * 256), b;
+        for (int i = 0; i < 512; ++i) a[i] = sig(i, i & 1);
+        b = a; eq.process(b.data(), 256);
+        CHECK(a == b, "flat EQ is bit-exact");
+    }
+}
+
+// ── Amp: stable, finite, bounded, DC-free, silent tail ────────────────────
+static void testAmpStability() {
+    std::printf("\n[amp maths: stability at every rate and extreme setting]\n");
+    const std::vector<std::map<std::string, std::string>> presets = {
+        {},
+        {{"amp_model","lead"},{"input_gain","10"},{"master","10"},{"preamp_stages","5"},{"bass","10"},{"treble","10"},{"mid","0"},{"presence","10"},{"resonance","10"},{"boost_type","3"},{"boost_drive","10"},{"sag","1"}},
+        {{"low_cut","0"},{"high_cut","99999"},{"wah_q","0"},{"wah_min_hz","5000"},{"wah_max_hz","100"},{"wah_depth","1"},{"output_volume","50"}},
+        {{"mod_type","2"},{"mod_feedback","0.9"},{"mod_mix","1"},{"delay_fb","0.9"},{"delay_mix","1"},{"delay_time","10"},{"reverb_decay","5"},{"reverb_mix","1"},{"reverb_type","1"}},
+        {{"comp_ratio","10"},{"comp_thresh","0.01"},{"comp_mix","1"},{"noise_gate","0.5"},{"bias","0"},{"mod_type","3"},{"mod_mix","1"}},
+    };
+    const int rates[] = {44100, 48000, 96000};
+    int idx = 0;
+    for (const auto& p : presets) {
+        ++idx;
+        for (int sr : rates) {
+            AmpEffect amp;
+            amp.init(p, sr);
+            bool finite = true, bounded = true;
+            double sum = 0; long long cnt = 0;
+            std::vector<float> buf(2 * 512);
+            const long long loud = 2LL * sr, total = loud + 3LL * sr;
+            double tailE = 0; long long tailN = 0;
+            for (long long n = 0; n < total; n += 512) {
+                for (int i = 0; i < 512; ++i) {
+                    const long long f = n + i;
+                    const float x = f < loud ? 0.6f * (float)std::sin(2.0 * 3.14159265 * 110.0 * f / sr) * (float)std::exp(-(double)(f % (sr / 2)) / (0.2 * sr)) : 0.0f;
+                    buf[2 * i] = buf[2 * i + 1] = x;
+                }
+                amp.process(buf.data(), 512);
+                for (int i = 0; i < 1024; ++i) {
+                    if (!std::isfinite(buf[i])) finite = false;
+                    if (std::fabs(buf[i]) > 1.0f) bounded = false;
+                    if (n < loud) { sum += buf[i]; ++cnt; }
+                    if (n >= total - sr / 2) { tailE += buf[i] * (double)buf[i]; ++tailN; }
+                }
+            }
+            const double dc = std::fabs(sum / std::max<long long>(1, cnt));
+            const double tailDb = 10.0 * std::log10(tailE / std::max<long long>(1, tailN) + 1e-30);
+            const bool longTail = idx == 4;   // delay at 0.9 feedback + 5 s hall: still ringing on purpose
+            CHECK(finite && bounded && dc < 0.01 && (longTail || tailDb < -60.0),
+                  "preset %d @ %d Hz: finite %d, |x|<=1 %d, DC %.4f, tail %.0f dBFS%s", idx, sr, finite, bounded, dc, tailDb,
+                  longTail ? " (long reverb/delay: not required to be silent)" : "");
+        }
+    }
+}
+
+
+// ── The MIDI player's seek and looper (MidiDeck), on a file written here ──
+static void testMidiDeck() {
+    std::printf("\nMIDI player: seek and the A-B looper\n");
+    // 20 quarter notes at 120 bpm = 10 s; note on at each beat, off half a beat later
+    std::vector<uint8_t> trk;
+    auto vlq = [&](uint32_t v) { uint8_t b[4]; int n = 0; b[n++] = v & 0x7F; while (v >>= 7) b[n++] = (uint8_t)(0x80 | (v & 0x7F)); while (n) trk.push_back(b[--n]); };
+    for (int i = 0; i < 20; ++i) { vlq(i ? 240 : 0); trk.insert(trk.end(), { 0x90, (uint8_t)(60 + i % 12), 100 }); vlq(240); trk.insert(trk.end(), { 0x80, (uint8_t)(60 + i % 12), 0 }); }
+    vlq(0); trk.insert(trk.end(), { 0xFF, 0x2F, 0x00 });
+    std::vector<uint8_t> f = { 'M','T','h','d', 0,0,0,6, 0,0, 0,1, 0x01,0xE0, 'M','T','r','k' };
+    const uint32_t L = (uint32_t)trk.size();
+    f.insert(f.end(), { (uint8_t)(L >> 24), (uint8_t)(L >> 16), (uint8_t)(L >> 8), (uint8_t)L });
+    f.insert(f.end(), trk.begin(), trk.end());
+    const std::string path = (std::filesystem::temp_directory_path() / "lepp_deck_test.mid").string();
+    { FILE* o = nullptr; fopen_s(&o, path.c_str(), "wb"); if (o) { fwrite(f.data(), 1, f.size(), o); fclose(o); } }
+
+    MidiDeck deck; std::atomic<int> ons{0}, offs{0};
+    deck.setSinks([&](const std::string&, float, int, bool on) { (on ? ons : offs)++; }, nullptr);
+    std::string err;
+    CHECK(deck.load(path, err), "a MIDI file loads (%s)", err.c_str());
+    CHECK(std::fabs(deck.length() - 9.75) < 0.3, "its length: %.2f s", deck.length());
+    deck.seek(6.0);
+    CHECK(std::fabs(deck.position() - 6.0) < 1e-6 && !deck.playing(), "seek while stopped: at %.2f s, still stopped", deck.position());
+    deck.play(); std::this_thread::sleep_for(std::chrono::milliseconds(300));
+    deck.seek(2.0);
+    CHECK(deck.playing() && deck.position() >= 2.0 && deck.position() < 2.3, "seek while playing: jumps to %.2f s and keeps playing", deck.position());
+    deck.setLoopRange(1.0, 2.0); deck.loop.store(true);
+    double lo = 99, hi = -1;
+    for (int i = 0; i < 150; ++i) { std::this_thread::sleep_for(std::chrono::milliseconds(20)); const double p = deck.position(); if (i > 60) { lo = std::min(lo, p); hi = std::max(hi, p); } }
+    CHECK(lo >= 0.99 && hi <= 2.05, "the looper repeats A-B = 1..2 s (seen %.2f .. %.2f s over 1.8 s)", lo, hi);
+    deck.setLoopRange(0, 0);
+    CHECK(std::fabs(deck.loopB() - deck.length()) < 1e-9, "WHOLE: B goes back to the end of the file");
+    deck.stop();
+    CHECK(ons.load() == offs.load(), "every note that started was released (%d on, %d off)", ons.load(), offs.load());
+    std::filesystem::remove(path);
+}
+
 int main() {
+    std::setvbuf(stdout, nullptr, _IONBF, 0);   // a crash must not swallow what was printed
     testHalfBand();
     testLoopLengthAndPlayback();
     testWavFormats();
     testAmpAliasing();
+    testEqMath();
+    testAmpStability();
+    testStudio();
+    testClips();
+    testLoopsIntoTake();
+    testChannelFx();
+    testManyScreens();
+    testMidiDeck();
     std::printf(g_fail ? "\n%d check(s) FAILED\n" : "\nall checks passed\n", g_fail);
     return g_fail;
 }

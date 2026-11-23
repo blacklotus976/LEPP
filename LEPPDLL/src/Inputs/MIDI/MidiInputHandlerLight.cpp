@@ -91,6 +91,7 @@ void MidiInputHandler::setPortIndex(int port) {
         m_uiPortIndex = port;
         m_portIndex = port;   // update the real‑time member
     }
+    if (m_started) { stop(); start(); }   // a new port takes effect at once
     // If the handler is already running, we should restart the MIDI stream.
     // For simplicity, we'll let the user manually restart via the engine.
     // We could call stop() and start() here, but that might be disruptive.
@@ -127,6 +128,25 @@ void MidiInputHandler::midiCallback(double /*deltatime*/,
     if (!msg || msg->empty()) return;
     auto* handler = static_cast<MidiInputHandler*>(userData);
     if (handler->m_blocked.load()) return;
+    if (msg->size() >= 3) {   // the screen sees everything the port sends
+        const unsigned char st = msg->at(0) & 0xF0;
+        char line[48]; line[0] = 0;
+        if (st == 0x90 || st == 0x80) {
+            const bool on = st == 0x90 && msg->at(2) > 0;
+            handler->m_keyLevel[msg->at(1) & 127].store(on ? msg->at(2) : 0, std::memory_order_relaxed);
+            static const char* nn[] = { "C","C#","D","D#","E","F","F#","G","G#","A","A#","B" };
+            sprintf_s(line, "%s %s%d  vel %d", on ? "ON " : "OFF", nn[msg->at(1) % 12], msg->at(1) / 12 - 1, msg->at(2));
+        } else if (st == 0xB0) {
+            const int cc = msg->at(1);
+            if (cc == 64 || cc == 66 || cc == 67) handler->m_pedals[cc == 64 ? 0 : cc == 66 ? 1 : 2].store(msg->at(2) >= 64, std::memory_order_relaxed);
+            sprintf_s(line, "CC %d = %d", cc, msg->at(2));
+        }
+        if (line[0]) {
+            std::lock_guard<std::mutex> lock(handler->m_uiMutex);
+            handler->m_log.push_front(line);
+            if (handler->m_log.size() > 10) handler->m_log.pop_back();
+        }
+    }
     if (!handler->m_noteCallback) return;
 
     unsigned char status = msg->at(0) & 0xF0;
@@ -139,8 +159,9 @@ void MidiInputHandler::midiCallback(double /*deltatime*/,
         bool down = (status == 0x90 && velocity > 0);
         int noteId = pitch;   // default: raw
         if (!handler->m_rawMode.load()) {
-            // Map to piano range (21-108)
-            noteId = std::clamp(pitch + 21, 21, 108);
+            // Keep to the piano range (21-108). The number is already the pitch:
+            // the layers name it directly, so adding to it played every note 21 up.
+            noteId = std::clamp(pitch, 21, 108);
         }
         handler->m_noteCallback(noteId, down, velocity);
     }
@@ -163,11 +184,13 @@ bool MidiInputHandler::init(const std::map<std::string, std::string>& params) {
         try { m_portIndex = std::stoi(it->second); }
         catch (...) { m_portIndex = -1; }
     }
+    m_uiPortIndex = m_portIndex;
     return true;
 }
 
 void MidiInputHandler::start() {
     if (m_midiIn) return; // already started
+    m_started = true;
     try {
         m_midiIn = new RtMidiIn();
         if (m_portIndex >= 0 && m_portIndex < (int)m_midiIn->getPortCount()) {
@@ -182,6 +205,7 @@ void MidiInputHandler::start() {
 }
 
 void MidiInputHandler::stop() {
+    for (auto& k : m_keyLevel) k.store(0, std::memory_order_relaxed);   // a new port must not inherit held keys
     if (m_midiIn) {
         if (m_midiIn->isPortOpen()) {
             m_midiIn->cancelCallback();
@@ -211,4 +235,33 @@ std::any MidiInputHandler::passInfo() const {
     info["available_ports"] = getAvailablePorts();
     info["current_port"] = m_portIndex;
     return info;
+}
+
+// ─── Raylib screen: lepp_fxui.exe "midi" ─────────────────────────────────────
+bool MidiInputHandler::createRaylibScreen() {
+    using namespace fxpanel;
+    auto ports = std::make_shared<std::vector<std::string>>(getAvailablePorts());
+    std::vector<Row> rows = {
+        toggle("RAW 0-127", "MIDI", [this] { return getRawMode() ? 1.f : 0.f; }, [this](float v) { setRawMode(v > 0.5f); }),
+    };
+    return open(m_ui, this, "midi", "LEPP MIDI", std::move(rows),
+        [this, ports](fxui::Shared& s) {
+            for (int n = 0; n < 128; ++n) s.keyLevel[n] = m_keyLevel[(size_t)n].load(std::memory_order_relaxed);
+            for (int p = 0; p < 3; ++p) s.pedals[p] = m_pedals[(size_t)p].load(std::memory_order_relaxed);
+            s.textCount = std::min<int>((int)ports->size(), 12);
+            for (int i = 0; i < s.textCount; ++i) copyText(s.text[i], sizeof(s.text[i]), (*ports)[(size_t)i]);
+            s.textSelected = getPortIndex();
+            std::lock_guard<std::mutex> lock(m_uiMutex);
+            s.logCount = (int)m_log.size();
+            for (int i = 0; i < s.logCount; ++i) copyText(s.log[i], sizeof(s.log[i]), m_log[(size_t)i]);
+        },
+        [this, ports](const fxui::Cmd& c) {
+            if (c.kind == fxui::MidiPort) setPortIndex(c.a);
+            else if (c.kind == fxui::MidiRefresh) *ports = getAvailablePorts();
+            else if (c.kind == fxui::MidiNote) {   // a key clicked on the screen
+                const bool down = c.f > 0.5f;
+                m_keyLevel[(size_t)(c.a & 127)].store(down ? 110 : 0, std::memory_order_relaxed);
+                if (m_noteCallback) m_noteCallback(c.a, down, down ? 110 : 0);
+            }
+        });
 }

@@ -601,3 +601,41 @@ void DrumEngine::shutdown() {
     std::lock_guard<std::mutex> lk(mx);
     drums.clear();
 }
+
+
+// ─── Raylib screen: lepp_fxui.exe "drums" ────────────────────────────────────
+bool DrumEngine::createRaylibScreen() {
+    using namespace fxpanel;
+    std::vector<Row> rows = {
+        knob("VOLUME", "OUTPUT", masterVol, 0.0f, 1.0f),
+        knob("SOFT CLIP", "OUTPUT", softClip, 0.0f, 1.5f),
+    };
+    return open(m_ui, this, "drums", "LEPP Drums", std::move(rows),
+        [this](fxui::Shared& s) {
+            auto ds = snapshot();
+            s.padCount = std::min<int>((int)ds.size(), fxui::kMaxPads);
+            s.bindPad = bindTarget();
+            for (int i = 0; i < s.padCount; ++i) {
+                const DrumInfo& d = ds[(size_t)i];
+                fxui::LivePad& p = s.pads[i];
+                copyText(p.name, sizeof(p.name), d.key);
+                copyText(p.key, sizeof(p.key), d.vk >= 0 ? vkName(d.vk) : std::string("--"));
+                copyText(p.material, sizeof(p.material), materialName((int)d.material));
+                p.radius = d.radius; p.height = d.height; p.materialF = d.material; p.shape = d.shape;
+                p.decay = d.decayMul; p.hit = d.vizEnv; p.fund = d.fundHz;
+            }
+        },
+        [this](const fxui::Cmd& c) {
+            if (c.kind == fxui::DrumHit) hit(c.a);
+            else if (c.kind == fxui::DrumBind) beginBind(c.a);
+            else if (c.kind == fxui::DrumAdd) addDrum();
+            else if (c.kind == fxui::DrumRemove) removeDrum(c.a);
+            else if (c.kind == fxui::DrumGeometry) {
+                auto ds = snapshot();
+                if (c.a < 0 || c.a >= (int)ds.size()) return;
+                const DrumInfo& d = ds[(size_t)c.a];
+                setGeometry(c.a, c.b == 0 ? c.f : d.radius, c.b == 1 ? c.f : d.height, c.b == 2 ? c.f : d.material,
+                            c.b == 3 ? c.f : d.shape, c.b == 4 ? c.f : d.decayMul);
+            }
+        });
+}

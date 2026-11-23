@@ -1,0 +1,4 @@
+event morning
+ duration 1610
+ track morning.trk
+ shapes morning.shapes

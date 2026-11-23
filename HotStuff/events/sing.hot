@@ -1,0 +1,167 @@
+# The ready set. One pedal press = the next line. The notes are yours: the words come from the tube shapes.
+
+event hello
+ duration 1245
+ track phrases/hello.trk
+ shapes phrases/hello.shapes
+
+event love
+ duration 1290
+ track phrases/love.trk
+ shapes phrases/love.shapes
+
+event van_halen
+ duration 1375
+ track phrases/van_halen.trk
+ shapes phrases/van_halen.shapes
+
+event sing_song
+ duration 1565
+ track phrases/sing_song.trk
+ shapes phrases/sing_song.shapes
+
+event come_dance
+ duration 1520
+ track phrases/come_dance.trk
+ shapes phrases/come_dance.shapes
+
+event fire
+ duration 1650
+ track phrases/fire.trk
+ shapes phrases/fire.shapes
+
+event morning
+ duration 1610
+ track phrases/morning.trk
+ shapes phrases/morning.shapes
+
+event count
+ duration 1650
+ track phrases/count.trk
+ shapes phrases/count.shapes
+
+event oh_yeah
+ duration 1180
+ track phrases/oh_yeah.trk
+ shapes phrases/oh_yeah.shapes
+
+event kiss_me
+ duration 990
+ track phrases/kiss_me.trk
+ shapes phrases/kiss_me.shapes
+
+event rock
+ duration 1545
+ track phrases/rock.trk
+ shapes phrases/rock.shapes
+
+event wild
+ duration 1375
+ track phrases/wild.trk
+ shapes phrases/wild.shapes
+
+# Effects played by the mouth alone, over live guitar.
+event waaah        # whistle-round OO, through W and the gamma, opening into a long AH
+  duration 3200
+  phonemes UW:8 W:3 GH:2 AA:18
+
+event waaah_fast
+  duration 1000
+  phonemes UW:3 W:2 GH:1 AA:10
+
+event tremolo      # jaw and lips pump the level
+  duration 6000
+  clock free
+  phonemes AA:1
+  lfo jaw sine 6 0.45
+  lfo lip_round sine 6 0.5
+
+event vibrato      # the resonance sways, the note stays
+  duration 6000
+  clock free
+  phonemes AA:1
+  lfo tb_x sine 5.5 0.35
+
+event lolo_side    # tongue out, left-right fast
+  duration 6000
+  clock free
+  pose jaw=0.5 tip_out=1 lip_lower=-0.4 lip_upper=0.3
+  lfo tip_lat sine 7 1.0
+
+event lolo_updown  # tongue out, up-down fast
+  duration 6000
+  clock free
+  pose jaw=0.45 tip_out=0.9 lip_lower=-0.3
+  lfo tip_up sine 8 1.0
+
+event echo         # wa wa wa wa, each repeat less open: an echo imitated by the mouth
+  duration 4000
+  phonemes AA:4 W:1 AH:3 W:1 UH:2 W:1 UH:2 W:1 UW:2
+
+event tongue_circle   # the tip draws circles outside the lips
+  duration 6000
+  clock free
+  pose jaw=0.5 tip_out=1 lip_lower=-0.4
+  lfo tip_lat sine 6 1.0
+  lfo tip_up sine 12 0.7
+
+event tongue_snake    # slow left-right, quick flicks on top
+  duration 6000
+  clock free
+  pose jaw=0.5 tip_out=0.9 lip_lower=-0.4
+  lfo tip_lat sine 2.5 1.0
+  lfo tip_up sine 9 0.7
+
+event tongue_flutter  # as fast as a tongue goes, small
+  duration 6000
+  clock free
+  pose jaw=0.4 tip_out=0.9 lip_lower=-0.3
+  lfo tip_up sine 11 0.6
+
+event tongue_inout    # in and out of the lips
+  duration 6000
+  clock free
+  pose jaw=0.6 lip_lower=-0.3
+  lfo tip_out sine 5 0.5 0.5
+
+event tongue_wah      # tongue body back and forth inside: a wah with the mouth open
+  duration 6000
+  clock free
+  phonemes AA:1
+  lfo tb_x sine 4 0.45
+  lfo tb_y sine 4 0.2
+
+event tongue_lip_blbl # the tongue slaps the upper lip while the lips loosen
+  duration 6000
+  clock free
+  pose jaw=0.35 tip_out=0.9 lip_lower=-0.3
+  lfo tip_up square 8 0.9
+  lfo lip_upper sine 8 0.4
+
+event tongue_side_slow_fast  # two speeds beating against each other
+  duration 6000
+  clock free
+  pose jaw=0.5 tip_out=1 lip_lower=-0.4
+  lfo tip_lat sine 7 0.7
+  lfo tip_lat sine 8 0.5
+
+event tongue_trill_r  # rolled tongue on the ridge
+  duration 6000
+  clock free
+  phonemes RR:1
+
+event kiss            # lips pursed, sealed, popped apart
+  duration 1000
+  phonemes UW:3 P:2 UW:2
+
+event kiss_kiss_kiss  # three quick ones
+  duration 1500
+  phonemes UW:2 P:2 UW:1 UW:2 P:2 UW:1 UW:2 P:2 UW:2
+
+event mwah            # hum on closed lips, then the big open kiss
+  duration 1200
+  phonemes M:4 UW:2 AA:5 P:1
+
+event smooch          # long pressed lips, sliding, then the release
+  duration 1800
+  phonemes M:6 W:2 M:4 W:2 UW:1 P:2 UW:2

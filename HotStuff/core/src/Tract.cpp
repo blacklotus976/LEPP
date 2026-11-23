@@ -230,6 +230,18 @@ float Tract::step(const Drive& d) {
 
     // Source end (glottis or the Mode-A cable): reflection + injected source
     // + aspiration noise (turbulence at the glottis / back of the tube).
+    if (d.gArea >= 0.f && m_mode == Mode::B_FullTract) {
+        // Orifice flow against the tube's own pressure (Titze 2008): with a wave
+        // p- arriving, p_e = 2 p- + Z U, and Ps - p_e = kt rho U|U| / (2 a^2).
+        // Solved in closed form; no flow when shut. Waves are in units of 0.8 kPa.
+        constexpr float kPref = 8000.f, kRho = 0.00114f, kRhoC = 39.9f, kKt = 1.1f;
+        const float pm = m_L[s], Z = kRhoC / std::max(m_gArea > 0.f ? m_gArea : m_A[s], 0.05f), a = d.gArea;
+        const float D = kPref * (d.gPs - 2.f * m_gCoupling * pm), absD = std::fabs(D);
+        float U = 0.f;
+        if (a > 1e-4f) U = 2.f * absD / (Z + std::sqrt(Z * Z + 2.f * kKt * kRho * absD / (a * a)));
+        if (D < 0.f) U = -U;
+        m_jR[s] = pm + Z * U / kPref + d.asp;
+    } else
     m_jR[s] = m_L[s] * backRefl + d.source + d.asp;
 
     // Two-port pressure junctions:  w = k (R_in - L_in);  R_out = R_in + w;  L_out = L_in + w
@@ -377,6 +389,7 @@ float Tract::processSample(float source, float fric, float asp, int fricIndex) {
         float src = 0.f;
         for (int i = 0; i < L; ++i) src += m_h[i] * hist[i];
         Drive d{src, fric, asp, fricIndex};
+        if (m_glottisOn) { d.gArea = std::max(src, 0.f); d.gPs = m_lungs; d.source = 0.f; }
         float y = step(d);
         // Down: low-pass the step-rate output, keep one sample per audio sample.
         m_dnPos = (m_dnPos + L - 1) % L;
@@ -388,7 +401,7 @@ float Tract::processSample(float source, float fric, float asp, int fricIndex) {
     }
     // Radiation: pressure at a distance ~ d/dt of volume velocity at the lips.
     // A leaky differentiator (zero at 0.97) keeps it stable and bounded.
-    float y = out - 0.97f * m_radAmt * m_radPrev;
+    float y = out - m_radZero * m_radAmt * m_radPrev;
     m_radPrev = out;
     return y;
 }

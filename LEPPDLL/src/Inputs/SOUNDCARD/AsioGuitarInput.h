@@ -17,6 +17,10 @@
 #include <string>
 #include <vector>
 #include <thread>
+#include <memory>
+#include <map>
+#include <mutex>
+class AudioApiSettingsPanel;
 
 struct ASIOTime;
 
@@ -33,6 +37,12 @@ public:
     void shutdown() override { stop(); }
     std::any passInfo() const override;
 
+protected:
+    // SHOW: driver, sample rate, buffer, channel, gain + live health. APPLY
+    // stores them (INPUT_MODES / AsioGuitarInput) and restarts this input.
+    bool createScreen() override;
+    void destroyScreen() override;
+
 private:
     // ASIO drivers are apartment-threaded COM objects: they only load on an STA
     // thread, and every ASIO call must come from the thread that loaded them.
@@ -40,12 +50,19 @@ private:
     // driver lives on its OWN STA thread for its whole life.
     std::thread       m_thread;
     std::atomic<bool> m_quit{ false };
+    std::atomic<bool> m_resetReq{ false };   // the driver asked to be restarted (USB hiccup, new buffer size / rate)
     void* m_wake = nullptr;       // HANDLE: set by stop() to end the thread
     void driverThread(void* openedEvent, bool* openedOk);
     bool openDriver();            // driver thread only
     void closeDriver();           // driver thread only
 
-    std::string m_driverName = "ASIO 2.0 - ESI UGM192";
+    std::unique_ptr<AudioApiSettingsPanel> m_panel;
+    std::map<std::string, std::string> m_params;
+    std::mutex m_restartMx;
+    std::string m_status = "not started";
+    std::string m_openedDriver;
+    void restartWith(const std::map<std::string, std::string>& params);
+    std::string m_driverName = "auto";
     std::string m_rateParam  = "device";
     long  m_requestedBuffer = 0;
     int   m_inputMode = -1;          // -1 auto, 0 = input 1, 1 = input 2

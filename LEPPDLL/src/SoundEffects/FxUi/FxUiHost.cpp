@@ -90,7 +90,7 @@ bool FxUiHost::open(const char* screen, Callbacks cb) {
 
 void FxUiHost::serviceLoop() {
     int32_t seen[fxui::kMaxParams] = {};
-    int32_t seenTap = 0;
+    int32_t seenTap = 0, seenSwitch = 0, seenCmd = 0;
     bool userClosed = false;
     while (!m_stop.load()) {
         fxui::Shared& s = *m_shm;
@@ -104,6 +104,12 @@ void FxUiHost::serviceLoop() {
             }
         }
         if (s.tapCount != seenTap) { seenTap = s.tapCount; if (m_cb.onTap) m_cb.onTap(); }
+        while (seenCmd != s.cmdWrite) {
+            MemoryBarrier();
+            if (m_cb.onCommand) m_cb.onCommand(s.cmds[(unsigned)seenCmd % fxui::kCmdSlots]);
+            ++seenCmd;
+        }
+        if (s.switchRequest != seenSwitch) { seenSwitch = s.switchRequest; if (m_cb.onSwitch) m_cb.onSwitch(); }
         if (m_cb.tick) m_cb.tick(s);
 
         if (s.uiClosed || WaitForSingleObject((HANDLE)m_process, 0) == WAIT_OBJECT_0) { userClosed = true; break; }

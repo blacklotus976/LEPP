@@ -1,3 +1,6 @@
+#include "Recording/MidiDeck.h"
+#include "Recording/CardInput.h"
+#include "LiveAudioBus.h"
 #include "CoreSynthesisBridge.h"
 #include <iostream>
 #include <cstring>
@@ -7,6 +10,8 @@
 #include <ctime>
 #include <iterator>
 #include <xmmintrin.h>
+#include <chrono>
+#include "RtLog.h"
 #include "AmpEffect.h"
 #include "WaterEffect.h"
 #include "EqEffect.h"
@@ -14,9 +19,9 @@
 
 // type string -> ISoundEffect instance (extend here as the effect collection grows)
 static std::unique_ptr<ISoundEffect> makeEffect(const std::string& type) {
-    if (type == "amp")   return std::make_unique<AmpEffect>();
+    if (type == "amp" || type == "Lepp-Amp") return std::make_unique<AmpEffect>();
     if (type == "water") return std::make_unique<WaterEffect>();
-    if (type == "eq")    return std::make_unique<EqEffect>();
+    if (type == "eq" || type == "Lepp-Eq")   return std::make_unique<EqEffect>();
     return nullptr;
 }
 // CoreSynthesisBridge::CoreSynthesisBridge() {}
@@ -312,7 +317,26 @@ CoreSynthesisBridge::CoreSynthesisBridge() {
     m_globalSampleCounter.store(0);
 }
 
+void CoreSynthesisBridge::attachDeck(IMusicEngine& engine) {
+    engine.midiDeck = std::make_shared<MidiDeck>();
+    IMusicEngine* e = &engine;
+    engine.midiDeck->setSinks(
+        [this](const std::string& name, float velocity, int channel, bool on) {
+            if (on) noteOn(name, velocity, channel, std::nullopt, {});
+            else noteOff(name, channel, {});
+        },
+        [e](int channel, int program) {
+            if (channel != 9 && channel < e->getChannelCount()) e->setChannelPreset(channel, program);   // channel 10 stays the drum kit
+        });
+}
+void CoreSynthesisBridge::detachDeck(IMusicEngine& engine) {
+    if (!engine.midiDeck) return;
+    engine.midiDeck->stop();              // releases what it holds
+    engine.midiDeck->setSinks({}, {});
+}
+
 CoreSynthesisBridge::~CoreSynthesisBridge() {
+    if (activeEngine) detachDeck(*activeEngine);
     // A joinable std::thread destructing while still running calls
     // std::terminate() -- stopRecording() already handles the normal path,
     // this just covers "the app closed mid-recording" without a crash.
@@ -356,6 +380,7 @@ bool CoreSynthesisBridge::init(std::unique_ptr<IMusicEngine> engine,
     }
 
     activeEngine = std::move(engine);
+    attachDeck(*activeEngine);
     m_sampleRate = SAMPLE_RATE; // fallback
 
     // Extract sample rate from synth_params if present
@@ -386,6 +411,7 @@ bool CoreSynthesisBridge::swapEngine(std::unique_ptr<IMusicEngine> newEngine,
     // once. The slow parts (tsf file load, VST3 module init, sample loading)
     // run outside the lock render() needs; render() outputs silence meanwhile.
     std::unique_ptr<IMusicEngine> old;
+    if (activeEngine) detachDeck(*activeEngine);   // before the lock: it may be sending notes
     {
         std::lock_guard<std::mutex> lock(engineMutex);
         drainNoteCommands();              // pending notes belong to the old engine
@@ -404,7 +430,9 @@ bool CoreSynthesisBridge::swapEngine(std::unique_ptr<IMusicEngine> newEngine,
     if (auto it = params.find("sample_rate"); it != params.end()) {
         try { newRate = std::stoi(it->second); } catch (...) {}
     }
+    attachDeck(*newEngine);
     if (!newEngine->init(params)) {
+        detachDeck(*newEngine);
         // A failed engine is NOT installed (it used to be: every note then went
         // to a dead engine -- silence). The slot stays empty; the Runtime puts
         // the previous engine back.
@@ -455,6 +483,7 @@ CoreSynthesisBridge::EffectStageHandle CoreSynthesisBridge::addEffectStage(
     std::lock_guard<std::mutex> lock(engineMutex);
     size_t id = m_nextEffectStageId++;
     effects.push_back({id, channelIndex, std::move(fx)});
+    refreshChannelFx();
     return {id};
 }
 
@@ -468,6 +497,7 @@ void CoreSynthesisBridge::removeEffectStage(EffectStageHandle handle) {
             [&](const EffectEntry& e) { return e.id != handle.id; });
         std::move(it, effects.end(), std::back_inserter(removed));
         effects.erase(it, effects.end());
+        refreshChannelFx();
     }
     for (auto& e : removed) { e.fx->hideUI(); e.fx->hideChannelUI(); }   // screens first, then destroy
 }
@@ -572,10 +602,13 @@ void CoreSynthesisBridge::drainNoteCommands() {
 void CoreSynthesisBridge::applyNoteCommand(const NoteCmd& c) {
     if (!activeEngine) {
         if (c.kind == NoteCmd::Kind::OnFull)
-            std::cerr << "[CoreSynthesisBridge] noteOn(" << c.name << ") DROPPED: activeEngine is null" << std::endl;
+            rtlog::post("[CoreSynthesisBridge] note dropped, no engine: ", c.name.c_str());
         return;
     }
-    if (m_recording.load(std::memory_order_relaxed) && c.kind != NoteCmd::Kind::RawOn && c.kind != NoteCmd::Kind::RawOff)
+    if (c.kind != NoteCmd::Kind::RawOn && c.kind != NoteCmd::Kind::RawOff)
+        if (lepp_rec::GroupMix* own = m_ownMix ? m_ownMix : m_mainMix)
+            own->ram.pushNote(c.name, c.kind == NoteCmd::Kind::OnFull || c.kind == NoteCmd::Kind::OnExtra);
+    if (m_recording.load(std::memory_order_relaxed) && m_recordStartFrame >= 0 && c.kind != NoteCmd::Kind::RawOn && c.kind != NoteCmd::Kind::RawOff)
         pushNoteLog(c.name, c.kind == NoteCmd::Kind::OnFull || c.kind == NoteCmd::Kind::OnExtra);
     switch (c.kind) {
         case NoteCmd::Kind::OnFull:   activeEngine->noteOn(c.name, c.velocity, c.channel, c.timeToNextNote, c.extra); break;
@@ -602,51 +635,282 @@ struct ScopedFlushDenormals {
 };
 }
 
+// The output asks for `frameCount` frames on ITS clock. With a live input
+// running, the input card is the master clock (InputClock.h): the engine renders
+// on the card's clock and ONE converter here, at the very end, takes it to the
+// output's clock -- steered by how full the input's buffer is. Takes, stems and
+// every effect therefore hold exactly the card's samples. Without a live input
+// this is a plain call: no converter, no delay.
 void CoreSynthesisBridge::render(float* outputBuffer, unsigned long frameCount) {
+    auto& clk = lepp_rec::inputClock();
+    const bool top = (m_ownMix == nullptr);
+    if (!top) { renderEngine(outputBuffer, frameCount); return; }
+    // Who is master this block: the card input if it is open, else the guitar bus
+    // if something is pulling from it. A master that stops pulling hands back.
+    // An input counts only while it really DELIVERS sound (each input bumps its
+    // own counter on every pull that gave audio, master or not). Quiet for 50
+    // blocks = not a master; it becomes one again the moment it delivers. So the
+    // master changes only on a real change -- never back and forth.
+    lepp_rec::CardInput* card = m_takeRec ? m_takeRec->card.load(std::memory_order_acquire) : nullptr;
+    const uint64_t cardA = clk.cardAlive.load(std::memory_order_relaxed), busA = clk.busAlive.load(std::memory_order_relaxed);
+    m_cardQuiet = cardA != m_lastCardAlive ? 0 : std::min(m_cardQuiet + 1, 1000);
+    m_busQuiet  = busA  != m_lastBusAlive  ? 0 : std::min(m_busQuiet + 1, 1000);
+    m_lastCardAlive = cardA; m_lastBusAlive = busA;
+    int owner = 0;
+    if (card && card->isOpen() && m_cardQuiet <= 50) owner = lepp_rec::InputClock::Card;
+    else if (LiveAudioBus::instance().isActive() && !LiveAudioBus::instance().hasDirectProducer() && m_busQuiet <= 50) owner = lepp_rec::InputClock::Bus;
+    clk.owner.store(owner, std::memory_order_relaxed);
+    if (owner == 0) {
+        if (m_lastOwner != 0) { m_lastOwner = 0; m_outPpm.store(0.0, std::memory_order_relaxed); }
+        renderEngine(outputBuffer, frameCount);
+        return;
+    }
+    constexpr size_t kChunk = 2048;
+    if (m_outConvRate != m_sampleRate || m_lastOwner != owner) {   // once per rate / master: small allocation on this thread
+        const size_t inMax = kChunk + kChunk / 50 + 256;
+        m_outConvL.configure(m_sampleRate, m_sampleRate, 12, inMax, false);
+        m_outConvR.configure(m_sampleRate, m_sampleRate, 12, inMax, false);
+        m_engBuf.assign(2 * inMax, 0.0f);
+        m_convInL.assign(inMax, 0.0f); m_convInR.assign(inMax, 0.0f);
+        m_convOutL.assign(kChunk, 0.0f); m_convOutR.assign(kChunk, 0.0f);
+        m_outDrift.reset(5000.0);
+        m_outConvRate = m_sampleRate;
+        m_ownerQuiet = 0;
+    }
+    m_lastOwner = owner;
+    // depth > target: the card delivers faster than the output plays -> the
+    // engine renders a little more per output block (consumes the card faster).
+    const double dt = (double)frameCount / std::max(1, m_sampleRate);
+    const double trim = m_outDrift.update(clk.depth.load(std::memory_order_relaxed), clk.target.load(std::memory_order_relaxed), dt,
+                                          clk.rate.load(std::memory_order_relaxed));
+    m_outConvL.setDriftTrim(trim); m_outConvR.setDriftTrim(trim);
+    m_outPpm.store(trim * 1e6, std::memory_order_relaxed);
+    for (unsigned long at = 0; at < frameCount;) {
+        const size_t k = std::min<size_t>(frameCount - at, kChunk);
+        const size_t need = std::min(m_outConvL.inputNeededFor(k), m_convInL.size());
+        if (need) {
+            renderEngine(m_engBuf.data(), (unsigned long)need);
+            for (size_t i = 0; i < need; ++i) { m_convInL[i] = m_engBuf[2 * i]; m_convInR[i] = m_engBuf[2 * i + 1]; }
+            m_outConvL.feed(m_convInL.data(), need); m_outConvR.feed(m_convInR.data(), need);
+        }
+        const size_t got = std::min(m_outConvL.generate(m_convOutL.data(), k), m_outConvR.generate(m_convOutR.data(), k));
+        float* o = outputBuffer + 2 * at;
+        for (size_t i = 0; i < got; ++i) { o[2 * i] = m_convOutL[i]; o[2 * i + 1] = m_convOutR[i]; }
+        for (size_t i = got; i < k; ++i) { o[2 * i] = 0.0f; o[2 * i + 1] = 0.0f; }   // never happens: need was computed for k
+        at += k;
+    }
+}
+
+void CoreSynthesisBridge::renderEngine(float* outputBuffer, unsigned long frameCount) {
+    using Clock = std::chrono::steady_clock;
+    const auto t0 = Clock::now();
+    const bool top = (m_ownMix == nullptr);       // a group's bridge is measured as part of its parent
+    const double blockSec = (double)frameCount / std::max(1, m_sampleRate);
+    if (top) {
+        // Woken far later than the previous block lasted: the device ran dry.
+        if (m_lastStartValid) {
+            const double gap = std::chrono::duration<double>(t0 - m_lastStart).count();
+            if (gap > 2.0 * m_lastBlockSec && gap < 1.0) m_overruns.fetch_add(1, std::memory_order_relaxed);
+        }
+        m_lastStart = t0; m_lastBlockSec = blockSec; m_lastStartValid = true;
+    }
+    // The audio thread never waits on another thread: holders of this lock
+    // only do short edits, so a few tries cover nearly every collision. If it
+    // is still taken (the holder got descheduled) this block is silent and
+    // counted, instead of an unbounded wait for a UI thread.
+    std::unique_lock<std::mutex> lock(engineMutex, std::defer_lock);
+    bool locked = false;
+    // Wait at most a quarter of this block's time for a UI edit to finish
+    // (was a fixed ~2000 spins, about 0.1 ms: a UI thread paused by Windows
+    // mid-edit made the whole block silent, a crack).
+    {
+        const auto giveUp = t0 + std::chrono::duration_cast<Clock::duration>(std::chrono::duration<double>(0.25 * blockSec));
+        for (int i = 0; !(locked = lock.try_lock()); ++i) {
+            _mm_pause();
+            if ((i & 63) == 63 && Clock::now() > giveUp) break;
+        }
+    }
+    if (locked) {
+        renderLocked(outputBuffer, frameCount);
+        if (frameCount) { m_lastOut[0] = outputBuffer[2 * frameCount - 2]; m_lastOut[1] = outputBuffer[2 * frameCount - 1]; }
+    } else {
+        // Still taken: no step to silence (a click) -- the sound fades out over 64 samples.
+        for (unsigned long i = 0; i < frameCount; ++i) {
+            const float g = std::max(0.0f, 1.0f - (float)(i + 1) / 64.0f);
+            outputBuffer[2 * i] = m_lastOut[0] * g; outputBuffer[2 * i + 1] = m_lastOut[1] * g;
+        }
+        m_lastOut[0] = m_lastOut[1] = 0.0f;
+        m_globalSampleCounter.fetch_add(frameCount, std::memory_order_relaxed);
+        m_lockMisses.fetch_add(1, std::memory_order_relaxed);
+    }
+    if (locked) lock.unlock();
+    if (!top) return;
+    limitMaster(outputBuffer, frameCount);
+    const double load = std::chrono::duration<double>(Clock::now() - t0).count() / std::max(1e-6, blockSec);
+    m_load.store(m_load.load(std::memory_order_relaxed) * 0.95f + (float)load * 0.05f, std::memory_order_relaxed);
+    if ((float)load > m_loadPeak.load(std::memory_order_relaxed)) m_loadPeak.store((float)load, std::memory_order_relaxed);
+    if (load > 1.0) m_overruns.fetch_add(1, std::memory_order_relaxed);
+}
+
+// Safety net on the final mix only: a 1.5 ms look-ahead limiter (see
+// LookaheadLimiter.h). Below the ceiling it is a pure 1.5 ms delay; over it the
+// volume dips smoothly just before the peak instead of chopping the wave, so
+// overlapping loud parts no longer crunch. Takes are captured before this, so
+// they keep the real levels. A NaN/inf from any effect becomes silence here.
+void CoreSynthesisBridge::limitMaster(float* out, unsigned long frameCount) {
+    if (m_limRate != m_sampleRate) {   // first block, or a new rate: ~1 KB once, on this thread (the only user)
+        m_lim.init(std::max(1, m_sampleRate));
+        m_limRate = m_sampleRate;
+    }
+    const float minG = m_lim.process(out, frameCount);
+    if (minG < m_limMin.load(std::memory_order_relaxed)) m_limMin.store(minG, std::memory_order_relaxed);
+}
+
+void CoreSynthesisBridge::renderLocked(float* outputBuffer, unsigned long frameCount) {
     ScopedFlushDenormals ftz;
-    // Only swap/effect edits (O(1) pointer moves) and the full-ring fallback
-    // contend on this now; note events arrive through the command ring.
-    std::lock_guard<std::mutex> lock(engineMutex);
+    const long long blockStart = m_globalSampleCounter.load(std::memory_order_relaxed);
     const bool recording = m_recording.load(std::memory_order_acquire);
-    if (recording && m_recordStartFrame < 0) {
-        // First block of the take: frame 0 of the WAV. Set before draining so
-        // notes applied in this block are logged at t = 0, not before it.
-        m_recordStartFrame = m_globalSampleCounter.load(std::memory_order_relaxed);
-        m_recordStartFrameShared.store(m_recordStartFrame, std::memory_order_release);
+    // recOffset: first frame of THIS block that belongs to the take, -1 = none
+    // (not recording, or an armed take still counting in).
+    long long recOffset = -1;
+    if (recording) {
+        long long arm = m_recordArmFrame.load(std::memory_order_relaxed);
+        if (arm < 0) { arm = blockStart; m_recordArmFrame.store(arm, std::memory_order_relaxed); }
+        if (blockStart + (long long)frameCount > arm) {
+            recOffset = std::max<long long>(0, arm - blockStart);
+            if (m_recordStartFrame < 0) {
+                // Frame 0 of the WAV. Set before draining so notes applied in
+                // this block are logged at t = 0, not before it.
+                m_recordStartFrame = blockStart + recOffset;
+                m_recordStartFrameShared.store(m_recordStartFrame, std::memory_order_release);
+            }
+        }
+    }
+    // The in-RAM take: same arming rule, its own arm frame.
+    long long takeOffset = -1;
+    if (m_takeRec && m_takeRec->active.load(std::memory_order_acquire)) {
+        long long arm = m_takeRec->armFrame.load(std::memory_order_relaxed);
+        if (arm < 0) { arm = blockStart; m_takeRec->armFrame.store(arm, std::memory_order_relaxed); }
+        if (blockStart + (long long)frameCount > arm) takeOffset = std::max<long long>(0, arm - blockStart);
     }
     // No engine = a swap is loading the next one: keep its notes queued so
     // they land on the new engine once installed (what the old blocking swap
     // did implicitly), instead of dropping them.
     if (activeEngine) drainNoteCommands();
     if (activeEngine) {
-        activeEngine->renderBuffer(outputBuffer, frameCount, m_globalSampleCounter.load(std::memory_order_relaxed));
+        // Per-channel effects need the channels apart; otherwise one mix.
+        const bool split = m_hasChannelFx && activeEngine->canRenderChannels() && renderSplit(outputBuffer, frameCount, blockStart);
+        if (m_hasChannelFx) m_channelFxSkipped.store(!split, std::memory_order_relaxed);
+        if (!split) activeEngine->renderBuffer(outputBuffer, frameCount, blockStart);
         // Post-render insert chain (amp, etc.). Empty == None == no-op.
-        // NOTE: every stage — including ones the control panel tags with a
-        // channelIndex for its per-channel-parallel UI grouping — is applied
-        // here identically, sequentially, to the single already-mixed stereo
-        // buffer. True channel-ISOLATED parallel processing needs the engine
-        // to render each channel into a separate buffer first; see
-        // IMusicEngine::renderChannel()'s comment for why that's a stub today
-        // (no engine implements it) rather than wired end-to-end.
-        for (auto& entry : effects) entry.fx->process(outputBuffer, frameCount);
+        // This is this group's chain: other engine groups have their own (in
+        // their own bridge), so the guitar amp never colours the piano.
+        // Per-channel stages already ran inside renderSplit().
+        for (auto& entry : effects) if (!entry.channelIndex) entry.fx->process(outputBuffer, frameCount);
     } else {
         std::memset(outputBuffer, 0, frameCount * 2 * sizeof(float));
     }
+    // Group 0's fader + stem, then every other engine group mixed in.
+    mixGroups(outputBuffer, frameCount, recOffset, takeOffset);
+
     // Looper: records what was just played, adds the loop on top. Runs with or
     // without an engine (a swap in progress must not stop a loop).
     if (lepp_rec::Looper* lp = m_looper.load(std::memory_order_acquire))
-        lp->process(outputBuffer, frameCount, m_globalSampleCounter.load(std::memory_order_relaxed), m_sampleRate);
+        lp->process(outputBuffer, frameCount, blockStart, m_sampleRate);
     m_globalSampleCounter.fetch_add(frameCount, std::memory_order_relaxed);
 
-    if (recording) {
+    // The clips ticked "record" go into what is captured; the others are only heard, below.
+    if (m_takePlayer) { m_takePlayer->begin(frameCount, blockStart); m_takePlayer->mix(outputBuffer, frameCount, true); }
+    // A click kept in the take goes in here, and is then already in what you hear.
+    const bool clickIn = m_metronome && m_metronome->intoTake.load(std::memory_order_relaxed);
+    if (clickIn) m_metronome->process(outputBuffer, frameCount, blockStart, m_sampleRate);
+
+    // The sound card: its own track, part of the take's Mix, in the speakers only when monitored.
+    lepp_rec::CardInput* card = m_takeRec ? m_takeRec->card.load(std::memory_order_acquire) : nullptr;
+    const bool cardOn = card && card->isOpen();
+    if (cardOn) {
+        if (m_cardScratch.size() < (size_t)frameCount * 2) cardScratchTooSmall(frameCount);
+        else card->pull(m_cardScratch.data(), frameCount);
+    }
+    const bool cardFits = cardOn && m_cardScratch.size() >= (size_t)frameCount * 2;
+    if (takeOffset >= 0) {
+        const size_t n = (size_t)((long long)frameCount - takeOffset);
+        if (cardFits) {
+            const float* c = m_cardScratch.data() + 2 * takeOffset;
+            m_takeRec->cardTrack.push(c, n);
+        }
+        m_takeRec->mix.push(outputBuffer + 2 * takeOffset, n);   // the card joins the Mix at stop, in time
+    }
+    if (cardFits && card->monitor.load(std::memory_order_relaxed))
+        for (size_t i = 0; i < (size_t)frameCount * 2; ++i) outputBuffer[i] += m_cardScratch[i];
+
+    if (recOffset >= 0) {
         // Lock-free, non-blocking push -- no mutex, no I/O, no possible
         // stall here. See kRecordRingCapacity's comment for why this can't
         // glitch live playback the way the old direct drwav_write_pcm_frames
         // call (blocking disk I/O, right here, holding engineMutex) did.
-        pushRecordSamples(outputBuffer, static_cast<size_t>(frameCount) * 2);
+        pushRecordSamples(outputBuffer + 2 * recOffset, static_cast<size_t>(frameCount - recOffset) * 2);
     }
+    // Monitoring only -- AFTER the recording tap, so neither the click nor an
+    // auditioned take ever ends up inside a recording.
+    if (m_metronome && !clickIn) m_metronome->process(outputBuffer, frameCount, blockStart, m_sampleRate);
+    if (m_takePlayer) { m_takePlayer->mix(outputBuffer, frameCount, false); m_takePlayer->end(frameCount); }
 }
 
+bool CoreSynthesisBridge::renderSplit(float* out, unsigned long frameCount, long long blockStart) {
+    const int n = activeEngine->getChannelCount();
+    if (n <= 0 || n > kMaxSplitChannels) return false;   // never lose channels: plain mix instead
+    float* ptrs[kMaxSplitChannels];
+    for (int c = 0; c < n; ++c) ptrs[c] = m_split.data() + (size_t)c * kSplitChunk * 2;
+    for (unsigned long done = 0; done < frameCount; done += (unsigned long)kSplitChunk) {
+        const size_t len = std::min<size_t>(kSplitChunk, frameCount - done);
+        if (!activeEngine->renderChannels(ptrs, n, len, blockStart + (long long)done)) {
+            if (done == 0) return false;   // engine declined: caller renders the plain mix
+            std::memset(out + done * 2, 0, (frameCount - done) * 2 * sizeof(float));
+            return true;
+        }
+        for (auto& e : effects)
+            if (e.channelIndex && *e.channelIndex >= 0 && *e.channelIndex < n) e.fx->process(ptrs[*e.channelIndex], len);
+        float* o = out + done * 2;
+        std::memcpy(o, ptrs[0], len * 2 * sizeof(float));
+        for (int c = 1; c < n; ++c) { const float* p = ptrs[c]; for (size_t i = 0; i < len * 2; ++i) o[i] += p[i]; }
+    }
+    return true;
+}
+
+void CoreSynthesisBridge::mixGroups(float* out, unsigned long frameCount, long long recOffset, long long takeOffset) {
+    if (!m_mainMix && m_groups.empty()) return;
+    bool anySolo = m_mainMix && m_mainMix->solo.load(std::memory_order_relaxed);
+    for (const auto& g : m_groups) anySolo = anySolo || g.mix->solo.load(std::memory_order_relaxed);
+    auto audible = [&](lepp_rec::GroupMix* m) {
+        return !m->mute.load(std::memory_order_relaxed) && (!anySolo || m->solo.load(std::memory_order_relaxed));
+    };
+    if (m_mainMix) {
+        if (recOffset >= 0) m_mainMix->stem.push(out + 2 * recOffset, (size_t)(frameCount - recOffset));
+        if (takeOffset >= 0) m_mainMix->ram.push(out + 2 * takeOffset, (size_t)(frameCount - takeOffset));
+        m_mainMix->applyFader(out, frameCount, audible(m_mainMix));
+    }
+    for (const auto& g : m_groups) {
+        const bool on = audible(g.mix);
+        for (unsigned long c = 0; c < frameCount; c += (unsigned long)kGroupChunk) {
+            const unsigned long n = std::min<unsigned long>((unsigned long)kGroupChunk, frameCount - c);
+            float* buf = m_groupScratch.data();
+            g.bridge->render(buf, n);   // its own engine, queue and effect chain
+            if (recOffset >= 0) {
+                const long long from = std::max<long long>((long long)c, recOffset);
+                if (from < (long long)(c + n))
+                    g.mix->stem.push(buf + 2 * (from - (long long)c), (size_t)((long long)(c + n) - from));
+            }
+            if (takeOffset >= 0) {
+                const long long from = std::max<long long>((long long)c, takeOffset);
+                if (from < (long long)(c + n))
+                    g.mix->ram.push(buf + 2 * (from - (long long)c), (size_t)((long long)(c + n) - from));
+            }
+            g.mix->applyFader(buf, n, on);
+            for (unsigned long i = 0; i < n * 2; ++i) out[2 * c + i] += buf[i];
+        }
+    }
+}
 
 void CoreSynthesisBridge::pushRecordSamples(const float* interleaved, size_t sampleCount) {
     const size_t cap = m_recordRing.size();
@@ -656,9 +920,16 @@ void CoreSynthesisBridge::pushRecordSamples(const float* interleaved, size_t sam
     if (sampleCount > freeSlots) {
         // Writer thread is more than ~10s behind (should never happen in
         // practice) -- drop these samples rather than block the real-time
-        // audio callback. A dropped sample beats a stalled audio graph.
+        // audio callback. A dropped sample beats a stalled audio graph. The
+        // gap is written as silence once there is room, so the take keeps time.
         m_recordDroppedSamples.fetch_add(sampleCount, std::memory_order_relaxed);
+        m_recordGap += sampleCount;
         return;
+    }
+    if (m_recordGap > 0) {
+        const size_t z = std::min(m_recordGap, freeSlots - sampleCount);
+        for (size_t i = 0; i < z; ++i) m_recordRing[(w + i) & (cap - 1)] = 0.0f;
+        w += z; m_recordGap -= z;
     }
     for (size_t i = 0; i < sampleCount; ++i) {
         m_recordRing[(w + i) & (cap - 1)] = interleaved[i];
@@ -763,6 +1034,10 @@ void CoreSynthesisBridge::closeWavPart(const std::string& suffix) {
 }
 
 bool CoreSynthesisBridge::startRecording(lepp_rec::SampleFormat fmt) {
+    return startTake(fmt, -1, false);
+}
+
+bool CoreSynthesisBridge::startTake(lepp_rec::SampleFormat fmt, long long armFrame, bool stems) {
     std::lock_guard<std::mutex> lock(m_recordMutex);
     if (m_recording.load()) return false;
 
@@ -796,6 +1071,7 @@ bool CoreSynthesisBridge::startRecording(lepp_rec::SampleFormat fmt) {
     if (m_recordRing.empty()) m_recordRing.assign(kRecordRingCapacity, 0.0f);
     m_recordRingWrite.store(0, std::memory_order_relaxed);
     m_recordRingRead.store(0, std::memory_order_relaxed);
+    m_recordGap = 0;
     m_recordDroppedSamples.store(0, std::memory_order_relaxed);
     m_recordFramesWritten.store(0, std::memory_order_relaxed);
     m_noteLogWrite.store(0, std::memory_order_relaxed);
@@ -805,6 +1081,24 @@ bool CoreSynthesisBridge::startRecording(lepp_rec::SampleFormat fmt) {
         std::lock_guard<std::mutex> engineLock(engineMutex);
         m_recordStartFrame = -1;
         m_recordStartFrameShared.store(-1, std::memory_order_relaxed);
+        m_recordArmFrame.store(armFrame, std::memory_order_relaxed);
+        // Stems: one file per group, started before m_recording flips so the
+        // first recorded block reaches every file. A stem that cannot be
+        // created is skipped (the mix still records).
+        m_takeStems = stems;
+        if (stems) {
+            int n = 1;
+            auto stemPath = [&](const std::string& name) {
+                std::string clean = name.empty() ? "group" : name;
+                for (char& ch : clean) if (!isalnum((unsigned char)ch) && ch != '-' && ch != '_') ch = '_';
+                return RECORDING_STORING_FOLDER + m_recordStamp + "_stem" + std::to_string(n++) + "_" + clean + ".wav";
+            };
+            if (m_mainMix && !m_mainMix->stem.start(stemPath(m_mainMix->name), fmt, m_sampleRate))
+                std::cerr << "[Bridge] could not create the stem for '" << m_mainMix->name << "'\n";
+            for (auto& g : m_groups)
+                if (!g.mix->stem.start(stemPath(g.mix->name), fmt, m_sampleRate))
+                    std::cerr << "[Bridge] could not create the stem for '" << g.mix->name << "'\n";
+        }
     }
     m_recordWriterRunning.store(true, std::memory_order_relaxed);
     m_recordWriterThread = std::thread(&CoreSynthesisBridge::recordWriterLoop, this);
@@ -829,6 +1123,17 @@ void CoreSynthesisBridge::stopRecording() {
     // file" -- the tail of the take is never truncated.
     m_recordWriterRunning.store(false, std::memory_order_release);
     if (m_recordWriterThread.joinable()) m_recordWriterThread.join();
+    if (m_takeStems) {
+        // No block is inside a push any more (engineMutex was taken above).
+        std::vector<lepp_rec::GroupMix*> mixes;
+        {
+            std::lock_guard<std::mutex> engineLock(engineMutex);
+            if (m_mainMix) mixes.push_back(m_mainMix);
+            for (auto& g : m_groups) mixes.push_back(g.mix);
+        }
+        for (auto* m : mixes) m->stem.stop();
+        m_takeStems = false;
+    }
 
     if (uint64_t dropped = m_recordDroppedSamples.load(std::memory_order_relaxed); dropped > 0) {
         std::cout << "[Bridge] recording: " << dropped << " sample(s) dropped "

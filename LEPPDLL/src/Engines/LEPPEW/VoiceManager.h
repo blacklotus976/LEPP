@@ -21,7 +21,12 @@
 
 #include "IMusicEngine.h"
 #include <filesystem>
+#include <fstream>
+#include <shobjidl.h>   // the folder picker (IFileOpenDialog)
+#include <shlobj.h>
 #include "dr_wav.h"
+#include "RtLog.h"
+#include "FxPanel.h"
 #include <chrono>
 
 
@@ -135,6 +140,8 @@ enum ADSRState_THISFILESTUPIDCOMPILERERROR {
 // };
 
 class VoiceManager : public IMusicEngine {
+public:
+    int fixedSampleRate() const override { return SAMPLE_RATE; }   // tuning and envelopes use the constant
 private:
     // Real, confirmed bug (not hypothetical): ControlPanel::wireInputToApi()'s
     // keyboard-hook/MIDI-in path sends names like "note_60" (a raw MIDI note
@@ -288,6 +295,10 @@ VoiceManager() {
         }
 #endif
 
+        {   // the tape put in last time wins over the config
+            std::ifstream saved("lepp_samples_folder.txt"); std::string line;
+            if (std::getline(saved, line) && !line.empty() && std::filesystem::is_directory(line)) samples_folder = line;
+        }
         m_samplesFolder = samples_folder;
         return loadSamples(samples_folder);
     }
@@ -383,6 +394,11 @@ VoiceManager() {
 
     // --- UI overrides ---
     void drawCustomUI() override { renderUI(); }
+    bool hasRaylibScreen() const override { return true; }
+    bool createRaylibScreen() override;
+    void destroyRaylibScreen() override { m_ui.close(); }
+    FxUiHost m_ui;
+
     void drawCustomChannelUI() override { renderChannelUI(); }
     void renderUI();
     void renderChannelUI();
@@ -438,9 +454,7 @@ VoiceManager() {
         // 1. Map note name to ID
         auto it = nameToIdMap.find(noteName);
         if (it == nameToIdMap.end()) {
-            std::cerr << "[VoiceManager] noteOn(\"" << noteName << "\") REJECTED: "
-                        "not in sample map. Pick \"Keyboard/MIDI -> LEPPEW\" as the "
-                        "Translation Layer." << std::endl;
+            rtlog::post("[VoiceManager] note rejected (not in sample map, pick the Keyboard/MIDI -> LEPPEW layer): ", noteName.c_str());
             return false;
         }
         // if (it == nameToIdMap.end()) return false;
@@ -770,7 +784,7 @@ VoiceManager() {
             gainIncrement = (targetGain - currentGain) / (float)frameCount;
             // DEBUG 2: Is the gain stuck at zero?
             if (activeCount > 0 && targetGain < 0.0001f) {
-                std::cerr << "CRITICAL: Target Gain is ZERO even with " << activeCount << " active voices!" << std::endl;
+                rtlog::post("[VoiceManager] target gain is zero with active voices");
             }
         }
         // else {
@@ -1059,9 +1073,9 @@ VoiceManager() {
             }
             
         } catch (const std::exception& e) {
-            std::cerr << "[VM_CRASH] Exception in renderBuffer: " << e.what() << std::endl;
+            rtlog::post("[VM_CRASH] Exception in renderBuffer: ", e.what());
         } catch (...) {
-            std::cerr << "[VM_CRASH] Unknown exception in renderBuffer." << std::endl;
+            rtlog::post("[VM_CRASH] Unknown exception in renderBuffer.");
         }
         
 
@@ -1079,6 +1093,37 @@ VoiceManager() {
 private:
 
     std::string m_samplesFolder;   // store current folder
+    // Another notes folder ("tape"): loaded under the voice lock, remembered for next time.
+    void switchSamples(const std::string& folder) {
+        if (!std::filesystem::is_directory(folder)) return;
+        std::lock_guard<std::recursive_mutex> lock(voiceControlMutex);
+        if (loadSamples(folder)) { m_samplesFolder = folder; std::ofstream("lepp_samples_folder.txt") << folder; }
+        else loadSamples(m_samplesFolder);   // a folder without notes: keep the old tape
+    }
+    static std::string pickFolder(const std::string& start) {
+        std::string out;
+        const HRESULT co = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+        IFileOpenDialog* d = nullptr;
+        if (SUCCEEDED(CoCreateInstance(CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&d))) && d) {
+            DWORD o = 0; d->GetOptions(&o); d->SetOptions(o | FOS_PICKFOLDERS | FOS_PATHMUSTEXIST);
+            d->SetTitle(L"Pick the folder of LEPPEW notes (note_C4.wav ...)");
+            IShellItem* si = nullptr;
+            const std::wstring ws(start.begin(), start.end());
+            if (!start.empty() && SUCCEEDED(SHCreateItemFromParsingName(ws.c_str(), nullptr, IID_PPV_ARGS(&si)))) { d->SetFolder(si); si->Release(); si = nullptr; }
+            if (SUCCEEDED(d->Show(nullptr)) && SUCCEEDED(d->GetResult(&si)) && si) {
+                PWSTR w = nullptr;
+                if (SUCCEEDED(si->GetDisplayName(SIGDN_FILESYSPATH, &w)) && w) {
+                    const int n = WideCharToMultiByte(CP_UTF8, 0, w, -1, nullptr, 0, nullptr, nullptr);
+                    out.assign(n > 0 ? n - 1 : 0, 0); if (n > 1) WideCharToMultiByte(CP_UTF8, 0, w, -1, &out[0], n, nullptr, nullptr);
+                    CoTaskMemFree(w);
+                }
+                si->Release();
+            }
+            d->Release();
+        }
+        if (SUCCEEDED(co)) CoUninitialize();
+        return out;
+    }
 
     float LPF_SMOOTHING_TIME_MS = 20.0f; 
     float samplesToGlide = 0.0f;
@@ -1463,15 +1508,14 @@ inline void VoiceManager::renderUI() {
         if (strlen(folderBuf) > 0) {
             std::string newFolder = folderBuf;
             if (std::filesystem::exists(newFolder) && std::filesystem::is_directory(newFolder)) {
-                m_samplesFolder = newFolder;
-                loadSamples(newFolder);
+                switchSamples(newFolder);
             }
         }
     }
     ImGui::SameLine();
     if (ImGui::Button("Browse...")) {
-        // For a production app, use a folder dialog. We'll skip for now.
-        // The user can type the path manually.
+        const std::string f = pickFolder(m_samplesFolder);
+        if (!f.empty()) switchSamples(f);
     }
 
     ImGui::Spacing();
@@ -1498,6 +1542,36 @@ inline void VoiceManager::renderUI() {
     // Soft pedal parameters (if needed)
     ImGui::SliderFloat("Soft Volume Drop", &softVolumeDrop, 0.0f, 1.0f, "%.2f");
     ImGui::SliderFloat("Soft LPF Cutoff", &softLpfCutoff, 20.0f, 20000.0f, "%.0f");
+}
+
+// ─── Raylib screen: lepp_fxui.exe "panel" ────────────────────────────────────
+inline bool VoiceManager::createRaylibScreen() {
+    using namespace fxpanel;
+    auto flag = [](const char* label, const std::string& group, auto& v) {
+        auto* p = &v;
+        return toggle(label, group, [p] { return *p ? 1.f : 0.f; }, [p](float x) { *p = x > 0.5f ? 1 : 0; });
+    };
+    std::vector<Row> rows = {
+        knob("LPF SMOOTH", "TONE", 0.f, 100.f, [this] { return LPF_SMOOTHING_TIME_MS; }, [this](float v) {
+            LPF_SMOOTHING_TIME_MS = v;
+            samplesToGlide = (v / 1000.0f) * SAMPLE_RATE;
+            LPF_GLIDE_RESPONSIVENESS = 1.0f / samplesToGlide;
+            LPF_GLIDE_FRICTION = 1.0f - LPF_GLIDE_RESPONSIVENESS;
+        }),
+        knob("SOFT DROP", "TONE", softVolumeDrop, 0.f, 1.f),
+        knob("SOFT LPF", "TONE", softLpfCutoff, 20.f, 20000.f),
+        flag("AMP INTERP", "ENGINE", USE_AMP_INTERPOLATION), flag("INTERP", "ENGINE", USE_INTERPOLATION),
+        flag("DYN LPF", "ENGINE", DYNAMIC_OR_STATIC_LPF), flag("STEREO", "ENGINE", USE_STEREO_OUTPUT),
+        flag("ADSR SAMPLE", "ENGINE", UPDATE_ADSR_EVERY_BUFFER_OR_EVERY_SAMPLE), flag("DYN GAIN", "ENGINE", USE_DYNAMIC_GAIN),
+        button("FOLDER", "TAPE", [this] { const std::string f = pickFolder(m_samplesFolder); if (!f.empty()) switchSamples(f); }),
+        button("RELOAD", "TAPE", [this] { switchSamples(m_samplesFolder); }),
+    };
+    return open(m_ui, this, "leppew", "LEPPEW", std::move(rows), [this](fxui::Shared& s) {
+        s.textCount = 2;
+        strncpy_s(s.tapePath, sizeof(s.tapePath), m_samplesFolder.c_str(), _TRUNCATE);
+        char info[64]; sprintf_s(info, "%d notes on this tape", (int)nameToIdMap.size());
+        strncpy_s(s.text[1], sizeof(s.text[1]), info, _TRUNCATE);
+    });
 }
 
 inline void VoiceManager::renderChannelUI() {

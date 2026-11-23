@@ -105,7 +105,7 @@
         "description": "Professional SF2 MIDI Instrument Player."
       },
       "params": {
-        "sf2_file": "C:\\Users\\james\\Downloads\\FluidR3_GM.sf2",
+        "sf2_file": "LEPPDLL\\src\\Engines\\SoundFont\\soundfonts\\FluidR3_GM.sf2",
         "preset": "0",
         "volume": "1.0",
         "velocity": "0.85",
@@ -193,19 +193,21 @@
     },
     "GuitarStringEngine": {
       "metadata": {
-        "description": "From-scratch waveguide (Karplus-Strong) string engine: N independent plucked strings, live fret retune with energy carry-over. Fractional-delay tuning (accurate pitch), optional 'stiffness' for inharmonic partials. BARE by default; add a 'sound_effects' amp chain to colour it."
+        "description": "Headless Floyd electric guitar, physically modelled: tension-set pitch, floating Floyd Rose with a bar and six trigger levers, half-fretted neck (low E A D fretless), H/S/Sus/H pickups with a sustainer, mini piano. Plays plain notes, the fretboard input, or guitar::PlayEvent (press, tap, slide, bend, bar...)."
       },
       "params": {
-        "num_strings": "3",
-        "loop_gain": "0.998",
-        "brightness": "0.30",
-        "stiffness": "0.0",
-        "pluck_level": "0.5",
-        "swell_drive": "0.0030",
-        "rehit_damp": "0.30",
-        "min_freq_hz": "40.0",
-        "master_volume": "0.6",
-        "soft_clip": "0.8"
+        "num_strings": "6",
+        "pickup": "0",
+        "gain": "0.35",
+        "amp": "0.7",
+        "volume": "0.8",
+        "tone": "0.75",
+        "sus_drive": "0.6",
+        "sus_harmonic": "0.0",
+        "pick_mm": "85",
+        "cab": "1",
+        "piano_gain": "0.3",
+        "piano_amp": "0.7"
       }
     },
     "IdentityForwardEngine": {

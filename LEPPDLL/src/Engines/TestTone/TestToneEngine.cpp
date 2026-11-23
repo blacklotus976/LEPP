@@ -112,3 +112,20 @@ void TestToneEngine::drawCustomUI() {
     ImGui::SetNextItemWidth(420);
     if (ImGui::SliderFloat("Level", &lv, 0.f, 1.f, "%.2f")) m_level.store(lv);
 }
+
+
+// ─── Raylib screen: lepp_fxui.exe "panel" ────────────────────────────────────
+bool TestToneEngine::createRaylibScreen() {
+    using namespace fxpanel;
+    std::vector<Row> rows = {
+        toggle("PLAY", "TONE", [this] { return m_play.load() ? 1.f : 0.f; }, [this](float v) { m_play.store(v > 0.5f); }),
+        knob("FREQ Hz", "TONE", 20.f, 4000.f, [this] { return m_freq.load(); }, [this](float v) { m_freq.store(v); }),
+        selector("WAVE", "TONE", { "Saw", "Square", "Sine" }, [this] { return (float)m_wave.load(); }, [this](float v) { m_wave.store((int)std::lround(v)); }),
+        knob("LEVEL", "TONE", 0.f, 1.f, [this] { return m_level.load(); }, [this](float v) { m_level.store(v); }),
+    };
+    for (float p : { 82.41f, 110.f, 220.f, 440.f, 880.f }) {
+        char lbl[16]; std::snprintf(lbl, sizeof lbl, "%g Hz", p);
+        rows.push_back(button(lbl, "PITCH", [this, p] { m_freq.store(p); }));
+    }
+    return open(m_ui, this, "panel", "LEPP Test Tone", std::move(rows));
+}

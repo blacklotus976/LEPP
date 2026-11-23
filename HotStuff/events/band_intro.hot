@@ -72,3 +72,8 @@ event blbl_fast            # tongue out, flapping up-down fast against the upper
   loop on
   pose jaw=0.35 tip_out=0.9 lip_lower=-0.3
   lfo tip_up sine 8 1.0
+
+event aaa_steady          # a held /a/ on a steady note, throat on (pose found by hotstuff_dbg_aaa_search)
+  duration 4000
+  clock free
+  pose jaw=0.723 tb_x=-0.11 tb_y=-0.74 tip_up=-0.229 tip_fwd=-0.007 lip_round=0.476 lip_spread=0.327 lip_protrude=0.791 lip_upper=0.25 lip_lower=-0.25

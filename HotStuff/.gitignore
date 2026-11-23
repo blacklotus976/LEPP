@@ -9,3 +9,6 @@ tools/assets/cache/
 assets/mouth_cgt.hst
 # Downloaded Google GNM v3 data (Apache-2.0): fetch from huggingface.co/google/gnm-v3
 tools/assets/gnm/
+
+# Speech models for tools (make_phrase.py): downloaded, not ours to commit.
+tools/models/

@@ -79,7 +79,49 @@ target_compile_definitions(ab_render PRIVATE __WINDOWS_MM__ LEPP_BUILDING_CORE)
 
 add_dependencies(ab_render lepp_example_sine)
 
+# --- amp_bench: the guitar amp's latency, CPU and health at every sample rate.
+add_executable(amp_bench tests/amp_bench.cpp)
+target_sources(amp_bench PRIVATE ${LEPP_SDK_SOURCES})
+target_link_libraries(amp_bench PRIVATE lepp_core_objs)
+target_include_directories(amp_bench PRIVATE ${CMAKE_SOURCE_DIR}/LEPPDLL/src ${CMAKE_SOURCE_DIR}/LEPPDLL/src/sdk)
+target_compile_definitions(amp_bench PRIVATE __WINDOWS_MM__ LEPP_BUILDING_CORE _USE_MATH_DEFINES)
+
+# --- pedal_audit: every pedal's CPU and its maths against the textbook (tests/pedal_audit.cpp).
+add_executable(pedal_audit tests/pedal_audit_v2.cpp)
+target_sources(pedal_audit PRIVATE ${LEPP_SDK_SOURCES})
+target_link_libraries(pedal_audit PRIVATE lepp_core_objs)
+target_include_directories(pedal_audit PRIVATE ${CMAKE_SOURCE_DIR}/LEPPDLL/src ${CMAKE_SOURCE_DIR}/LEPPDLL/src/sdk)
+target_compile_definitions(pedal_audit PRIVATE __WINDOWS_MM__ LEPP_BUILDING_CORE _USE_MATH_DEFINES)
+
+# --- guitar_model_test: the headless Floyd guitar model on its own, measured from its audio.
+add_executable(guitar_model_test tests/guitar_model_test.cpp LEPPDLL/src/Engines/GuitarSimulation/HeadlessFloydModel.cpp)
+target_include_directories(guitar_model_test PRIVATE ${CMAKE_SOURCE_DIR}/LEPPDLL/src/Engines/GuitarSimulation)
+
+# --- guitar_screen_test: GuitarStringEngine's 3D screen, driven through its own commands.
+add_executable(guitar_screen_test tests/guitar_screen_test.cpp)
+target_link_libraries(guitar_screen_test PRIVATE lepp_core_objs)
+target_compile_definitions(guitar_screen_test PRIVATE __WINDOWS_MM__ LEPP_BUILDING_CORE)
+
+# --- guitar_live_test: the fretboard input's live keyboard driving GuitarStringEngine.
+add_executable(guitar_live_test tests/guitar_live_test.cpp)
+target_link_libraries(guitar_live_test PRIVATE lepp_core_objs)
+target_compile_definitions(guitar_live_test PRIVATE __WINDOWS_MM__ LEPP_BUILDING_CORE)
+
 # --- recording_tests: looper, WAV formats, amp aliasing (tests/recording_tests.cpp)
 add_executable(recording_tests tests/recording_tests.cpp)
 target_link_libraries(recording_tests PRIVATE lepp_core_objs)
 target_compile_definitions(recording_tests PRIVATE __WINDOWS_MM__ LEPP_BUILDING_CORE)
+# The studio checks build mixers and take recorders on the stack (each holds a 160 KB note ring): 8 MB of it.
+target_link_options(recording_tests PRIVATE /STACK:8388608)
+
+# ── The LEPP icon (assets/branding): on the exe files, the windows and the taskbar ──
+foreach(app LEPP_Studio LEPP_ControlPanel lepp_fxui lepp_midieditor)
+    if(TARGET ${app})
+        target_sources(${app} PRIVATE ${CMAKE_SOURCE_DIR}/assets/branding/lepp_icon.rc)
+    endif()
+endforeach()
+
+# --- tuner_nsynth: the tuner against real guitar notes of known pitch (NSynth, not shipped: pass its folder)
+add_executable(tuner_nsynth tests/tuner_nsynth.cpp)
+target_include_directories(tuner_nsynth PRIVATE ${CMAKE_SOURCE_DIR}/LEPPDLL/src/SoundEffects ${CMAKE_SOURCE_DIR}/LEPPDLL/src ${CMAKE_SOURCE_DIR}/LEPPDLL/src/SoundEffects/GuitarAmp)
+target_compile_definitions(tuner_nsynth PRIVATE _USE_MATH_DEFINES)

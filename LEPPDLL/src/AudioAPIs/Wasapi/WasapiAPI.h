@@ -31,6 +31,9 @@
 
 class AudioApiSettingsPanel;
 
+// The active output devices' names, in Windows' order (for an output picker).
+std::vector<std::string> wasapiOutputDevices();
+
 class WasapiAPI : public IAudioAPI {
 public:
     WasapiAPI();
@@ -54,6 +57,15 @@ private:
     int    m_devBits = 32;              // container bits
     bool   m_devFloat = true;
     std::vector<float> m_scratch;       // stereo float render target (preallocated)
+
+    // Windows device events: unplugging, a new default output, a device coming back.
+    struct DeviceWatcher;
+    DeviceWatcher*        m_watcher = nullptr;
+    IMMDeviceEnumerator*  m_watchEnum = nullptr;
+    std::string m_selector = "default";   // what the user chose ("default" follows Windows)
+    std::wstring m_deviceId;              // the endpoint actually opened
+    bool m_fellBack = false;              // the chosen device was missing: opened the default instead
+    void onDeviceEvent(bool defaultChanged, LPCWSTR id, bool nowActive);
 
     void renderLoop();
     void writeFrames(BYTE* dst, const float* stereo, UINT32 frames) const;

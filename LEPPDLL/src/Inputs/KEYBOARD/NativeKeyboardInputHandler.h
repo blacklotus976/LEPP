@@ -1,6 +1,8 @@
 // NativeKeyboardInputHandler.h
 #pragma once
 #include "IInputHandler.h"
+#include "FxPanel.h"
+#include <array>
 #include <atomic>
 #include <functional>
 #include <unordered_map>
@@ -53,6 +55,12 @@ private:
     // ─── IVisualizable ──────────────────────────────────────────────────────────
     bool createScreen() override;
     void destroyScreen() override;
+    bool hasRaylibScreen() const override { return true; }
+    bool createRaylibScreen() override;
+    void destroyRaylibScreen() override { m_ui.close(); }
+    FxUiHost m_ui;
+    std::array<std::atomic<int>, 256> m_capDown{};   // keys held, for the screen
+    std::array<std::atomic<int>, 256> m_capNote{};   // what each key plays (-999 = nothing)
 
     // ─── UI members (mutex‑protected) ──────────────────────────────────────
     mutable std::mutex m_mapMutex;

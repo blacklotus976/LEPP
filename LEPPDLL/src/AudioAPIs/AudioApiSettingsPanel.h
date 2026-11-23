@@ -31,6 +31,12 @@ public:
                           std::vector<Action> actions = {})
         : m_api(std::move(apiName)), m_fields(std::move(fields)),
           m_status(std::move(status)), m_actions(std::move(actions)) {}
+    // An INPUT (not an output) uses the same screen: its settings are stored
+    // under `category`, and APPLY calls `onApply` (which restarts that input)
+    // instead of asking the Runtime to rebuild the audio output.
+    void setInputMode(std::string category, std::string title, std::function<void()> onApply) {
+        m_category = std::move(category); m_title = std::move(title); m_onApply = std::move(onApply);
+    }
 
     // Picks the option matching `current` (or keeps `fallback` selected).
     static void select(Field& f, const std::string& current) {
@@ -53,7 +59,7 @@ protected:
         fillRect(dc, 0, 0, W, H, RGB(12, 16, 28));
         fillRect(dc, 8, 8, W - 8, 34, RGB(10, 20, 40));
         frameRect(dc, 8, 8, W - 8, 34, RGB(0, 160, 220));
-        text(dc, 16, 13, m_api + "  --  audio output settings", RGB(120, 235, 255), 15, FW_BOLD);
+        text(dc, 16, 13, m_api + "  --  " + m_title, RGB(120, 235, 255), 15, FW_BOLD);
 
         std::string tip;
         int y = 48;
@@ -83,14 +89,14 @@ protected:
         };
         if (button(16, 190, "APPLY & RESTART", RGB(0, 200, 120))) {
             for (const auto& f : m_fields)
-                if (!f.values.empty()) AudioApiSettings::set("AUDIO_DRIVERS", m_api, f.key, f.values[(size_t)f.sel]);
+                if (!f.values.empty()) AudioApiSettings::set(m_category, m_api, f.key, f.values[(size_t)f.sel]);
             AudioApiSettings::setStatus("Applying...");
-            AudioApiSettings::requestReapply();
+            if (m_onApply) m_onApply(); else AudioApiSettings::requestReapply();
         }
         if (button(216, 190, "RESET TO DEFAULTS", RGB(200, 160, 60))) {
-            AudioApiSettings::clear("AUDIO_DRIVERS", m_api);
+            AudioApiSettings::clear(m_category, m_api);
             AudioApiSettings::setStatus("Resetting...");
-            AudioApiSettings::requestReapply();
+            if (m_onApply) m_onApply(); else AudioApiSettings::requestReapply();
         }
         int ax = 416;
         for (auto& a : m_actions) {
@@ -120,5 +126,7 @@ private:
     std::vector<Field> m_fields;
     std::function<std::vector<std::string>()> m_status;
     std::vector<Action> m_actions;
+    std::string m_category = "AUDIO_DRIVERS", m_title = "audio output settings";
+    std::function<void()> m_onApply;
     bool m_prevL = false, m_prevR = false;
 };

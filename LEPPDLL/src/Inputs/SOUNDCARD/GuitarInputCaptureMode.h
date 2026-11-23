@@ -17,6 +17,7 @@
 // Nothing re-syncs automatically: what you set is what runs.
 #pragma once
 #include "IInputHandler.h"
+#include "FxPanel.h"
 #include <atomic>
 #include <string>
 #include <vector>
@@ -72,15 +73,21 @@ public:
     std::atomic<int>        m_bridgeQuality{ 12 };    // converter zero-crossings: 6 / 12 / 24
     std::atomic<bool>       m_bridgeAlwaysOn{ false };// false: plain copy while rates match and no drift is seen
     std::atomic<double>     m_marginMs{ 2.0 };        // bus jitter headroom
+    std::atomic<double>     m_packetsAhead{ 2.0 };    // input packets kept in hand: 1.0 (least delay, riskiest) .. 4.0; 2.0 = safe
     std::atomic<bool>       m_rawMode{ true };        // ask Windows to skip all signal processing (RAW)
     std::string             m_deviceSelector = "auto";
     std::atomic<bool>       m_openUi{ false };
 
     void restartStream();
+    std::atomic<int>  m_captureFormat{ 0 };   // 0 auto, 1 f32, 2 i32, 3 i24-in-32, 4 i24, 5 i16
 
     // ── IVisualizable ────────────────────────────────────────────────────────
     bool createScreen() override;
     void destroyScreen() override;
+    bool hasRaylibScreen() const override { return true; }
+    bool createRaylibScreen() override;
+    void destroyRaylibScreen() override { m_ui.close(); }
+    FxUiHost m_ui;
 
     double engineTargetSr() const { return m_engineTargetSr; }
 

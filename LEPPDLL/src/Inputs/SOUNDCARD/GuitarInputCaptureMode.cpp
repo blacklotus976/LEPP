@@ -190,6 +190,14 @@ protected:
         if (srIdx == 0) sprintf_s(sb, "Device (%.0f Hz)", P->m_deviceRate.load()); else sprintf_s(sb, "%.0f Hz (forced)", srVals[srIdx]);
         if (button(cx, y - 2, 200, sb)) P->m_captureSr = srVals[(srIdx + 1) % srCount];
 
+        // ─── Sample format (exclusive) ────────────────────────────────────────
+        y += 30;
+        label("Sample format", 16, y, "How the card hands over each sample (exclusive mode). Auto = the best it accepts. Everything becomes 32-bit float inside LEPP.");
+        static const char* fmtNames[] = { "Auto (best)", "32-bit float", "32-bit int", "24-bit in 32", "24-bit packed", "16-bit" };
+        const int fSel = std::clamp(P->m_captureFormat.load(), 0, 5);
+        if (button(cx, y - 2, 160, fmtNames[fSel])) P->m_captureFormat = (fSel + 1) % 6;
+        { char ob[64]; sprintf_s(ob, "now: %d-bit %s", P->m_openedBits.load(), P->m_openedFloat.load() ? "float" : "int"); text(dc, cx + 172, y, ob, RGB(150, 180, 210), 11); }
+
         // ─── Buffer ───────────────────────────────────────────────────────────
         y += 30;
         label("Buffer (frames)", 16, y, "WASAPI period. Auto = the device minimum. Smaller = less delay, more risk of dropouts.");
@@ -235,6 +243,14 @@ protected:
         text(dc, cx + 8, y, mb, RGB(220, 235, 255), 13);
         if (button(cx + 90, y - 2, 24, "-")) P->m_marginMs = std::max(0.0, P->m_marginMs.load() - 0.5);
         if (button(cx + 118, y - 2, 24, "+")) P->m_marginMs = std::min(50.0, P->m_marginMs.load() + 0.5);
+
+        // ─── Packets in hand (smooth) ───
+        y += 30;
+        label("In hand", 16, y, "Input packets kept in hand, 1.0 .. 4.0 (2.0 = safe). Less = less delay; a packet later than the spare part is a crack. 1.0 is the floor: sound arrives a packet at a time.");
+        { char pb[48]; const double ph = P->m_packetsAhead.load(); sprintf_s(pb, "%.2f packets%s", ph, ph >= 1.999 ? " (safe)" : ph <= 1.001 ? " (floor)" : "");
+          text(dc, cx + 8, y, pb, ph < 2.0 ? RGB(255, 200, 120) : RGB(220, 235, 255), 13);
+          if (button(cx + 160, y - 2, 24, "-")) P->m_packetsAhead = std::max(1.0, P->m_packetsAhead.load() - 0.25);
+          if (button(cx + 188, y - 2, 24, "+")) P->m_packetsAhead = std::min(4.0, P->m_packetsAhead.load() + 0.25); }
 
         // ─── Monitor cap ──────────────────────────────────────────────────────
         y += 30;
@@ -550,11 +566,16 @@ bool GuitarInputCaptureMode::init(const std::map<std::string, std::string>& para
     { double sr = num("engine_sample_rate", 0.0); if (sr >= 8000.0 && sr <= 384000.0) m_engineTargetSr = sr; }
 
     m_wasapiExclusive = boolp("wasapi_exclusive", true);
+    {   // capture_format: auto | float32 | int32 | int24in32 | int24 | int16
+        const std::string cf = lower(get("capture_format", "auto"));
+        m_captureFormat = cf == "float32" ? 1 : cf == "int32" ? 2 : cf == "int24in32" ? 3 : cf == "int24" ? 4 : cf == "int16" ? 5 : 0;
+    }
     m_rawMode         = boolp("raw_mode", true);
     m_bufferSize      = (int)std::max(0.0, num("buffer_size", 0.0));
     m_inputTrim       = (float)num("input_trim", 1.0);
     m_monitorCap      = (size_t)std::max(0.0, num("monitor_latency_cap", 0.0));
     m_marginMs        = std::clamp(num("jitter_margin_ms", 2.0), 0.0, 50.0);
+    m_packetsAhead    = std::clamp(num("packets_in_hand", 2.0), 1.0, 4.0);
     m_bridgeQuality   = (int)std::clamp(num("converter_quality", 12.0), 3.0, 64.0);
     m_bridgeAlwaysOn  = boolp("converter_always_on", false);
     {
@@ -593,6 +614,7 @@ void GuitarInputCaptureMode::restartStream() {
 }
 
 void GuitarInputCaptureMode::shutdown() {
+    m_ui.close();
     stop();
     if (m_settingsPanel) { m_settingsPanel->stop(); m_settingsPanel.reset(); }
 }
@@ -719,9 +741,11 @@ void GuitarInputCaptureMode::captureThreadMain(std::string deviceId, std::shared
 
         // ── 1. EXCLUSIVE: the hardware runs at `rate`, our format, no mixer ──
         if (m_wasapiExclusive.load()) {
-            struct Cand { WORD bits, valid; bool f; };
-            const Cand cands[] = { {32, 32, true}, {32, 24, false}, {24, 24, false}, {32, 32, false}, {16, 16, false} };
+            struct Cand { WORD bits, valid; bool f; int id; };   // id = the "Sample format" choice (0 = auto: try all, best first)
+            const Cand cands[] = { {32, 32, true, 1}, {32, 24, false, 3}, {24, 24, false, 4}, {32, 32, false, 2}, {16, 16, false, 5} };
+            const int wantFmt = m_captureFormat.load();
             for (const auto& c : cands) {
+                if (wantFmt != 0 && c.id != wantFmt) continue;
                 WAVEFORMATEXTENSIBLE f = makeFormat(rate, ch, c.bits, c.valid, c.f, chMask);
                 if (ac->IsFormatSupported(AUDCLNT_SHAREMODE_EXCLUSIVE, &f.Format, nullptr) != S_OK) continue;
                 const int bufFrames = m_bufferSize.load();
@@ -998,6 +1022,8 @@ void GuitarInputCaptureMode::processPacket(const unsigned char* data, uint32_t f
 
     // 4) hand it to the bus AT THE CAPTURE RATE -- the bus converts to the
     //    universal rate where the engine pulls (one fixed point, LiveAudioBus.h)
+    // How much sound is kept in hand (live, no restart): packets + margin.
+    bus.setPacketsAhead(m_packetsAhead.load(std::memory_order_relaxed));
     bus.setMarginMs(m_marginMs.load(std::memory_order_relaxed));
     bus.setMaxDepth(m_monitorCap.load(std::memory_order_relaxed));
     bus.push(mono, frames);
@@ -1010,4 +1036,103 @@ void GuitarInputCaptureMode::processPacket(const unsigned char* data, uint32_t f
     m_targetDepth.store(bus.targetDepthNow(), std::memory_order_relaxed);
 
     m_packets.fetch_add(1, std::memory_order_relaxed);
+}
+
+
+// ─── Raylib screen: lepp_fxui.exe "soundcard" ────────────────────────────────
+// Every option, stat and tool of GuitarInputSettingsPanel. It writes the same
+// members the classic window writes, so the audio path cannot tell them apart.
+bool GuitarInputCaptureMode::createRaylibScreen() {
+    using namespace fxpanel;
+    static const std::vector<double> srVals = { 0, 44100, 48000, 88200, 96000, 176400, 192000 };
+    static const std::vector<int> bufVals = { 0, 32, 48, 64, 96, 128, 192, 256, 512, 1024 };
+    static const std::vector<int> qVals = { 6, 12, 24 };
+    auto indexOf = [](const auto& list, auto v) { for (size_t i = 0; i < list.size(); ++i) if (std::fabs((double)list[i] - (double)v) < 1.0) return (float)i; return 0.f; };
+    std::vector<Row> rows = {
+        selector("Sample rate", "A", { "Device", "44100", "48000", "88200", "96000", "176400", "192000" },
+                 [this, indexOf] { return indexOf(srVals, m_captureSr.load()); }, [this](float v) { m_captureSr = srVals[(size_t)std::lround(v)]; }),
+        selector("Buffer", "A", { "Auto (min)", "32", "48", "64", "96", "128", "192", "256", "512", "1024" },
+                 [this, indexOf] { return indexOf(bufVals, m_bufferSize.load()); }, [this](float v) { m_bufferSize = bufVals[(size_t)std::lround(v)]; }),
+        selector("Channel", "A", { "Auto", "1 (left)", "2 (right)", "Mix" }, [this] { return (float)m_inputChannel.load() + 1.f; }, [this](float v) { m_inputChannel = (int)std::lround(v) - 1; }),
+        toggle("Exclusive", "A", [this] { return m_wasapiExclusive.load() ? 1.f : 0.f; }, [this](float v) { m_wasapiExclusive = v > 0.5f; }),
+        toggle("RAW", "A", [this] { return m_rawMode.load() ? 1.f : 0.f; }, [this](float v) { m_rawMode = v > 0.5f; }),
+        selector("Quality", "A", { "6", "12", "24" }, [this, indexOf] { return indexOf(qVals, m_bridgeQuality.load()); }, [this](float v) { m_bridgeQuality = qVals[(size_t)std::lround(v)]; }),
+        toggle("Drift always", "A", [this] { return m_bridgeAlwaysOn.load() ? 1.f : 0.f; }, [this](float v) { m_bridgeAlwaysOn = v > 0.5f; }),
+        knob("In hand", "A", 1.f, 4.f, [this] { return (float)m_packetsAhead.load(); }, [this](float v) { m_packetsAhead = std::clamp((double)v, 1.0, 4.0); }),
+        knob("Margin", "A", 0.f, 50.f, [this] { return (float)m_marginMs.load(); }, [this](float v) { m_marginMs = v; }),
+        knob("Cap", "A", 0.f, 32768.f, [this] { return (float)m_monitorCap.load(); }, [this](float v) { m_monitorCap = (size_t)v; }),
+        knob("TRIM", "A", -12.f, 36.f, [this] { return 20.f * std::log10(std::max(m_inputTrim.load(), 1e-6f)); }, [this](float v) { m_inputTrim = std::pow(10.f, v / 20.f); }),
+        button("Apply", "A", [this] { restartStream(); }),
+    };
+    struct Tools { std::vector<float> buf; PitchDetector pitch; int frame = 0; float hz = 0.f; bool have = false, paused = false; int a4 = 440; std::vector<DeviceInfo> devs; };
+    auto tools = std::make_shared<Tools>();
+    refreshDevices();
+    tools->devs = enumerateInputs();
+    return open(m_ui, this, "soundcard", "LEPP Sound Card Input", std::move(rows),
+        [this, tools](fxui::Shared& s) {
+            s.textCount = std::min<int>((int)tools->devs.size(), 12);
+            s.textSelected = m_chosenDevice.load();
+            for (int i = 0; i < s.textCount; ++i) {
+                const DeviceInfo& d = tools->devs[(size_t)i];
+                s.deviceIndex[i] = d.index;
+                copyText(s.text[i], sizeof(s.text[i]), d.name + "  (" + std::to_string(d.maxInputCh) + " ch, " + std::to_string(d.mixRate) + " Hz)");
+            }
+            s.meterIn = m_peakRaw.exchange(0.f); s.meterOut = m_peakOut.exchange(0.f);
+            s.sampleRate = (float)m_openedRate.load();
+
+            // Status: the same four lines as the classic window
+            char b[200];
+            const bool on = m_running.load();
+            if (on) {
+                const char* mode = m_exclusiveActive.load() ? "EXCLUSIVE" : m_autoConvert.load() ? "shared + Windows SRC" : m_lowLatencyShared.load() ? "shared (low-latency)" : "shared";
+                const double r = m_openedRate.load(); const int per = m_periodFrames.load();
+                sprintf_s(b, "RUNNING  %s%s  |  %.0f Hz  %dch %d-bit %s  |  period %d fr = %.2f ms", mode, m_rawActive.load() ? " RAW" : "", r,
+                          m_openedChannels.load(), m_openedBits.load(), m_openedFloat.load() ? "float" : "int", per, r > 0 ? 1000.0 * per / r : 0.0);
+            } else sprintf_s(b, "STOPPED  %s", lastError().c_str());
+            copyText(s.status[0], sizeof(s.status[0]), b); s.statusBad[0] = !on;
+            const bool mismatch = on && std::fabs(m_openedRate.load() - m_deviceRate.load()) > 0.5;
+            sprintf_s(b, "Driver panel rate: %.0f Hz%s", m_deviceRate.load(), mismatch ? "   <-- different from the stream rate (Windows is converting)" : "   (matches)");
+            copyText(s.status[1], sizeof(s.status[1]), b); s.statusBad[1] = mismatch;
+            static const char* bm[] = { "copy (bypass)", "drift-correct", "convert" };
+            auto& bus = LiveAudioBus::instance();
+            sprintf_s(b, "Converter: %.0f -> %.0f Hz  %s  taps %d  delay %.3f ms  drift %+.1f ppm", m_openedRate.load(), bus.outputRate(),
+                      bm[std::clamp(m_bridgeMode.load(), 0, 2)], m_bridgeTaps.load(), m_bridgeLatencyMs.load(), m_driftPpm.load());
+            copyText(s.status[2], sizeof(s.status[2]), b); s.statusBad[2] = 0;
+            const double es = std::max(1.0, m_openedRate.load());
+            sprintf_s(b, "Bus: depth %zu / target %zu (%.1f ms)  gaps %llu  cap-skips %llu  drops %llu  dev-overruns %llu  pads %llu", bus.depth(), m_targetDepth.load(),
+                      1000.0 * bus.depth() / es, (unsigned long long)bus.underrunEvents(), (unsigned long long)bus.capSkipCount(), (unsigned long long)bus.dropCount(),
+                      (unsigned long long)m_discontinuities.load(), (unsigned long long)m_silencePads.load());
+            copyText(s.status[3], sizeof(s.status[3]), b);
+            s.statusBad[3] = !(bus.underrunEvents() <= 1 && bus.capSkipCount() == 0 && bus.dropCount() == 0 && m_discontinuities.load() == 0);
+
+            // Waveform + tuner, from the same non-consuming tap
+            s.tunePaused = tools->paused; s.tuneA4 = tools->a4;
+            if (!tools->paused) {
+                const size_t N = 4096;
+                if (tools->buf.size() < N) tools->buf.assign(N, 0.f);
+                bus.peekLatest(tools->buf.data(), N);
+                for (int i = 0; i < fxui::kScopePoints; ++i) s.scope[i] = tools->buf[N - (size_t)fxui::kScopePoints * 2 + (size_t)i * 2];
+                if (++tools->frame >= 3) {
+                    tools->frame = 0;
+                    float sq = 0.f; for (size_t i = 0; i < N; ++i) sq += tools->buf[i] * tools->buf[i];
+                    const float rms = std::sqrt(sq / (float)N); float f;
+                    if (rms > 0.004f && tools->pitch.detect(tools->buf.data(), N, std::max(8000.0, m_openedRate.load()), f)) { tools->hz = f; tools->have = true; }
+                    else if (rms <= 0.004f) tools->have = false;
+                }
+            }
+            s.tuneHave = tools->have; s.tuneHz = tools->hz;
+            if (tools->have) {
+                std::string name; int octave; float cents;
+                freqToNote(tools->hz, (float)tools->a4, name, octave, cents);
+                s.tuneCents = cents;
+                copyText(s.tuneNote, sizeof(s.tuneNote), name + std::to_string(octave));
+            }
+        },
+        [this, tools](const fxui::Cmd& c) {
+            if (c.kind == fxui::ScDevice) m_chosenDevice = c.a;
+            else if (c.kind == fxui::ScRefresh) { refreshDevices(); tools->devs = enumerateInputs(); }
+            else if (c.kind == fxui::ScResetStats) { LiveAudioBus::instance().resetStats(); m_discontinuities = 0; m_silencePads = 0; }
+            else if (c.kind == fxui::ScPause) tools->paused = !tools->paused;
+            else if (c.kind == fxui::ScA4) tools->a4 = tools->a4 == 440 ? 432 : 440;
+        });
 }

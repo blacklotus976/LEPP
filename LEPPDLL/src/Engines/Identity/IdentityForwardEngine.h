@@ -96,6 +96,7 @@
 // IdentityForwardEngine.h
 #pragma once
 #include "IMusicEngine.h"
+#include "FxPanel.h"
 #include <vector>
 #include <memory>
 #include <atomic>
@@ -118,8 +119,14 @@ public:
 
     // ─── Scope control (existing) ──────────────────────────────────────────
     void showScope(bool show);
+    bool hasRaylibScreen() const override { return true; }
+    bool createRaylibScreen() override;
+    void destroyRaylibScreen() override { m_ui.close(); }
+    FxUiHost m_ui;
     bool isScopeVisible() const;
-
+    float m_liveScope[fxui::kScopePoints] = {};   // last samples (a torn frame on a scope is harmless)
+    int   m_liveScopePos = 0;
+    float m_livePeak = 0.0f;
 
     // --- IChannel overrides ---
     int getChannelCount() const override { return 1; }

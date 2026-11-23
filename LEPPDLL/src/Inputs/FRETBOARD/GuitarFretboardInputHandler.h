@@ -23,6 +23,8 @@
 #pragma once
 #include "IInputHandler.h"
 #include "GuitarProtocol.h"
+#include "FxPanel.h"
+#include "GuitarLivePlay.h"
 #include <Windows.h>
 #include <atomic>
 #include <unordered_map>
@@ -54,10 +56,11 @@ public:
     std::atomic<bool> blocked{false};
 
     // ── Thread-safe display snapshot for the fretboard panel ──────────────────
-    struct PanelFret { std::string key; double semitone; bool held; double pos; std::string note; };
+    struct PanelFret { std::string key; double semitone; bool held; double pos; std::string note; int vk = -1; };
     struct PanelString {
         int idx = 0;
         std::string openNote, engageKey;
+        int engageVk = -1;
         bool engaged;
         double activeFreq;
         double activeSemitone; // added: semitone offset of current pitch from open
@@ -104,6 +107,27 @@ public:
     // ─── IVisualizable ──────────────────────────────────────────────────────
     bool createScreen() override;
     void destroyScreen() override;
+    bool hasRaylibScreen() const override { return true; }
+    bool createRaylibScreen() override;
+    void destroyRaylibScreen() override { m_ui.close(); }
+    FxUiHost m_ui;
+    // Mouse on the raylib fretboard: fret (-1 = open) held and the string picked.
+    void panelPress(int str, int fret, bool down);
+    // Give a string (fret = -1) or one of its frets a key, directly. vk = -1 clears it.
+    void assignKey(int str, int fret, int vk);
+    // The layout (keys, strings, frets, tuning) survives restarts in this file.
+    void saveLayout();
+    bool loadLayout();
+    void resetLayout();
+    void tuneString(int str, double hz);          // any pitch: tension follows, like turning the peg
+    void applyTuningPreset(int preset);           // whole guitar: strings, frets and keys
+    void fillFrets(int str, int frets);           // real semitone frets, the keys already set stay
+    std::map<std::string, std::string> m_initParams;
+    std::atomic<bool> m_layoutDirty{false};
+    // Live mode (default): the keyboard is the headless Floyd guitar, laid out in
+    // GuitarLiveKeys.h. Off: the strings, frets and keys you build yourself.
+    std::atomic<bool> m_live{true};
+    GuitarLivePlay m_livePlay;
 
 
 private:
@@ -135,12 +159,14 @@ private:
         std::set<int> heldFretVks;        // currently-held fret keys on this string
         // ─── NEW: For pull-off support ────────────────────────────────────
         int highestFretVk = -1;            // Cache for quick access
+        int mouseFret = -1;                // fret held with the mouse on the raylib screen
     };
 
     void   buildLayout(const std::map<std::string, std::string>& params);
     double currentFreq(const StringDef& s) const;   // open or highest-held fret
     void   emitPluck(int idx, bool down, float freq, float openHz);   // precomputed under lock
     void   emitRetune(int idx, float freq);
+    int    engineString(int idx) const;
     void   updateHighestFret(StringDef& s); // Helper to maintain highestFretVk
     void   rebuildKeyMaps();                            // rebuild vk→string maps after edits
     void   anchorTension(StringDef& s, double targetHz);// back-solve T so f0 = targetHz

@@ -65,8 +65,18 @@
 #include "IChannel.h"
 #include "IVisualizable.h"
 
+class MidiDeck;   // Recording/MidiDeck.h
+
 class IMusicEngine : public IChannel, public IVisualizable {
 public:
+    // The inside controller on this engine's screen. The bridge sets it; the engine never reads it.
+    std::shared_ptr<MidiDeck> midiDeck;
+    // A short note for the user when this engine cannot sound as it is ("" = all fine).
+    virtual std::string statusNote() const { return ""; }
+    // The highest rate this engine really runs at; 0 = whatever it is asked for.
+    virtual int maxSampleRate() const { return 0; }
+    // Built around one rate at compile time: anything else plays out of tune. 0 = it follows the rate.
+    virtual int fixedSampleRate() const { return 0; }
     virtual ~IMusicEngine() = default;
 
     // ─── Engines implement init(folder, params) – the REAL init ──────────
@@ -137,6 +147,15 @@ public:
     // per-channel effect slots actually process that channel in isolation.
     // No engine implements this yet.
     virtual bool renderChannel(int /*channel*/, float* /*outputBuffer*/, size_t /*frameCount*/) { return false; }
+
+    // Every channel at once, each into its OWN stereo buffer: outs[c] holds
+    // 2*frameCount interleaved floats for channel c (0..channelCount-1),
+    // overwritten. This is what per-channel effects use: the bridge renders
+    // the channels apart, runs each channel's effects, then sums them.
+    // Engines that cannot split their output keep the defaults.
+    virtual bool canRenderChannels() const { return false; }
+    virtual bool renderChannels(float* const* /*outs*/, int /*channelCount*/, size_t /*frameCount*/,
+                                long long /*globalSampleCounter*/) { return false; }
 
     // ── Raw event path (external/SDK callers) ───────────────────────────────
     // Internal callers (inputs, translation layers, games -- all in this same

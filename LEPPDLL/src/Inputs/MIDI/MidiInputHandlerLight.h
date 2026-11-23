@@ -1,6 +1,10 @@
 // MidiInputHandler.h
 #pragma once
 #include "IInputHandler.h"
+#include "FxPanel.h"
+#include <array>
+#include <mutex>
+#include <deque>
 #include "RtMidi.h"
 #include <atomic>
 #include <string>
@@ -34,6 +38,14 @@ public:
     // ─── IVisualizable ──────────────────────────────────────────────────────
     bool createScreen() override;
     void destroyScreen() override;
+    bool hasRaylibScreen() const override { return true; }
+    bool createRaylibScreen() override;
+    void destroyRaylibScreen() override { m_ui.close(); }
+    FxUiHost m_ui;
+    std::array<std::atomic<int>, 128> m_keyLevel{};   // velocity of each key held, for the screen
+    std::array<std::atomic<int>, 3>   m_pedals{};
+    std::deque<std::string> m_log;                     // last MIDI messages, under m_uiMutex
+    bool m_started = false;
 
     // ─── UI access (thread‑safe) ────────────────────────────────────────────
     int getPortIndex() const;

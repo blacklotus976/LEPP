@@ -148,15 +148,28 @@ void IdentityForwardEngine::renderBuffer(float* output, size_t frameCount, long 
     // Pull mono samples from the bus (single pull)
     size_t samplesRead = LiveAudioBus::instance().pull(monoScratch.data(), frameCount);
     (void)samplesRead;
+    {
+        float peak = 0.0f;
+        const size_t step = std::max<size_t>(1, frameCount / 32);
+        for (size_t k = 0; k < frameCount; ++k) {
+            peak = std::max(peak, std::fabs(monoScratch[k]));
+            if (k % step == 0) { m_liveScope[m_liveScopePos] = monoScratch[k]; m_liveScopePos = (m_liveScopePos + 1) % fxui::kScopePoints; }
+        }
+        m_livePeak = peak;
+    }
 
     // AVX‑accelerated mono → stereo expansion (live passthrough)
     size_t i = 0;
     for (; i + 7 < frameCount; i += 8) {
+        // unpacklo/hi work inside each 128-bit half: lo = a0a0 a1a1 | a4a4 a5a5,
+        // hi = a2a2 a3a3 | a6a6 a7a7. Storing them as they are put the samples in
+        // the order 0 1 4 5 2 3 6 7 -- a scrambled wave = harsh fizz on every note
+        // (silence stayed silent). The two halves are put back in order first.
         __m256 mono = _mm256_loadu_ps(&monoScratch[i]);
         __m256 lo = _mm256_unpacklo_ps(mono, mono);
         __m256 hi = _mm256_unpackhi_ps(mono, mono);
-        _mm256_storeu_ps(&output[2 * i], lo);
-        _mm256_storeu_ps(&output[2 * i + 8], hi);
+        _mm256_storeu_ps(&output[2 * i],     _mm256_permute2f128_ps(lo, hi, 0x20));   // a0a0 a1a1 a2a2 a3a3
+        _mm256_storeu_ps(&output[2 * i + 8], _mm256_permute2f128_ps(lo, hi, 0x31));   // a4a4 a5a5 a6a6 a7a7
     }
     for (; i < frameCount; ++i) {
         float s = monoScratch[i];
@@ -193,4 +206,14 @@ bool IdentityForwardEngine::isScopeVisible() const {
 
 void IdentityForwardEngine::shutdown() {
     showScope(false);
+}
+
+// ─── Raylib screen: lepp_fxui.exe "scope" ────────────────────────────────────
+bool IdentityForwardEngine::createRaylibScreen() {
+    return fxpanel::open(m_ui, this, "scope", "LEPP Live Input", {},
+        [this](fxui::Shared& s) {
+            const int pos = m_liveScopePos;
+            for (int i = 0; i < fxui::kScopePoints; ++i) s.scope[i] = m_liveScope[(pos + i) % fxui::kScopePoints];
+            s.meterIn = s.meterOut = m_livePeak;
+        });
 }

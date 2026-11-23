@@ -5,6 +5,14 @@
 
 #include "MidiEditorGame.h"
 #include "GMInstrumentNames.h"
+#include "MidiEdShared.h"
+#include <atomic>
+#include <filesystem>
+#include <mutex>
+#include <set>
+#include <tuple>
+#include <thread>
+#include <vector>
 #include "IChannel.h"
 #include "imgui.h"
 #include "MidiFile.h"
@@ -1052,17 +1060,272 @@ private:
 // ───────────────────────── MidiEditorGame ───────────────────────────────────
 
 MidiEditorGame::MidiEditorGame() { m_soundingChannel.fill(-1); }
+
+// ── TEMPORARILY DISABLED (not ready to show yet) ────────────────────────────
+// Both screens refuse to open and say so. Nothing else is removed: set this to
+// false to bring the editor back exactly as it was.
+static constexpr bool kMidiEditorUnderConstruction = true;
+static void showUnderConstruction() {
+    static std::atomic<bool> showing{ false };
+    if (showing.exchange(true)) return;   // one message at a time
+    std::thread([] {
+        MessageBoxW(nullptr, L"Unable to load the MIDI Editor.\n\nIt is under construction by Claude.\nIt will be back soon.",
+                    L"MIDI Editor - under construction", MB_OK | MB_ICONINFORMATION | MB_TOPMOST | MB_SETFOREGROUND);
+        showing.store(false);
+    }).detach();   // never blocks the host's UI or audio
+}
 MidiEditorGame::~MidiEditorGame() { shutdown(); }
+
+// ───────────────────────── the raylib editor window ─────────────────────────
+// lepp_midieditor.exe owns the song and plays it on its own timing thread; here we
+// only pass its notes to the engines and run what must happen on the main thread.
+
+// Older screen <-> new screen hand over the song through this file.
+static const char* kBridgeProject = "midieditor_bridge.lmproj";
+
+struct MidiEditorGame::EditorLink {
+    HANDLE mapping = nullptr, process = nullptr, event = nullptr;
+    medlink::Shared* shm = nullptr;
+    std::thread thread;
+    std::atomic<bool> stop{false}, running{false};
+    int32_t seenSwitch = 0;
+    std::mutex cmdMutex;
+    std::vector<medlink::Cmd> cmds;
+    int lastRouteHash = 0;
+};
+
+static std::string dllDir() {
+    HMODULE self = nullptr;
+    GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, reinterpret_cast<LPCSTR>(&dllDir), &self);
+    char path[MAX_PATH] = {};
+    GetModuleFileNameA(self, path, MAX_PATH);
+    std::string s(path);
+    const size_t slash = s.find_last_of("\\/");
+    return slash == std::string::npos ? std::string(".") : s.substr(0, slash);
+}
+
+bool MidiEditorGame::createRaylibScreen() {
+    if (kMidiEditorUnderConstruction) { showUnderConstruction(); return false; }
+    if (m_link && m_link->running.load()) return true;
+    destroyRaylibScreen();
+    static std::atomic<int> counter{0};
+    const int n = counter.fetch_add(1);
+    char mapName[96], eventName[64];
+    sprintf_s(mapName, "Local\\LEPP_MED_%lu_%d", GetCurrentProcessId(), n);
+    sprintf_s(eventName, "Local\\LEPP_MED_EV_%lu_%d", GetCurrentProcessId(), n);
+    auto link = std::make_unique<EditorLink>();
+    link->mapping = CreateFileMappingA(INVALID_HANDLE_VALUE, nullptr, PAGE_READWRITE, 0, (DWORD)sizeof(medlink::Shared), mapName);
+    if (!link->mapping) return false;
+    link->shm = static_cast<medlink::Shared*>(MapViewOfFile(link->mapping, FILE_MAP_ALL_ACCESS, 0, 0, sizeof(medlink::Shared)));
+    if (!link->shm) { CloseHandle(link->mapping); return false; }
+    std::memset(link->shm, 0, sizeof(medlink::Shared));
+    link->shm->magic = medlink::kMagic;
+    link->shm->version = medlink::kVersion;
+    strncpy_s(link->shm->eventName, eventName, _TRUNCATE);
+    link->event = CreateEventA(nullptr, FALSE, FALSE, eventName);
+
+    // Whatever the classic screen holds moves over. Otherwise the window reopens its autosave.
+    if (!m_notes.empty() || !m_branches.empty()) {
+        if (saveProject(kBridgeProject)) {
+            strncpy_s(link->shm->startProject, kBridgeProject, _TRUNCATE);
+            m_notes.clear(); m_branches.clear(); m_dirty = false;
+        }
+    }
+    m_link = std::move(link);
+    publishRoutes();
+
+    const std::string exe = dllDir() + "\\lepp_midieditor.exe";
+    std::string cmd = "\"" + exe + "\" " + mapName;
+    STARTUPINFOA si{}; si.cb = sizeof(si);
+    PROCESS_INFORMATION pi{};
+    if (!CreateProcessA(exe.c_str(), cmd.data(), nullptr, nullptr, FALSE, 0, nullptr, nullptr, &si, &pi)) {
+        std::cerr << "[MidiEditor] could not start " << exe << " (error " << GetLastError() << ")\n";
+        UnmapViewOfFile(m_link->shm); CloseHandle(m_link->mapping); if (m_link->event) CloseHandle(m_link->event);
+        m_link.reset();
+        return false;
+    }
+    CloseHandle(pi.hThread);
+    m_link->process = pi.hProcess;
+    m_link->running.store(true);
+    m_link->thread = std::thread(&MidiEditorGame::linkLoop, this);
+    return true;
+}
+
+void MidiEditorGame::destroyRaylibScreen() {
+    if (!m_link) return;
+    if (m_link->shm) m_link->shm->closeRequest = m_finalClose ? 2 : 1;
+    // Unsaved changes: the window asks first, so wait for the answer. A window that stops
+    // answering without asking is ended after 4 s; one that is asking gets 5 minutes.
+    if (m_link->process) {
+        const ULONGLONG t0 = GetTickCount64();
+        while (WaitForSingleObject(m_link->process, 30) != WAIT_OBJECT_0) {
+            if (m_link->shm && m_link->shm->declined) {   // "keep working": the window stays
+                m_link->shm->declined = 0;
+                m_link->shm->closeRequest = 0;
+                m_refusedClose = true;
+                return;
+            }
+            const ULONGLONG waited = GetTickCount64() - t0;
+            if (waited > ((m_link->shm && m_link->shm->asking) ? 300000ull : 4000ull)) { TerminateProcess(m_link->process, 0); break; }
+        }
+    }
+    m_link->stop.store(true);
+    if (m_link->event) SetEvent(m_link->event);
+    if (m_link->thread.joinable()) {
+        if (m_link->thread.get_id() == std::this_thread::get_id()) m_link->thread.detach();
+        else m_link->thread.join();
+    }
+    if (m_link->process) CloseHandle(m_link->process);
+    if (m_link->shm) UnmapViewOfFile(m_link->shm);
+    if (m_link->mapping) CloseHandle(m_link->mapping);
+    if (m_link->event) CloseHandle(m_link->event);
+    m_link.reset();
+}
+
+// Notes go straight through: this thread wakes as soon as the window has any.
+void MidiEditorGame::linkLoop() {
+    EditorLink& l = *m_link;
+    medlink::Shared& s = *l.shm;
+    bool closedByUser = false;
+    // Everything still held, so nothing can ring on: a stop, a crash or a closed window lets go of it all.
+    std::set<std::tuple<int, int, int>> held;
+    const auto letGo = [&] {
+        for (const auto& h : held) {
+            const std::string name = pitchName(std::get<2>(h));
+            if (m_host) m_host->noteToGroup(std::get<0>(h), name, false, 0.0f, std::get<1>(h));
+            else if (m_noteSink) m_noteSink(name, false, 0.0f, std::get<1>(h));
+        }
+        held.clear();
+    };
+    while (!l.stop.load()) {
+        WaitForSingleObject(l.event, 8);
+        int32_t r = s.noteRead;
+        const int32_t w = s.noteWrite;
+        while (r != w) {
+            const medlink::NoteMsg& m = s.notes[(uint32_t)r & (medlink::kNoteSlots - 1)];
+            if (m.pitch < 0) { letGo(); ++r; continue; }   // panic
+            if (m.vel > 0.0f) held.insert({ m.group, m.channel, m.pitch }); else held.erase({ m.group, m.channel, m.pitch });
+            const std::string name = pitchName(m.pitch);
+            const bool on = m.vel > 0.0f;
+            if (m_host) m_host->noteToGroup(m.group, name, on, m.vel, m.channel);
+            else if (m_noteSink) m_noteSink(name, on, m.vel, m.channel);
+            ++r;
+        }
+        s.noteRead = r;
+
+        int32_t cr = s.cmdRead;
+        const int32_t cw = s.cmdWrite;
+        if (cr != cw) {
+            std::lock_guard<std::mutex> lk(l.cmdMutex);
+            while (cr != cw) { l.cmds.push_back(s.cmds[(uint32_t)cr & (medlink::kCmdSlots - 1)]); ++cr; }
+            s.cmdRead = cr;
+        }
+        if (s.switchRequest != l.seenSwitch) { l.seenSwitch = s.switchRequest; requestGraphicsSwitch(); }
+        if (s.uiClosed || WaitForSingleObject(l.process, 0) == WAIT_OBJECT_0) { closedByUser = true; break; }
+    }
+    letGo();
+    l.running.store(false);
+    if (closedByUser) onScreenClosed();
+}
+
+void MidiEditorGame::publishRoutes() {
+    if (!m_link || !m_link->shm) return;
+    medlink::Shared& s = *m_link->shm;
+    std::vector<GameRoute> routes;
+    if (m_host) routes = m_host->routes();
+    else { GameRoute r; r.engine = "Main"; IChannel* ch = m_engine ? dynamic_cast<IChannel*>(m_engine) : nullptr; r.channels = ch ? ch->getChannelCount() : 16; routes.push_back(r); }
+    int hash = (int)routes.size();
+    for (const GameRoute& r : routes) {
+        hash = hash * 31 + r.group + r.channels * 7 + (int)r.status.size();
+        for (char c : r.engine) hash = hash * 33 + c;
+    }
+    if (hash == m_link->lastRouteHash && s.routeSeq != 0) return;
+    m_link->lastRouteHash = hash;
+    s.routeCount = std::min<int>((int)routes.size(), medlink::kMaxRoutes);
+    for (int i = 0; i < s.routeCount; ++i) {
+        s.routes[i].group = routes[(size_t)i].group;
+        s.routes[i].channels = routes[(size_t)i].channels;
+        s.routes[i].maxRate = routes[(size_t)i].maxRate;
+        s.routes[i].fixedRate = routes[(size_t)i].fixedRate;
+        strncpy_s(s.routes[i].engine, routes[(size_t)i].engine.c_str(), _TRUNCATE);
+        strncpy_s(s.routes[i].status, routes[(size_t)i].status.c_str(), _TRUNCATE);
+    }
+    if (m_host) {
+        const auto names = m_host->engineNames();
+        s.engineCount = std::min<int>((int)names.size(), medlink::kMaxEngines);
+        for (int i = 0; i < s.engineCount; ++i) strncpy_s(s.engines[i], names[(size_t)i].c_str(), _TRUNCATE);
+    }
+    s.routeSeq = s.routeSeq + 1;
+}
+
+void MidiEditorGame::runLinkCommands() {
+    std::vector<medlink::Cmd> todo;
+    { std::lock_guard<std::mutex> lk(m_link->cmdMutex); todo.swap(m_link->cmds); }
+    if (!m_host) return;
+    for (const medlink::Cmd& c : todo) {
+        switch (c.kind) {
+            case medlink::SetPreset: m_host->setChannelPreset(c.a, c.b, c.c); break;
+            case medlink::SetVolume: m_host->setChannelVolume(c.a, c.b, c.f); break;
+            case medlink::AddGroup: {
+                std::string err;
+                const int id = m_host->addEngineGroup(c.text, err);
+                if (id == 0) std::cerr << "[MidiEditor] " << err << std::endl;
+                m_link->shm->lastAddedGroup = id;
+                m_link->shm->lastAddedToken = c.c;
+                break;
+            }
+            case medlink::SetGroupEngine: {
+                const std::string err = m_host->setGroupEngine(c.a, c.text);
+                if (!err.empty()) std::cerr << "[MidiEditor] " << err << std::endl;
+                break;
+            }
+            case medlink::ShowEngineScreen: m_host->showEngineScreen(c.a); break;
+            case medlink::RenderJob:
+                m_link->shm->renderCancel = 0;
+                m_link->shm->renderProgress = 0.f;
+                if (!m_host->startOfflineRender(m_link->shm->jobPath)) { strncpy_s(m_link->shm->renderError, "A render is already running.", _TRUNCATE); m_link->shm->renderState = 3; }
+                else m_link->shm->renderState = 1;
+                break;
+            default: break;
+        }
+    }
+}
+
+// Host main thread, once per frame.
+void MidiEditorGame::tick() {
+    if (m_link && m_link->shm) {
+        publishRoutes();
+        runLinkCommands();
+        medlink::Shared& sh = *m_link->shm;
+        if (m_host && sh.renderState == 1) {
+            if (sh.renderCancel) m_host->cancelOfflineRender();
+            float p = 0.f; std::string e;
+            const int st = m_host->offlineState(p, e);
+            sh.renderProgress = p;
+            if (st >= 2) { strncpy_s(sh.renderError, e.c_str(), _TRUNCATE); sh.renderState = st; }
+        }
+    }
+    // Back from the new screen: it left the song here for the classic one.
+    if (!m_link || !m_link->running.load()) {
+        std::error_code ec;
+        if (std::filesystem::exists(kBridgeProject, ec) && isUIVisible() && usesClassicGraphics()) {
+            if (loadProject(kBridgeProject)) std::filesystem::remove(kBridgeProject, ec);
+        }
+    }
+}
 
 bool MidiEditorGame::init(const std::map<std::string, std::string>&) { return true; }
 
 void MidiEditorGame::shutdown() {
     autosaveIfDirty();
     stopAllSounding();
+    m_finalClose = true;   // everything is closing: the window may not refuse
+    destroyRaylibScreen();
     destroyScreen();
 }
 
 bool MidiEditorGame::createScreen() {
+    if (kMidiEditorUnderConstruction) { showUnderConstruction(); return false; }
     if (!m_panel) m_panel = std::make_unique<Panel>(this);
     m_panel->start("MIDI Editor", 1500, 750); // wider default -- the pitch axis now covers all 88 keys
     return true;

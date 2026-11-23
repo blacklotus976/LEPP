@@ -6,6 +6,7 @@
 #include <cmath>
 #include <algorithm>
 #include <cstdio>
+#include <fstream>
 
 using json = nlohmann::json;
 using std::max;
@@ -437,17 +438,27 @@ void GuitarFretboardInputHandler::buildLayout(const std::map<std::string, std::s
         std::cerr << "[GuitarInput] bad 'fret_rows': " << e.what() << "\n";
     }
 
+    // Highest string on top, whatever order the config's keys were read in.
+    std::stable_sort(strings.begin(), strings.end(), [](const StringDef& a, const StringDef& b) { return a.openFreq > b.openFreq; });
+    rebuildKeyMaps();
     std::cout << "[GuitarInput] " << strings.size() << " string(s) configured\n";
+    if (loadLayout()) std::cout << "[GuitarInput] your saved key layout loaded\n";
 }
 
 // freq is computed by the caller WHILE holding m_stateMutex, so these emitters
 // never touch `strings` — they run after the lock is released (the eventCallback
 // re-enters the engine, which we must not do under our own lock).
+// The list runs top to bottom, highest first; the engine counts from the lowest string.
+int GuitarFretboardInputHandler::engineString(int idx) const {
+    std::lock_guard<std::mutex> lk(m_stateMutex);
+    return (int)strings.size() - 1 - idx;
+}
+
 void GuitarFretboardInputHandler::emitPluck(int idx, bool down, float freq, float openHz) {
     if (!eventCallback) return;
     guitar::PlayEvent ev;
     ev.kind   = guitar::PlayEvent::Kind::Pluck;
-    ev.string = idx;
+    ev.string = engineString(idx);
     ev.isDown = down;
     ev.value  = down ? freq : 0.0f;
     ev.openHz = openHz;
@@ -461,7 +472,7 @@ void GuitarFretboardInputHandler::emitRetune(int idx, float freq) {
     if (!eventCallback) return;
     guitar::PlayEvent ev;
     ev.kind   = guitar::PlayEvent::Kind::Retune;
-    ev.string = idx;
+    ev.string = engineString(idx);
     ev.isDown = true;   // routes through noteOn path; engine reads kind=Retune
     ev.value  = freq;
     eventCallback("gtr", true, std::nullopt, std::any(ev));
@@ -469,30 +480,15 @@ void GuitarFretboardInputHandler::emitRetune(int idx, float freq) {
 
 // ─── FIXED: PHYSICALLY CORRECT FRETTING LOGIC ──────────────────────────────
 void GuitarFretboardInputHandler::handleKeyEvent(int vk, bool isDown) {
+    // Live mode: the fixed guitar layout takes every key it knows (unless a key is being bound).
+    if (m_live.load() && m_bindStr.load() < 0 && m_bindFretStr.load() < 0 && m_livePlay.key(vk, isDown)) return;
     // ── pending rebind (right-clicked a string nut or a fret in the panel)? ──
     // Capture THIS key for the armed target instead of playing it.
     if (isDown && (m_bindStr.load() >= 0 || m_bindFretStr.load() >= 0)) {
-        std::lock_guard<std::mutex> lk(m_stateMutex);
-        // free this vk from any current owner so it can't double-map
-        for (auto& st : strings) {
-            if (st.engageVk == vk) st.engageVk = -1;
-            for (auto& f : st.fretList)
-                if (f.vk == vk) { st.fretVkToSemitone.erase(vk); f.vk = -1; f.keyName = "--"; }
-        }
         int bs = m_bindStr.load(), bfs = m_bindFretStr.load(), bfi = m_bindFretIdx.load();
-        if (bs >= 0 && bs < (int)strings.size()) {
-            strings[(size_t)bs].engageVk  = vk;
-            strings[(size_t)bs].engageKey = vkToKeyName(vk);
-        } else if (bfs >= 0 && bfs < (int)strings.size()) {
-            StringDef& st = strings[(size_t)bfs];
-            if (bfi >= 0 && bfi < (int)st.fretList.size()) {
-                st.fretList[(size_t)bfi].vk      = vk;
-                st.fretList[(size_t)bfi].keyName = vkToKeyName(vk);
-                st.fretVkToSemitone[vk]          = st.fretList[(size_t)bfi].semitone;
-            }
-        }
-        rebuildKeyMaps();
         m_bindStr.store(-1); m_bindFretStr.store(-1); m_bindFretIdx.store(-1);
+        if (vk == VK_ESCAPE) return;            // changed your mind
+        if (bs >= 0) assignKey(bs, -1, vk); else assignKey(bfs, bfi, vk);
         return;                                 // consumed for binding — don't play
     }
 
@@ -550,6 +546,7 @@ GuitarFretboardInputHandler::snapshot() const {
         ps.idx        = i;
         ps.openNote   = sd.openNote;
         ps.engageKey  = sd.engageKey;
+        ps.engageVk   = sd.engageVk;
         ps.engaged    = sd.engaged;
         ps.activeFreq = currentFreq(sd);
         ps.activeSemitone = (sd.openFreq > 0.0) ? 12.0 * std::log2(ps.activeFreq / sd.openFreq) : 0.0;
@@ -559,9 +556,10 @@ GuitarFretboardInputHandler::snapshot() const {
         for (const auto& fd : sd.fretList) {
             PanelFret pf;
             pf.key      = fd.keyName;
+            pf.vk       = fd.vk;
             pf.semitone = fd.semitone;
             pf.pos      = fd.pos;
-            pf.held     = sd.heldFretVks.count(fd.vk) > 0;
+            pf.held     = sd.heldFretVks.count(fd.vk) > 0 || sd.mouseFret == (int)ps.frets.size();
             pf.note     = nearestNoteName(sd.openFreq * std::pow(2.0, fd.semitone / 12.0));
             ps.frets.push_back(std::move(pf));
         }
@@ -578,6 +576,11 @@ void GuitarFretboardInputHandler::addString() {
     auto key = nextFreeEngage();
     sd.engageKey = key.first; sd.engageVk = key.second;
     anchorTension(sd, 110.0);   // default open pitch A2; the knobs retune from here
+    // Ready to play: frets at once. They get keys when you map them; the mouse works now.
+    for (int n = 1; n <= 12; ++n) {
+        FretDef fd; fd.semitone = n; fd.pos = 1.0 - std::pow(2.0, -n / 12.0); fd.keyName = "--";
+        sd.fretList.push_back(fd);
+    }
     strings.push_back(std::move(sd));
     rebuildKeyMaps();
 }
@@ -672,6 +675,11 @@ GuitarFretboardInputHandler::GuitarFretboardInputHandler() = default;
 GuitarFretboardInputHandler::~GuitarFretboardInputHandler() = default;  // GuitarFretPanel complete here
 
 bool GuitarFretboardInputHandler::init(const std::map<std::string, std::string>& params) {
+    m_initParams = params;
+    { auto it = params.find("mode"); m_live.store(it == params.end() || it->second != "custom"); }
+    m_livePlay.setEmit([this](const guitar::PlayEvent& ev, bool down) {
+        if (eventCallback) eventCallback("gtr", down, std::nullopt, std::any(ev));
+    });
     buildLayout(params);
     // Panel is now created/destroyed by IVisualizable.
     return true;
@@ -728,4 +736,243 @@ std::any GuitarFretboardInputHandler::passInfo() const {
     info["mode"] = "GuitarFretboardInput";
     info["strings"] = std::to_string(strings.size());
     return info;
+}
+
+// ─── Raylib screen: lepp_fxui.exe "fret" ─────────────────────────────────────
+void GuitarFretboardInputHandler::panelPress(int str, int fret, bool down) {
+    float openHz = 0.0f, hz = 0.0f;
+    {
+        std::lock_guard<std::mutex> lk(m_stateMutex);
+        if (str < 0 || str >= (int)strings.size()) return;
+        StringDef& s = strings[(size_t)str];
+        // The mouse holds a fret under a key code no real key has.
+        const int mouseVk = 0x10000 + str;
+        s.heldFretVks.erase(mouseVk);
+        s.fretVkToSemitone.erase(mouseVk);
+        s.mouseFret = down ? fret : -1;
+        if (down && fret >= 0 && fret < (int)s.fretList.size()) {
+            s.fretVkToSemitone[mouseVk] = s.fretList[(size_t)fret].semitone;
+            s.heldFretVks.insert(mouseVk);
+        }
+        updateHighestFret(s);
+        s.engaged = down;
+        openHz = (float)s.openFreq;
+        hz = (float)currentFreq(s);
+    }
+    emitPluck(str, down, down ? hz : 0.0f, openHz);
+}
+
+void GuitarFretboardInputHandler::assignKey(int str, int fret, int vk) {
+    {
+        std::lock_guard<std::mutex> lk(m_stateMutex);
+        if (str < 0 || str >= (int)strings.size()) return;
+        // A key has one job: take it from whoever had it.
+        if (vk >= 0)
+            for (auto& st : strings) {
+                if (st.engageVk == vk) { st.engageVk = -1; st.engageKey = "--"; }
+                for (auto& f : st.fretList)
+                    if (f.vk == vk) { st.fretVkToSemitone.erase(vk); st.heldFretVks.erase(vk); f.vk = -1; f.keyName = "--"; }
+            }
+        StringDef& s = strings[(size_t)str];
+        if (fret < 0) {
+            s.engageVk = vk; s.engageKey = vk >= 0 ? vkToKeyName(vk) : "--";
+        } else if (fret < (int)s.fretList.size()) {
+            FretDef& f = s.fretList[(size_t)fret];
+            if (f.vk >= 0) { s.fretVkToSemitone.erase(f.vk); s.heldFretVks.erase(f.vk); }
+            f.vk = vk; f.keyName = vk >= 0 ? vkToKeyName(vk) : "--";
+            if (vk >= 0) s.fretVkToSemitone[vk] = f.semitone;
+        }
+        updateHighestFret(s);
+        rebuildKeyMaps();
+    }
+    saveLayout();
+}
+
+static const char* kLayoutFile = "lepp_guitar_layout.json";
+
+void GuitarFretboardInputHandler::saveLayout() {
+    json out = json::array();
+    {
+        std::lock_guard<std::mutex> lk(m_stateMutex);
+        for (const StringDef& s : strings) {
+            json j{ {"vk", s.engageVk}, {"key", s.engageKey}, {"L", s.L}, {"d", s.diamMM}, {"rho", s.density}, {"T", s.tension} };
+            json frets = json::array();
+            for (const FretDef& f : s.fretList) frets.push_back(json{ {"vk", f.vk}, {"key", f.keyName}, {"semi", f.semitone}, {"pos", f.pos} });
+            j["frets"] = frets;
+            out.push_back(j);
+        }
+    }
+    std::ofstream f(kLayoutFile, std::ios::trunc);
+    f << out.dump(1);
+}
+
+bool GuitarFretboardInputHandler::loadLayout() {
+    std::ifstream f(kLayoutFile);
+    if (!f.is_open()) return false;
+    try {
+        json in; f >> in;
+        if (!in.is_array() || in.empty()) return false;
+        std::vector<StringDef> loaded;
+        for (const auto& j : in) {
+            StringDef s;
+            s.engageVk = j.at("vk"); s.engageKey = j.at("key").get<std::string>();
+            s.L = j.at("L"); s.diamMM = j.at("d"); s.density = j.at("rho"); s.tension = j.at("T");
+            s.openFreq = stringFreq(s.L, s.diamMM, s.density, s.tension);
+            s.openNote = nearestNoteName(s.openFreq);
+            for (const auto& jf : j.at("frets")) {
+                FretDef d; d.vk = jf.at("vk"); d.keyName = jf.at("key").get<std::string>();
+                d.semitone = jf.at("semi"); d.pos = jf.at("pos");
+                if (d.vk >= 0) s.fretVkToSemitone[d.vk] = d.semitone;
+                s.fretList.push_back(d);
+            }
+            loaded.push_back(std::move(s));
+        }
+        strings = std::move(loaded);
+        rebuildKeyMaps();
+        return true;
+    } catch (const std::exception& e) {
+        std::cerr << "[GuitarInput] ignoring " << kLayoutFile << ": " << e.what() << "\n";
+        return false;
+    }
+}
+
+void GuitarFretboardInputHandler::resetLayout() {
+    std::remove(kLayoutFile);
+    std::lock_guard<std::mutex> lk(m_stateMutex);
+    buildLayout(m_initParams);
+}
+
+void GuitarFretboardInputHandler::tuneString(int str, double hz) {
+    {
+        std::lock_guard<std::mutex> lk(m_stateMutex);
+        if (str < 0 || str >= (int)strings.size() || hz < 10.0) return;
+        anchorTension(strings[(size_t)str], hz);
+    }
+    m_layoutDirty.store(true);
+}
+
+void GuitarFretboardInputHandler::fillFrets(int str, int frets) {
+    {
+        std::lock_guard<std::mutex> lk(m_stateMutex);
+        if (str < 0 || str >= (int)strings.size()) return;
+        StringDef& s = strings[(size_t)str];
+        for (int n = 1; n <= frets; ++n) {
+            bool have = false;
+            for (const FretDef& f : s.fretList) have = have || std::fabs(f.semitone - n) < 0.05;
+            if (have) continue;
+            FretDef fd; fd.semitone = n; fd.pos = 1.0 - std::pow(2.0, -n / 12.0); fd.keyName = "--";
+            s.fretList.push_back(fd);
+        }
+        std::sort(s.fretList.begin(), s.fretList.end(), [](const FretDef& a, const FretDef& b) { return a.pos < b.pos; });
+    }
+    saveLayout();
+}
+
+void GuitarFretboardInputHandler::applyTuningPreset(int preset) {
+    static const std::vector<std::vector<const char*>> kTunings = {   // top string first
+        { "E4", "B3", "G3", "D3", "A2", "E2" },        // standard
+        { "E4", "B3", "G3", "D3", "A2", "D2" },        // drop D
+        { "D4", "A3", "G3", "D3", "A2", "D2" },        // DADGAD
+        { "D4", "B3", "G3", "D3", "G2", "D2" },        // open G
+        { "E4", "B3", "G3", "D3", "A2", "E2", "B1" },  // 7-string
+        { "G2", "D2", "A1", "E1" },                    // bass
+    };
+    if (preset < 0 || preset >= (int)kTunings.size()) return;
+    {
+        std::lock_guard<std::mutex> lk(m_stateMutex);
+        strings.clear();
+        rebuildKeyMaps();
+        size_t nextKey = 0;
+        const int rowKeys[3] = { 10, 9, 7 };           // QWERTY rows: one each for the top strings
+        const auto& names = kTunings[(size_t)preset];
+        for (int i = 0; i < (int)names.size(); ++i) {
+            StringDef s;
+            const double hz = noteNameToFreq(names[(size_t)i]);
+            s.L = 0.648;
+            s.diamMM = std::clamp(0.25 + 0.75 * std::log2(330.0 / hz) / 3.0, 0.23, 2.0);   // thinner up high
+            anchorTension(s, hz);
+            auto pick = nextFreeEngage();
+            s.engageKey = pick.first; s.engageVk = pick.second;
+            for (int n = 1; n <= 22; ++n) {
+                FretDef fd; fd.semitone = n; fd.pos = 1.0 - std::pow(2.0, -n / 12.0); fd.keyName = "--";
+                if (i < 3 && n <= rowKeys[i] && nextKey < kFretPool.size()) {
+                    fd.vk = kFretPool[nextKey].second; fd.keyName = kFretPool[nextKey].first; ++nextKey;
+                    s.fretVkToSemitone[fd.vk] = fd.semitone;
+                }
+                s.fretList.push_back(fd);
+            }
+            strings.push_back(std::move(s));
+            rebuildKeyMaps();
+        }
+    }
+    saveLayout();
+}
+
+bool GuitarFretboardInputHandler::createRaylibScreen() {
+    return fxpanel::open(m_ui, this, "fret", "LEPP Guitar Fretboard", {},
+        [this](fxui::Shared& s) {
+            auto rows = snapshot();
+            s.stringCount = std::min<int>((int)rows.size(), fxui::kMaxStrings);
+            for (int i = 0; i < s.stringCount; ++i) {
+                const PanelString& p = rows[(size_t)i];
+                fxui::LiveString& l = s.strings[i];
+                l.hz = (float)p.activeFreq; l.openHz = (float)p.openFreq; l.engaged = p.engaged; l.active = p.engaged;
+                l.length = (float)p.L; l.diameter = (float)p.diamMM; l.density = (float)p.density; l.tension = (float)p.tension;
+                fxpanel::copyText(l.openNote, sizeof(l.openNote), p.openNote);
+                fxpanel::copyText(l.key, sizeof(l.key), p.engageKey);
+                l.keyVk = p.engageVk;
+                l.fretCount = std::min<int>((int)p.frets.size(), fxui::kMaxFrets);
+                for (int f = 0; f < l.fretCount; ++f) {
+                    fxui::LiveFret& lf = l.frets[f];
+                    lf.pos = (float)p.frets[(size_t)f].pos; lf.semitone = (float)p.frets[(size_t)f].semitone; lf.held = p.frets[(size_t)f].held;
+                    fxpanel::copyText(lf.key, sizeof(lf.key), p.frets[(size_t)f].key);
+                    fxpanel::copyText(lf.note, sizeof(lf.note), p.frets[(size_t)f].note);
+                    lf.vk = p.frets[(size_t)f].vk;
+                }
+            }
+            s.bindString = bindStr(); s.bindFretString = bindFretStr(); s.bindFret = bindFretIdx();
+            s.cumulative = cumulative(); s.pinch = m_pinchHeld.load();
+            {   // the live keyboard
+                const GuitarLivePlay::State L = m_livePlay.state();
+                fxui::FretLive& f = s.fretLive;
+                f.live = m_live.load(); f.position = L.position; f.focus = L.focus; f.chord = L.chord; f.chordRoot = L.chordRoot;
+                f.pickup = L.pickup; f.pianoOct = L.pianoOct; f.bar = L.bar; f.letRing = L.letRing; f.slide = L.slide; f.push = L.push;
+                f.accent = L.accent; f.pinch = L.pinch; f.sustain = L.sustain; f.palm = L.palm; f.wobble = L.wobble; f.vib = L.vib;
+                f.pickMm = L.pickMm; f.bend = L.bend;
+                for (int i = 0; i < 6; ++i) { f.stringFret[i] = L.stringFret[i]; f.stringOn[i] = L.stringOn[i]; f.trig[i] = L.trig[i]; }
+                fxpanel::copyText(f.last, sizeof(f.last), L.last);
+                for (int vk = 0; vk < 256; ++vk) s.capDown[vk] = L.keysDown.count(vk) ? 1 : 0;
+            }
+            if (m_layoutDirty.exchange(false)) saveLayout();
+        },
+        [this](const fxui::Cmd& c) {
+            switch (c.kind) {
+                case fxui::FretPress:        panelPress(c.a, c.b, c.f > 0.5f); break;
+                case fxui::FretAddString:    addString(); saveLayout(); break;
+                case fxui::FretRemoveString: removeString(c.a); saveLayout(); break;
+                case fxui::FretAddFret:      addFret(c.a, c.f); saveLayout(); break;
+                case fxui::FretRemoveFret:   removeFret(c.a, c.b); saveLayout(); break;
+                case fxui::FretAssignKey:    assignKey(c.a, c.b, (int)c.f); break;
+                case fxui::FretResetLayout:  resetLayout(); break;
+                case fxui::FretTune:         tuneString(c.a, c.f); break;
+                case fxui::FretTuningPreset: applyTuningPreset(c.a); break;
+                case fxui::FretFill:         fillFrets(c.a, c.b); break;
+                case fxui::FretCancelBind:   m_bindStr.store(-1); m_bindFretStr.store(-1); m_bindFretIdx.store(-1); break;
+                case fxui::FretBindString:   beginBindString(c.a); break;
+                case fxui::FretBindFret:     beginBindFret(c.a, c.b); break;
+                case fxui::FretCumulative:   setCumulative(c.f > 0.5f); break;
+                case fxui::FretPinch:        m_pinchHeld.store(c.f > 0.5f); break;
+                case fxui::FretLiveMode:     m_live.store(c.a != 0); break;
+                case fxui::FretSetPhysical: {
+                    auto rows = snapshot();
+                    if (c.a < 0 || c.a >= (int)rows.size()) break;
+                    const PanelString& p = rows[(size_t)c.a];
+                    setStringPhysical(c.a, c.b == 0 ? c.f : p.L, c.b == 1 ? c.f : p.diamMM,
+                                      c.b == 2 ? c.f : p.density, c.b == 3 ? c.f : p.tension);
+                    m_layoutDirty.store(true);
+                    break;
+                }
+                default: break;
+            }
+        });
 }

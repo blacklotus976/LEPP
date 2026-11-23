@@ -1,0 +1,2 @@
+// The LEPP icon. Named GLFW_ICON so raylib/GLFW also put it on the window and taskbar.
+GLFW_ICON ICON "lepp.ico"

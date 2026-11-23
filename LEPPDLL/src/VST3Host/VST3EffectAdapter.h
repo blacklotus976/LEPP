@@ -7,6 +7,7 @@
 #include "ISoundEffect.h"
 #include "IVisualizable.h"
 #include "VST3Plugin.h"
+#include "../Recording/RateIsland.h"
 
 #include <string>
 #include <vector>
@@ -42,14 +43,12 @@ private:
     std::string m_displayName = "vst3-fx";
     bool m_editorShown = false;
 
-    // Rate bridge: above 96 kHz many amp sims refuse to run ("unsupported
-    // sample rate" -> self-bypass), so the plugin runs at engineRate / m_k
-    // (48k / 44.1k) and is decimated into / interpolated out of. m_k == 1: direct.
-    int m_k = 1;
-    int m_cnt = 0;                       // high-rate frames accumulated toward one low-rate frame
-    float m_acc[2] = {0, 0};
-    float m_prev[2] = {0, 0};            // last low-rate output (interpolation start)
-    std::vector<float> m_loIn, m_loOut;  // interleaved stereo, low rate
-    std::vector<float> m_fifo;           // interleaved stereo, high-rate output queue
-    size_t m_fifoHead = 0;
+    // The plugin runs at m_pluginRate. When that is not the chain's rate, a
+    // RateIsland converts around it (band-limited, any rate pair, no
+    // allocation on the audio thread).
+    int m_engineRate = 48000, m_pluginRate = 48000;
+    lepp_rec::RateIsland m_island;
+public:
+    int engineRate() const { return m_engineRate; }
+    int pluginRate() const { return m_pluginRate; }
 };

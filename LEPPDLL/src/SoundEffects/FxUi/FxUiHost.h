@@ -24,6 +24,8 @@ public:
         std::function<void(int index, float value)> onChange;
         std::function<void()> onTap;
         std::function<void()> onClosed;                  // the user closed the window
+        std::function<void()> onSwitch;                  // the user asked for the classic screen
+        std::function<void(const fxui::Cmd&)> onCommand; // a click that is not a knob
     };
 
     FxUiHost() = default;
