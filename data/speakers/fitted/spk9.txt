@@ -1,0 +1,30 @@
+# fitted by amp_bench fitspeaker from C:/Users/james/LEPP/data/speakers/curves/GOLD.csv: error 0.31 dB RMS (50 Hz - 10 kHz)
+fs 121.03
+res -3.000 0.512
+lp 6509.2
+peak 6537.9 -15.157 2.731
+peak 2022.2 5.652 2.958
+peak 1371.8 -6.844 3.904
+peak 3523.1 6.088 3.193
+peak 4751.8 3.672 5.725
+peak 7706.6 -6.048 4.916
+peak 888.2 2.410 3.486
+peak 364.4 -1.886 4.490
+peak 2248.4 2.029 16.000
+peak 1589.3 1.776 8.635
+peak 8443.1 -2.106 13.552
+peak 5847.3 -0.971 9.129
+peak 5324.6 0.833 13.688
+peak 4789.9 0.487 8.170
+peak 2161.0 1.433 16.000
+peak 2334.6 0.433 16.000
+peak 2341.2 0.581 16.000
+peak 212.2 1.042 2.599
+peak 1056.0 -0.833 5.636
+peak 2619.2 -0.891 9.001
+peak 5054.8 -0.668 15.971
+peak 8872.2 -0.899 16.000
+peak 493.2 0.896 2.988
+peak 7215.9 -0.646 15.512
+zfs 75   # the published Fs (Celestion guitar brochure 2024)
+# source curve: Celestion Gold (stand-in for a US alnico), digitised by tests/tools/digitize_celestion.py

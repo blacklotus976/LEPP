@@ -1,0 +1,600 @@
+{
+ "knobs": {
+  "bass": {
+   "label": "BASS",
+   "group": "TONE STACK",
+   "log": false,
+   "verdict": "ok",
+   "per_setting": {
+    "clean": {
+     "total_dB": 3.83,
+     "max_step_dB": 0.288,
+     "median_step_dB": 0.2019,
+     "verdict": ""
+    },
+    "hi_gain": {
+     "total_dB": 5.51,
+     "max_step_dB": 0.495,
+     "median_step_dB": 0.2631,
+     "verdict": ""
+    }
+   }
+  },
+  "negative_feedback": {
+   "label": "NFB",
+   "group": "POWER AMP",
+   "log": false,
+   "verdict": "ok",
+   "per_setting": {
+    "clean": {
+     "total_dB": 2.4,
+     "max_step_dB": 0.259,
+     "median_step_dB": 0.0801,
+     "verdict": ""
+    },
+    "hi_gain": {
+     "total_dB": 3.06,
+     "max_step_dB": 0.281,
+     "median_step_dB": 0.1133,
+     "verdict": ""
+    }
+   }
+  },
+  "low_cut": {
+   "label": "LOW CUT",
+   "group": "CABINET",
+   "log": true,
+   "verdict": "ok",
+   "per_setting": {
+    "clean": {
+     "total_dB": 10.48,
+     "max_step_dB": 1.078,
+     "median_step_dB": 0.4306,
+     "verdict": ""
+    },
+    "hi_gain": {
+     "total_dB": 10.9,
+     "max_step_dB": 1.161,
+     "median_step_dB": 0.4134,
+     "verdict": ""
+    }
+   }
+  },
+  "high_cut": {
+   "label": "HIGH CUT",
+   "group": "CABINET",
+   "log": false,
+   "verdict": "FLAT over 42% of its travel",
+   "per_setting": {
+    "clean": {
+     "total_dB": 17.5,
+     "max_step_dB": 3.834,
+     "median_step_dB": 0.3063,
+     "verdict": "FLAT over 42% of its travel"
+    },
+    "hi_gain": {
+     "total_dB": 15.5,
+     "max_step_dB": 3.688,
+     "median_step_dB": 0.3102,
+     "verdict": ""
+    }
+   }
+  },
+  "variac": {
+   "label": "VARIAC",
+   "group": "SUPPLY",
+   "log": false,
+   "verdict": "ok",
+   "per_setting": {
+    "clean": {
+     "total_dB": 1.57,
+     "max_step_dB": 0.123,
+     "median_step_dB": 0.07,
+     "verdict": ""
+    },
+    "hi_gain": {
+     "total_dB": 2.58,
+     "max_step_dB": 0.269,
+     "median_step_dB": 0.1374,
+     "verdict": ""
+    }
+   }
+  },
+  "triode": {
+   "label": "TRIODE",
+   "group": "SUPPLY",
+   "log": false,
+   "verdict": "ok",
+   "per_setting": {
+    "clean": {
+     "total_dB": 1.63,
+     "max_step_dB": 0.133,
+     "median_step_dB": 0.0624,
+     "verdict": ""
+    },
+    "hi_gain": {
+     "total_dB": 2.65,
+     "max_step_dB": 0.189,
+     "median_step_dB": 0.1188,
+     "verdict": ""
+    }
+   }
+  },
+  "xfmr_low": {
+   "label": "XFMR LOW",
+   "group": "OUTPUT",
+   "log": true,
+   "verdict": "ok",
+   "per_setting": {
+    "clean": {
+     "total_dB": 0.33,
+     "max_step_dB": 0.043,
+     "median_step_dB": 0.0148,
+     "verdict": ""
+    },
+    "hi_gain": {
+     "total_dB": 0.5,
+     "max_step_dB": 0.107,
+     "median_step_dB": 0.0121,
+     "verdict": ""
+    }
+   }
+  },
+  "pi_hz": {
+   "label": "PI Hz",
+   "group": "OUTPUT",
+   "log": true,
+   "verdict": "ok",
+   "per_setting": {
+    "clean": {
+     "total_dB": 3.75,
+     "max_step_dB": 0.462,
+     "median_step_dB": 0.1279,
+     "verdict": ""
+    },
+    "hi_gain": {
+     "total_dB": 1.93,
+     "max_step_dB": 0.271,
+     "median_step_dB": 0.0717,
+     "verdict": ""
+    }
+   }
+  },
+  "spk_load": {
+   "label": "SPKR LOAD",
+   "group": "OUTPUT",
+   "log": false,
+   "verdict": "ok",
+   "per_setting": {
+    "clean": {
+     "total_dB": 1.73,
+     "max_step_dB": 0.206,
+     "median_step_dB": 0.0628,
+     "verdict": ""
+    },
+    "hi_gain": {
+     "total_dB": 2.83,
+     "max_step_dB": 0.318,
+     "median_step_dB": 0.1114,
+     "verdict": ""
+    }
+   }
+  },
+  "spk_imp": {
+   "label": "SPKR IMP",
+   "group": "OUTPUT",
+   "log": false,
+   "verdict": "ok",
+   "per_setting": {
+    "clean": {
+     "total_dB": 1.4,
+     "max_step_dB": 0.153,
+     "median_step_dB": 0.0484,
+     "verdict": ""
+    },
+    "hi_gain": {
+     "total_dB": 2.58,
+     "max_step_dB": 0.26,
+     "median_step_dB": 0.1063,
+     "verdict": ""
+    }
+   }
+  },
+  "damping": {
+   "label": "DAMPING",
+   "group": "OUTPUT",
+   "log": true,
+   "verdict": "ok",
+   "per_setting": {
+    "clean": {
+     "total_dB": 0.82,
+     "max_step_dB": 0.066,
+     "median_step_dB": 0.0359,
+     "verdict": ""
+    },
+    "hi_gain": {
+     "total_dB": 1.6,
+     "max_step_dB": 0.119,
+     "median_step_dB": 0.0965,
+     "verdict": ""
+    }
+   }
+  },
+  "pwr_hard": {
+   "label": "PWR HARD",
+   "group": "OUTPUT",
+   "log": true,
+   "verdict": "ok",
+   "per_setting": {
+    "clean": {
+     "total_dB": 1.48,
+     "max_step_dB": 0.185,
+     "median_step_dB": 0.0457,
+     "verdict": ""
+    },
+    "hi_gain": {
+     "total_dB": 2.03,
+     "max_step_dB": 0.191,
+     "median_step_dB": 0.0763,
+     "verdict": ""
+    }
+   }
+  },
+  "input_trim": {
+   "label": "INPUT dB",
+   "group": "PREAMP+",
+   "log": false,
+   "verdict": "ok",
+   "per_setting": {
+    "clean": {
+     "total_dB": 4.0,
+     "max_step_dB": 0.254,
+     "median_step_dB": 0.1813,
+     "verdict": ""
+    },
+    "hi_gain": {
+     "total_dB": 1.75,
+     "max_step_dB": 0.167,
+     "median_step_dB": 0.0784,
+     "verdict": ""
+    }
+   }
+  },
+  "last_miller_hz": {
+   "label": "LAST MILLER",
+   "group": "STAGES",
+   "log": true,
+   "verdict": "ok",
+   "per_setting": {
+    "clean": {
+     "total_dB": 6.92,
+     "max_step_dB": 0.696,
+     "median_step_dB": 0.2699,
+     "verdict": ""
+    },
+    "hi_gain": {
+     "total_dB": 3.56,
+     "max_step_dB": 0.562,
+     "median_step_dB": 0.1411,
+     "verdict": ""
+    },
+    "enable": {
+     "total_dB": 5.08,
+     "max_step_dB": 0.647,
+     "median_step_dB": 0.1678,
+     "verdict": ""
+    }
+   }
+  },
+  "gain_split": {
+   "label": "GAIN SPLIT",
+   "group": "VOICING",
+   "log": false,
+   "verdict": "DEAD everywhere tried",
+   "per_setting": {
+    "clean": {
+     "total_dB": 0.0,
+     "max_step_dB": 0.0,
+     "median_step_dB": 0.0,
+     "verdict": "DEAD"
+    },
+    "hi_gain": {
+     "total_dB": 0.0,
+     "max_step_dB": 0.0,
+     "median_step_dB": 0.0,
+     "verdict": "DEAD"
+    },
+    "enable": {
+     "total_dB": 0.03,
+     "max_step_dB": 0.032,
+     "median_step_dB": 0.0164,
+     "verdict": "DEAD"
+    }
+   }
+  },
+  "cable_pf": {
+   "label": "CABLE pF",
+   "group": "GUITAR",
+   "log": false,
+   "verdict": "ok",
+   "per_setting": {
+    "clean": {
+     "total_dB": 7.73,
+     "max_step_dB": 1.483,
+     "median_step_dB": 0.4687,
+     "verdict": ""
+    },
+    "hi_gain": {
+     "total_dB": 3.87,
+     "max_step_dB": 0.679,
+     "median_step_dB": 0.326,
+     "verdict": ""
+    }
+   }
+  },
+  "pickup_h": {
+   "label": "PICKUP H",
+   "group": "GUITAR",
+   "log": true,
+   "verdict": "ok",
+   "per_setting": {
+    "clean": {
+     "total_dB": 0.0,
+     "max_step_dB": 0.0,
+     "median_step_dB": 0.0,
+     "verdict": "DEAD"
+    },
+    "hi_gain": {
+     "total_dB": 0.0,
+     "max_step_dB": 0.0,
+     "median_step_dB": 0.0,
+     "verdict": "DEAD"
+    },
+    "enable": {
+     "total_dB": 2.8,
+     "max_step_dB": 0.499,
+     "median_step_dB": 0.3614,
+     "verdict": ""
+    }
+   }
+  },
+  "load_k": {
+   "label": "LOAD kOhm",
+   "group": "GUITAR",
+   "log": true,
+   "verdict": "ok",
+   "per_setting": {
+    "clean": {
+     "total_dB": 0.0,
+     "max_step_dB": 0.0,
+     "median_step_dB": 0.0,
+     "verdict": "DEAD"
+    },
+    "hi_gain": {
+     "total_dB": 0.0,
+     "max_step_dB": 0.0,
+     "median_step_dB": 0.0,
+     "verdict": "DEAD"
+    },
+    "enable": {
+     "total_dB": 5.36,
+     "max_step_dB": 0.371,
+     "median_step_dB": 0.2534,
+     "verdict": ""
+    }
+   }
+  },
+  "pot_bright_hz": {
+   "label": "POT BRIGHT",
+   "group": "STAGES",
+   "log": true,
+   "verdict": "ok",
+   "per_setting": {
+    "clean": {
+     "total_dB": 0.0,
+     "max_step_dB": 0.0,
+     "median_step_dB": 0.0,
+     "verdict": "DEAD"
+    },
+    "hi_gain": {
+     "total_dB": 0.0,
+     "max_step_dB": 0.0,
+     "median_step_dB": 0.0,
+     "verdict": "DEAD"
+    },
+    "enable": {
+     "total_dB": 0.82,
+     "max_step_dB": 0.154,
+     "median_step_dB": 0.1039,
+     "verdict": ""
+    }
+   }
+  },
+  "pot_lp_hz": {
+   "label": "POT LP",
+   "group": "STAGES",
+   "log": true,
+   "verdict": "ok",
+   "per_setting": {
+    "clean": {
+     "total_dB": 0.0,
+     "max_step_dB": 0.0,
+     "median_step_dB": 0.0,
+     "verdict": "DEAD"
+    },
+    "hi_gain": {
+     "total_dB": 0.0,
+     "max_step_dB": 0.0,
+     "median_step_dB": 0.0,
+     "verdict": "DEAD"
+    },
+    "enable": {
+     "total_dB": 4.78,
+     "max_step_dB": 0.55,
+     "median_step_dB": 0.1475,
+     "verdict": ""
+    }
+   }
+  },
+  "clean_headroom": {
+   "label": "HEADROOM",
+   "group": "VOICING",
+   "log": true,
+   "verdict": "DEAD everywhere tried",
+   "per_setting": {
+    "clean": {
+     "total_dB": 0.0,
+     "max_step_dB": 0.0,
+     "median_step_dB": 0.0,
+     "verdict": "DEAD"
+    },
+    "hi_gain": {
+     "total_dB": 0.0,
+     "max_step_dB": 0.0,
+     "median_step_dB": 0.0,
+     "verdict": "DEAD"
+    },
+    "enable": {
+     "total_dB": 0.07,
+     "max_step_dB": 0.041,
+     "median_step_dB": 0.0099,
+     "verdict": "DEAD"
+    }
+   }
+  },
+  "post_gain": {
+   "label": "POST GAIN",
+   "group": "VOICING",
+   "log": true,
+   "verdict": "ok",
+   "per_setting": {
+    "clean": {
+     "total_dB": 0.0,
+     "max_step_dB": 0.0,
+     "median_step_dB": 0.0,
+     "verdict": "DEAD"
+    },
+    "hi_gain": {
+     "total_dB": 0.0,
+     "max_step_dB": 0.0,
+     "median_step_dB": 0.0,
+     "verdict": "DEAD"
+    },
+    "enable": {
+     "total_dB": 5.54,
+     "max_step_dB": 0.677,
+     "median_step_dB": 0.36,
+     "verdict": ""
+    }
+   }
+  },
+  "rectifier": {
+   "label": "RECTIFIER",
+   "group": "SUPPLY",
+   "log": false,
+   "verdict": "ok",
+   "per_setting": {
+    "clean": {
+     "total_dB": 0.06,
+     "max_step_dB": 0.022,
+     "median_step_dB": 0.0096,
+     "verdict": "DEAD"
+    },
+    "hi_gain": {
+     "total_dB": 0.51,
+     "max_step_dB": 0.026,
+     "median_step_dB": 0.0218,
+     "verdict": ""
+    }
+   }
+  },
+  "room_size": {
+   "label": "ROOM SIZE",
+   "group": "CAB+",
+   "log": false,
+   "verdict": "ok",
+   "per_setting": {
+    "clean": {
+     "total_dB": 0.0,
+     "max_step_dB": 0.0,
+     "median_step_dB": 0.0,
+     "verdict": "DEAD"
+    },
+    "hi_gain": {
+     "total_dB": 0.0,
+     "max_step_dB": 0.0,
+     "median_step_dB": 0.0,
+     "verdict": "DEAD"
+    },
+    "enable": {
+     "total_dB": 1.41,
+     "max_step_dB": 0.929,
+     "median_step_dB": 0.7322,
+     "verdict": ""
+    }
+   }
+  },
+  "tube_type": {
+   "label": "TUBES",
+   "group": "POWER AMP",
+   "log": false,
+   "verdict": "ok",
+   "per_setting": {
+    "clean": {
+     "total_dB": 0.64,
+     "max_step_dB": 0.238,
+     "median_step_dB": 0.0528,
+     "verdict": ""
+    },
+    "hi_gain": {
+     "total_dB": 1.26,
+     "max_step_dB": 0.376,
+     "median_step_dB": 0.0963,
+     "verdict": ""
+    }
+   }
+  },
+  "power_mode": {
+   "label": "POWER MODE",
+   "group": "SUPPLY",
+   "log": false,
+   "verdict": "FLAT over 42% of its travel; FLAT over 50% of its travel",
+   "per_setting": {
+    "clean": {
+     "total_dB": 1.7,
+     "max_step_dB": 0.245,
+     "median_step_dB": 0.0821,
+     "verdict": "FLAT over 42% of its travel"
+    },
+    "hi_gain": {
+     "total_dB": 3.48,
+     "max_step_dB": 0.588,
+     "median_step_dB": 0.0902,
+     "verdict": "FLAT over 50% of its travel"
+    }
+   }
+  },
+  "bright_bypass": {
+   "label": "BRIGHT",
+   "group": "PREAMP",
+   "log": false,
+   "verdict": "ok",
+   "per_setting": {
+    "clean": {
+     "total_dB": 2.21,
+     "max_step_dB": 0.107,
+     "median_step_dB": 0.092,
+     "verdict": ""
+    },
+    "hi_gain": {
+     "total_dB": 0.51,
+     "max_step_dB": 0.026,
+     "median_step_dB": 0.0232,
+     "verdict": ""
+    }
+   }
+  }
+ },
+ "selectors": {},
+ "not_tested": {}
+}

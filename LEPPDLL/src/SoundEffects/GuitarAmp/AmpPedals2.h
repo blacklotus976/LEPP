@@ -1,7 +1,7 @@
 // AmpPedals2.h -- fourteen more stompboxes. The same conventions as AmpPedals.h: each pedal owns its knobs (plain floats the amp's
 // screen points at) and its state, init() allocates everything once, process() never allocates, buffers are interleaved stereo.
 //
-//   Math pedals     FOLD (wavefolder), HARMONIC (Chebyshev), f(x) (a formula you choose), Z-PLANE (z^p, sin z, Moebius)
+//   Math pedals     FOLD (wavefolder), HARMONIC (Chebyshev), Z-PLANE (z^p, sin z, Moebius)
 //   Chaos / texture LORENZ (a chaotic LFO), GLITCH (stutter / reverse / tape-stop), GRAIN (granular cloud / freeze),
 //                   SPECTRA (spectral freeze / smear), STRING (Karplus-Strong and modal resonators), CORRUPT (bit flips)
 //   Classic         HARM-TREM (the brownface tremolo), SWELL (auto volume swell), REVERSE (reverse delay), DROP (chord pitch shift)
@@ -150,7 +150,7 @@ struct Fold {
     float on = 0, amount = 3.0f, sym = 0.0f, stages = 1.0f, shape = 0.0f, mix = 1.0f, level = 1.0f;
     aa::OversamplerN os; LevelMatch lm; double sr = 48000; int fac = 4;
     double x1[4] = {}, F1[4] = {}; float dcx = 0, dcy = 0;
-    void init(double s) { sr = s; fac = s < 88200.0 ? 4 : (s < 176400.0 ? 2 : 1); os.init(fac, 100.0, true); reset(); }
+    void init(double s) { sr = s; /* a pedal never converts its rate: the host runs it at the rate it needs (rateNeed) */ fac = 1; os.init(fac, 100.0, true); reset(); }
     void reset() { os.reset(); lm.init(sr, 1.0f); for (int i = 0; i < 4; ++i) { x1[i] = 0; F1[i] = 0; } dcx = dcy = 0; }
     static double triF(double u) {   // antiderivative of asin(sin u) (period 2 pi, mean zero: F is periodic)
         const double P = 3.14159265358979323846;
@@ -196,7 +196,7 @@ struct Cheb {
     bool force = false;
     float on = 0, h2 = 0.3f, h3 = 0.2f, h4 = 0.0f, h5 = 0.0f, level = 1.0f;
     aa::OversamplerN os; double sr = 48000; int fac = 2; float ms = 0, k12 = 0.001f; float dcx = 0, dcy = 0;
-    void init(double s) { sr = s; fac = s < 70000.0 ? 2 : 1; os.init(fac, 100.0, true); k12 = (float)(1.0 - std::exp(-2.0 * 3.14159265 * 12.0 / s)); reset(); }
+    void init(double s) { sr = s; /* a pedal never converts its rate: the host runs it at the rate it needs (rateNeed) */ fac = 1; os.init(fac, 100.0, true); k12 = (float)(1.0 - std::exp(-2.0 * 3.14159265 * 12.0 / s)); reset(); }
     void reset() { os.reset(); ms = 0; dcx = dcy = 0; }
     void process(float* b, size_t n) {
         if (on < 0.5f && !force) return;
@@ -218,59 +218,6 @@ struct Cheb {
     }
 };
 
-// ── f(x): a formula you choose ───────────────────────────────────────────────────────────────────────────────────────────────────────
-// Memoryless waveshaping through one of five formulas of u = DRIVE * x. Each is antiderivative-antialiased through a numerical table of its
-// antiderivative (trapezoid sums on 4096 points over |u| <= 6, rebuilt only when a knob moves), then oversampled, high-passed (one-sided
-// formulas make DC), scaled by the formula's own peak and held at the input's loudness.
-//   0 e^u          one-sided, fuzzy, gated   1 cos(cos u + A u^2)  shimmering, ring-mod-like   2 u e^(-u^2)  fold-back softness
-//   3 tanh(u) cos(B u)  growl                4 atan(u)             the soft clip
-struct Fnx {
-    bool force = false;
-    float on = 0, formula = 4, a = 1.0f, b = 2.0f, drive = 2.0f, mix = 1.0f;
-    static constexpr int kT = 4096; static constexpr float kU = 6.0f;
-    aa::OversamplerN os; LevelMatch lm; double sr = 48000; int fac = 2;
-    std::vector<double> F; float keyF = -1, keyA = -1, keyB = -1, keyD = -1; float norm = 1.0f; double x1 = 0, F1 = 0; float dcx = 0, dcy = 0;
-    void init(double s) { sr = s; fac = s < 70000.0 ? 2 : 1; os.init(fac, 100.0, true); F.assign((size_t)kT + 1, 0.0); keyF = -1; reset(); }
-    void reset() { os.reset(); lm.init(sr, 1.0f); x1 = F1 = 0; dcx = dcy = 0; }
-    static double f(int k, double u, double A, double B) {
-        switch (k) {
-            case 0: return std::exp(u) - 1.0;
-            case 1: return std::cos(std::cos(u) + A * u * u) - std::cos(1.0);
-            case 2: return u * std::exp(-u * u);
-            case 3: return std::tanh(u) * std::cos(B * u);
-            default: return std::atan(u);
-        }
-    }
-    void rebuild(int k) {   // F(u) = integral of f from -6 to u, and the peak of |f| over the range the drive can reach
-        const double h = 2.0 * kU / kT; double acc = 0, prev = f(k, -kU, a, b); F[0] = 0;
-        for (int i = 1; i <= kT; ++i) { const double cur = f(k, -kU + h * i, a, b); acc += 0.5 * h * (prev + cur); F[(size_t)i] = acc; prev = cur; }
-        double pk = 1e-9; const double D = std::min((double)kU, (double)drive); for (int i = 0; i <= 400; ++i) pk = std::max(pk, std::fabs(f(k, -D + 2.0 * D * i / 400.0, a, b)));
-        norm = (float)(1.0 / pk); keyF = (float)k; keyA = a; keyB = b; keyD = drive;
-    }
-    inline double Fat(double u) const {
-        const double p = (std::clamp(u, -(double)kU, (double)kU) + kU) * (kT / (2.0 * kU)); const int i = std::min(kT - 1, (int)p); const double fr = p - i;
-        return F[(size_t)i] * (1.0 - fr) + F[(size_t)i + 1] * fr;
-    }
-    void process(float* bf, size_t n) {
-        if (on < 0.5f && !force) return;
-        const int k = std::clamp((int)std::lround(formula), 0, 4);
-        if (keyF != (float)k || keyA != a || keyB != b || keyD != drive) rebuild(k);
-        const float R = 1.0f - 2.0f * kPi * 15.0f / (float)sr; float hs[16];
-        for (size_t i = 0; i < n; ++i) {
-            const float x = 0.5f * (bf[2 * i] + bf[2 * i + 1]);
-            os.upBlock(x, hs);
-            for (int j = 0; j < fac; ++j) {
-                const double u = std::clamp((double)hs[j] * drive, -(double)kU, (double)kU), d = u - x1, Fu = Fat(u);
-                const double y = std::fabs(d) < 1e-5 ? f(k, 0.5 * (u + x1), a, b) : (Fu - F1) / d;   // the table is exact to ~1e-6: tiny steps use the plain value
-                x1 = u; F1 = Fu; hs[j] = (float)(y * norm);
-            }
-            const float y = os.downBlock(hs);
-            const float hp = y - dcx + R * dcy; dcx = y; dcy = flush(hp);
-            const float wet = lm.apply(x, hp), o = x * (1.0f - mix) + wet * mix; bf[2 * i] = o; bf[2 * i + 1] = o;
-        }
-    }
-};
-
 // ── Z-PLANE ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 // The guitar as a turning number z = re + i im (the same phase splitter as sinh(z): a note A cos(t) becomes A e^(it)), mapped through a
 // function of a complex variable; the real part is the sound. Nothing here makes a difference tone, and every term is a sum tone.
@@ -288,7 +235,7 @@ struct Zpl {
     float on = 0, shape = 0, p = 2.0f, r = 0.5f, drive = 1.0f, mix = 1.0f;
     Hilbert hb; aa::OversamplerN osRe, osIm; LevelMatch lm; double sr = 48000; int fac = 2;
     double phi = 0; float pre = 1, pim = 0; float dcx = 0, dcy = 0;
-    void init(double s) { sr = s; fac = s < 88200.0 ? 2 : 1; osRe.init(fac, 100.0, true); osIm.init(fac, 100.0, true); hb.init(s); reset(); }
+    void init(double s) { sr = s; /* a pedal never converts its rate: the host runs it at the rate it needs (rateNeed) */ fac = 1; osRe.init(fac, 100.0, true); osIm.init(fac, 100.0, true); hb.init(s); reset(); }
     void reset() { osRe.reset(); osIm.reset(); hb.reset(); lm.init(sr, 1.0f); phi = 0; pre = 1; pim = 0; dcx = dcy = 0; }
     void process(float* b, size_t n) {
         if (on < 0.5f && !force) return;
@@ -304,11 +251,13 @@ struct Zpl {
                 const double cr = (double)re * pre + (double)im * pim, ci = (double)im * pre - (double)re * pim;   // z * conj(z previous)
                 if (mag > 1e-7f && (pre * pre + pim * pim) > 1e-14f) { phi += (double)p * (double)fatan2((float)ci, (float)cr); phi -= 6.283185307179586 * std::floor(phi / 6.283185307179586 + 0.5); }
                 pre = re; pim = im;
-                float sphi, cphi; fsincos((float)phi, sphi, cphi); y = std::pow(mag * drive, p) * cphi * (mag / (mag + 0.003f)); (void)sphi;
+                // R: in this map, how hard it is hit (an input gain 0.5 + R: 1 at its default 0.5); in the Moebius map it is the pole's radius
+                float sphi, cphi; fsincos((float)phi, sphi, cphi); y = std::pow(mag * drive * (0.5f + r), p) * cphi * (mag / (mag + 0.003f)); (void)sphi;
             } else {
                 osRe.upBlock(re, ur); osIm.upBlock(im, ui);
                 for (int j = 0; j < fac; ++j) {
-                    float zr = ur[j] * drive, zi = ui[j] * drive; const float e = std::sqrt(zr * zr + zi * zi);
+                    const float rg = sh == 1 ? 0.5f + r : 1.0f;   // R in the sin map: how hard it is hit (1 at its default 0.5, as before)
+                    float zr = ur[j] * drive * rg, zi = ui[j] * drive * rg; const float e = std::sqrt(zr * zr + zi * zi);
                     if (sh == 1) { const float lim = e > 2.0f ? 2.0f / e : 1.0f; zr *= lim; zi *= lim; yo[j] = std::sin(zr) * std::cosh(zi); }               // Re sin(zr + i zi)
                     else { const float lim = e > 1.0f ? 1.0f / e : 1.0f; zr *= lim; zi *= lim; const float dr = 1.0f - r * zr, di = r * zi; yo[j] = dr / (dr * dr + di * di) - 1.0f; }   // Re 1/(1 - r z) - 1
                 }
@@ -564,23 +513,26 @@ struct StringR {
 // per second = 4000 CHANCE^2); WHICH is which bit, from the lowest (0) to the sign bit (1), picked within +-1 of that place.
 struct Corrupt {
     bool force = false;
-    float on = 0, bits = 12, chance = 0.2f, which = 0.3f, mix = 1.0f;
+    float on = 0, bits = 12, chance = 0.2f, which = 0.6f, mix = 1.0f;   // WHICH 0.6: bits you hear (the old 0.3 flipped bits ~66 dB down)
     Rng rng; double sr = 48000; long lastFlip = 0;
     void init(double s) { sr = s; reset(); }
     void reset() { rng = Rng{}; }
     void process(float* b, size_t n) {
         if (on < 0.5f && !force) return;
         const int nb = std::clamp((int)std::lround(bits), 4, 16); const int sh = 16 - nb;   // zero the lowest (16 - bits) bits: a coarser word
-        const float p = 4000.0f * chance * chance / (float)sr; const int centre = (int)std::lround(std::clamp(which, 0.0f, 1.0f) * 15.0f);
+        // WHICH spans the bits that are kept (the lowest kept one .. the sign's neighbour): every position of the knob is heard
+        const float p = 4000.0f * chance * chance / (float)sr; const int centre = sh + (int)std::lround(std::clamp(which, 0.0f, 1.0f) * (float)(14 - sh));
         for (size_t i = 0; i < n; ++i) for (int c = 0; c < 2; ++c) {
             int v = (int)std::lround(std::clamp(b[2 * i + c], -1.0f, 32767.0f / 32768.0f) * 32768.0f);
             v = std::clamp(v, -32768, 32767); v = (v >> sh) << sh;
-            if (c == 0) { flip = rng.uni() < p; bit = std::clamp(centre + (int)(rng.next() % 3) - 1, 0, 15); }
+            if (c == 0) {   // an event corrupts a short run of words (1-8 samples), like a damaged stretch of a stream, not a single sample
+                if (hold > 0) --hold; else { flip = rng.uni() < p; if (flip) { bit = std::clamp(centre + (int)(rng.next() % 3) - 1, sh, 15); hold = 1 + (int)(rng.next() % 8); } }
+            }
             if (flip) v = (int)(int16_t)((uint16_t)v ^ (uint16_t)(1u << bit));
             b[2 * i + c] = b[2 * i + c] * (1.0f - mix) + ((float)v / 32768.0f) * mix;
         }
     }
-    bool flip = false; int bit = 0;
+    bool flip = false; int bit = 0, hold = 0;
 };
 
 // ── HARM-TREM: the brownface tremolo ─────────────────────────────────────────────────────────────────────────────────────────────
@@ -657,7 +609,7 @@ struct Swell {
 struct RevDly {
     bool force = false;
     float on = 0, timeMs = 400, fb = 0.3f, mix = 0.5f;
-    std::vector<float> L; int w = 0, cap = 0; double sr = 48000; long cnt = 0, T = 1; struct H { long age = 1L << 40; long start = 0; bool live = false; } h[2]; int nextH = 0;
+    std::vector<float> L; int w = 0, cap = 0; double sr = 48000; long long cnt = 0; long T = 1; struct H { long age = 0; long start = 0; bool live = false; } h[2]; int nextH = 0;
     void init(double s) { sr = s; cap = (int)(s * 1.0) + (int)(s * 0.1) + 16; L.assign((size_t)cap, 0.f); reset(); }
     void reset() { std::fill(L.begin(), L.end(), 0.f); w = 0; cnt = 0; h[0] = h[1] = H{}; nextH = 0; }
     void process(float* b, size_t n) {
@@ -762,6 +714,7 @@ struct Dist {
             }
             const double vref = T[(size_t)N]; for (auto& t : T) t /= vref;   // saturation = 1
             double acc = 0; for (int i = 1; i <= N; ++i) { acc += 0.5 * (T[(size_t)i] + T[(size_t)i - 1]) * (2.0 * R / N); F[(size_t)i] = acc; }
+            F2.assign((size_t)N + 1, 0.0); { const double hh = 2.0 * R / N; for (int i = 1; i <= N; ++i) F2[(size_t)i] = F2[(size_t)i - 1] + 0.5 * (F[(size_t)i] + F[(size_t)i - 1]) * hh; }   // (resetAt reads it)
             gain0 = vref;
         }
     };
@@ -770,9 +723,10 @@ struct Dist {
         static const Curve ge = [] { Curve c; c.build(2.0e-7, 1.3, 1000.0); return c; }();
         return which ? ge : si;
     }
-    TubeAdaa adaa;
-    void init(double s) { sr = s; fac = s < 88200.0 ? 4 : (s < 176400.0 ? 2 : 1); os.init(fac, 100.0, true); curve(0); curve(1); reset(); }
-    void reset() { os.reset(); gainStage = ::Biquad(); midF = ::Biquad(); lpF = ::Biquad(); adaa = TubeAdaa(); kTight = kGain = kMid = kMidf = kHi = -1; }
+    TubeAdaa adaa; int adaaCurve = 0;
+    void init(double s) { sr = s; /* a pedal never converts its rate: the host runs it at the rate it needs (rateNeed) */ fac = 1; os.init(fac, 100.0, true); curve(0); curve(1); reset(); }
+    // the ADAA starts AT REST on the curve in use (its antiderivative at 0 is not 0: a blank state made a +39 dB click on the first sample)
+    void reset() { os.reset(); gainStage = ::Biquad(); midF = ::Biquad(); lpF = ::Biquad(); adaa = TubeAdaa(); adaaCurve = diode > 0.5f ? 1 : 0; adaa.resetAt(curve(adaaCurve), 0.0); kTight = kGain = kMid = kMidf = kHi = -1; }
     static void bilinear(double n0, double n1, double n2, double d0, double d1, double d2, double fs, ::Biquad& q) {   // H(s) = N(s)/D(s), s = 2 fs (1 - z^-1) / (1 + z^-1)
         const double c = 2.0 * fs, c2 = c * c, a0 = d0 + d1 * c + d2 * c2;
         q.b0 = (n0 + n1 * c + n2 * c2) / a0; q.b1 = (2.0 * n0 - 2.0 * n2 * c2) / a0; q.b2 = (n0 - n1 * c + n2 * c2) / a0;
@@ -790,7 +744,8 @@ struct Dist {
     void process(float* b, size_t n) {
         if (on < 0.5f && !force) return;
         design();
-        const TriodeCurve& cv = curve(diode > 0.5f ? 1 : 0); const float lv = level;
+        const int ci = diode > 0.5f ? 1 : 0; const TriodeCurve& cv = curve(ci); const float lv = level;
+        if (ci != adaaCurve) { adaaCurve = ci; adaa.resetAt(cv, adaa.x1); }   // DIODE switched: the other curve's antiderivative, from where the signal is
         float hs[16];
         for (size_t i = 0; i < n; ++i) {
             double v = gainStage.processD(0.5 * ((double)b[2 * i] + (double)b[2 * i + 1]));   // volts out of the gain stage
@@ -867,7 +822,9 @@ struct Chorus {
         place();
         if (V != lastV) { for (int v = 0; v < 4; ++v) { const float a = 6.2831853f * (float)v / (float)V; s[v] = std::sin(a); c[v] = std::cos(a); p[v] = (double)v / (double)V; } lastV = V; }
         const float wr = 6.2831853f * std::clamp(rate, 0.01f, 20.0f) / (float)sr; cw = std::cos(wr); sw = std::sin(wr); inc = (double)std::clamp(rate, 0.01f, 20.0f) / sr;
-        const float th = 3.14159265f * std::clamp(width, 0.0f, 1.0f); cth = std::cos(th); sth = std::sin(th); wid2 = 0.5 * (double)std::clamp(width, 0.0f, 1.0f);
+        // WIDTH: the right side's LFO is offset by up to half the spacing of the voices (90 degrees for two): beyond that the voices only swap
+        // places and the two sides sound alike again (180 degrees with two voices was exactly the same as 0)
+        const float th = 3.14159265f / (float)V * std::clamp(width, 0.0f, 1.0f); cth = std::cos(th); sth = std::sin(th); wid2 = 0.5 / (double)V * (double)std::clamp(width, 0.0f, 1.0f);
         d0t = std::clamp(delay, 5.0f, 30.0f) * 0.001f * (float)sr; sdt = std::clamp(depth, 0.0f, 1.0f) * 0.5f * d0t;
         if (d0 < 0.0f) { d0 = d0t; sd = sdt; }
         const float m = std::clamp(mix, 0.0f, 1.0f); dryG = std::cos(m * 1.5707963f); wetG = std::sin(m * 1.5707963f);
@@ -1014,7 +971,7 @@ struct Ladder {
     float on = 0, cutoff = 6.0f, resonance = 0.3f, drive = 1.0f, mode = 0.0f, mix = 1.0f, level = 1.0f;
     int iters = 1;   // Newton steps per sample (the audit sets 6 to measure the difference)
     aa::OversamplerN os; double sr = 48000; int fac = 2; float y[4] = {}, yp[4] = {}, fo[4] = {}, cutK = -1, a = 0.03f;
-    void init(double fs) { sr = fs; fac = fs < 88200.0 ? 2 : 1; os.init(fac, 100.0, true); reset(); }
+    void init(double fs) { sr = fs; /* a pedal never converts its rate: the host runs it at the rate it needs (rateNeed) */ fac = 1; os.init(fac, 100.0, true); reset(); }
     void reset() { os.reset(); for (int i = 0; i < 4; ++i) y[i] = yp[i] = fo[i] = 0.0f; cutK = -1; }
     static double hz(float k) { return 20.0 * std::pow(600.0, std::clamp((double)k, 0.0, 10.0) / 10.0); }
     void design() { if (cutoff != cutK) { a = (float)std::tan(3.14159265358979 * std::min(hz(cutoff), 0.45 * sr * fac) / (sr * fac)); cutK = cutoff; } }

@@ -1,0 +1,28 @@
+# fitted by amp_bench fitspeaker from C:/Users/james/LEPP/data/cabs/Mesa_4x12_V30_SM57/csv/V30 LL 4FB 4x12 SM57 0.00in 0.5in VP28.csv@0.0,1.27, C:/Users/james/LEPP/data/cabs/Mesa_4x12_V30_SM57/csv/V30 LL 4FB 4x12 SM57 0.00in 1.0in VP28.csv@0.0,2.54, C:/Users/james/LEPP/data/cabs/Mesa_4x12_V30_SM57/csv/V30 LL 4FB 4x12 SM57 0.50in 0.5in VP28.csv@0.1,1.27, C:/Users/james/LEPP/data/cabs/Mesa_4x12_V30_SM57/csv/V30 LL 4FB 4x12 SM57 0.50in 1.0in VP28.csv@0.1,2.54, C:/Users/james/LEPP/data/cabs/Mesa_4x12_V30_SM57/csv/V30 LL 4FB 4x12 SM57 1.00in 0.5in VP28.csv@0.2,1.27, C:/Users/james/LEPP/data/cabs/Mesa_4x12_V30_SM57/csv/V30 LL 4FB 4x12 SM57 1.00in 1.0in VP28.csv@0.2,2.54, C:/Users/james/LEPP/data/cabs/Mesa_4x12_V30_SM57/csv/V30 LL 4FB 4x12 SM57 1.50in 0.5in VP28.csv@0.3,1.27, C:/Users/james/LEPP/data/cabs/Mesa_4x12_V30_SM57/csv/V30 LL 4FB 4x12 SM57 1.50in 1.0in VP28.csv@0.3,2.54, C:/Users/james/LEPP/data/cabs/Mesa_4x12_V30_SM57/csv/V30 LL 4FB 4x12 SM57 2.00in 0.5in VP28.csv@0.4,1.27, C:/Users/james/LEPP/data/cabs/Mesa_4x12_V30_SM57/csv/V30 LL 4FB 4x12 SM57 2.00in 1.0in VP28.csv@0.4,2.54: error 0.54 dB RMS (50 Hz - 10 kHz)
+fs 180.00
+res -0.083 4.000
+lp 11256.5
+peak 7218.3 -18.000 2.937
+peak 588.5 -15.776 7.085
+peak 1137.6 -7.471 15.709
+peak 1003.3 -5.027 16.000
+peak 3033.4 9.347 2.151
+peak 604.6 11.227 2.172
+peak 4590.8 7.757 2.210
+peak 1229.1 7.634 10.823
+peak 2709.7 -4.361 5.807
+peak 1582.7 6.697 9.044
+peak 641.6 5.899 16.000
+peak 2199.3 6.340 6.053
+peak 2908.9 -6.799 13.871
+peak 853.7 -2.462 16.000
+peak 5686.6 2.532 15.376
+peak 614.8 -2.584 4.766
+peak 1038.5 2.918 16.000
+peak 247.6 -2.296 4.512
+peak 4381.7 -2.614 16.000
+peak 3554.6 -2.770 15.610
+peak 7780.9 2.024 16.000
+peak 7066.0 1.565 16.000
+peak 489.3 1.861 16.000
+peak 7499.4 -2.161 15.168

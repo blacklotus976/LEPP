@@ -1,0 +1,30 @@
+# fitted by amp_bench fitspeaker from C:/Users/james/LEPP/data/irs/t75.csv@0.25,3: error 0.46 dB RMS (50 Hz - 10 kHz)
+fs 180.00
+res -2.625 2.660
+lp 6628.1
+peak 5872.4 -7.522 5.683
+peak 964.1 -5.731 11.417
+peak 826.7 -5.316 9.827
+peak 1113.8 -3.707 16.000
+peak 1374.9 -4.323 7.042
+peak 3469.8 -6.479 13.390
+peak 2415.6 7.858 1.589
+peak 7668.4 6.114 5.661
+peak 2350.9 -4.250 8.185
+peak 2983.4 -4.905 8.371
+peak 4590.3 -3.070 9.884
+peak 548.0 4.092 0.872
+peak 608.0 -4.032 11.253
+peak 3300.8 3.895 10.406
+peak 9121.7 3.993 14.675
+peak 5140.1 2.996 6.070
+peak 8729.2 -2.210 16.000
+peak 2018.5 -2.566 7.649
+peak 1684.8 -1.622 15.971
+peak 242.5 -1.634 10.680
+peak 1840.3 1.894 11.883
+peak 3928.0 -0.802 16.000
+peak 1189.6 0.857 15.605
+peak 948.2 1.101 16.000
+zfs 85   # the published Fs (Celestion guitar brochure 2024)
+# fitted to a TONE3000 IR (T3K licence: fitting use only): Marshall 6960A 4x12, Celestion G12T-75, SM57 on axis

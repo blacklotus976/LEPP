@@ -134,7 +134,6 @@ static const GuideSection kGuide[] = {
 "* SERIES: sinh z (odd harmonics, the clean one), cosh z (even harmonics), e^z (all of them). A: how big z is. HARM: how many terms are kept. TAME: squeezes the size so chords do not burp. MIX, LEVEL.\n"
 "# FOLD\nA wavefolder: over the threshold the wave folds back instead of clipping. FOLD (drive), SYMM (even harmonics), STAGES (1 to 4), SHAPE (Sine or Triangle), MIX, LEVEL. Soft playing is nearly clean; hard playing blooms into bright, ringing overtones.\n"
 "# HARMONIC\nA harmonic EQ made of Chebyshev polynomials: H2, H3, H4, H5 are the exact sizes of the 2nd to 5th harmonics relative to the note, at any playing level. 2nd = warmth, 3rd = hollow, 5th = nasal.\n"
-"# f(x)\nA formula you choose: e^u, cos(cos u + A u^2), u e^-u^2, tanh(u) cos(B u), atan(u). DRIVE scales the input; A and B are the formula's parameters; MIX.\n"
 "# Z-PLANE\nMAP: z^p (P=2 is a clean octave up, P=0.5 a sub-octave, 1.5 a fifth above), sin z (odd, hollow harmonics), Moebius (a geometric series: R is the pole, near 1 it screams). A: the size of z. MIX. Chords: z^p follows the louder note."
 },
 { "CHAOS AND TEXTURE",
@@ -257,7 +256,7 @@ void drawGuide(float W, float Hh) {
     static bool once = [] { if (const char* o = std::getenv("LEPP_FXUI_GUIDE_OPEN")) { const int k = std::atoi(o); if (k >= 0 && k < 64) gPedalOpen[k] = true; } return true; }(); (void)once;   // tests open one pedal
     const Rectangle btn{ W - 330 - 128 - 128, 4, 120, 26 };
     const bool was = gNoInput; gNoInput = false;
-    if (pillButton(btn, gGuideOpen ? "CLOSE GUIDE" : "GUIDE", gGuideOpen, rgb(255, 210, 110))) { gGuideOpen = !gGuideOpen; gGuideScroll = 0.f; }
+    if (!gSideButtons && pillButton(btn, gGuideOpen ? "CLOSE GUIDE" : "GUIDE", gGuideOpen, rgb(255, 210, 110))) { gGuideOpen = !gGuideOpen; gGuideScroll = 0.f; }
     gNoInput = was;
     if (!gGuideOpen) return;
     const Rectangle p{ 70, 40, W - 140, Hh - 80 };

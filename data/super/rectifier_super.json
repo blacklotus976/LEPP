@@ -1,0 +1,75 @@
+{
+  "name": "Mesa Dual Rectifier (red modern)",
+  "status": "FITTED",
+  "base": {
+    "amp_model": "hi_gain",
+    "tone_model": "modern",
+    "tube_type": "0",
+    "power_mode": "0",
+    "rectifier": "1",
+    "drive": "2.32",
+    "bass": "6.28",
+    "mid": "2.67",
+    "treble": "5.99",
+    "presence": "5.35",
+    "resonance": "6.0",
+    "master": "7.67",
+    "sag": "0.79",
+    "negative_feedback": "0.67",
+    "preamp_stages": "4",
+    "tight": "3.47",
+    "bright_bypass": "1",
+    "power_scale": "1.0",
+    "scoop": "0",
+    "cut": "0",
+    "power_class": "AB",
+    "cf_comp": "0",
+    "bloom": "0"
+  },
+  "build": {
+    "mid": 6.078,
+    "presence": 3.545,
+    "resonance": 2.344,
+    "tight": 2.744,
+    "negative_feedback": 0.966,
+    "sag": 0.545,
+    "bass": 9.574,
+    "treble": 9.959,
+    "scoop": 0.659
+  },
+  "knobs": {
+    "GAIN>drive": {
+      "drives": "drive",
+      "scale": "log",
+      "at0": 0.3,
+      "at10": 9.826,
+      "taper": 1.197
+    },
+    "GAIN>master": {
+      "drives": "master",
+      "scale": "linear",
+      "at0": 0.645,
+      "at10": 5.193,
+      "taper": 1.499
+    }
+  },
+  "fit": {
+    "train_start": 10.796545332603046,
+    "train": 6.617910403292678,
+    "holdout_start": 9.116479497660178,
+    "holdout": 6.205796579274911,
+    "captures_train": 7,
+    "captures_holdout": 3
+  },
+  "start": {
+    "GAIN": 5
+  },
+  "fixed": {
+    "cf_comp": 0,
+    "bloom": 0,
+    "cut": 0.0
+  },
+  "panel": [
+    "GAIN"
+  ]
+}

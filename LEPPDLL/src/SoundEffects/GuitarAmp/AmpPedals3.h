@@ -189,11 +189,15 @@ struct SpringRev {
     }
     inline void process(float in, float& L, float& R) {
         const float h = in - hpx + hpR * hpy; hpx = in; hpy = flush(h);   // the transducer's high-pass
-        float out[2];
+        // the two springs' dispersive chains side by side: two independent dependency chains in flight at once (the same arithmetic, in the same order)
+        float v0 = sp[0].dl[(size_t)sp[0].pos], v1 = sp[1].dl[(size_t)sp[1].pos]; float* z0 = sp[0].z; float* z1 = sp[1].z;
+        for (int i = 0; i < M; ++i) {
+            const float y0 = -a * v0 + z0[i], y1 = -a * v1 + z1[i];
+            z0[i] = flush(v0 + a * y0); z1[i] = flush(v1 + a * y1); v0 = y0; v1 = y1;
+        }
+        const float out[2] = { v0, v1 };
         for (int k = 0; k < 2; ++k) {
-            Spring& s = sp[k]; float v = s.dl[(size_t)s.pos];
-            for (int i = 0; i < M; ++i) { const float y = -a * v + s.z[i]; s.z[i] = flush(v + a * y); v = y; }   // the dispersive chain
-            out[k] = v; s.lp = flush(lpA * s.lp + (1.0f - lpA) * v);
+            Spring& s = sp[k]; s.lp = flush(lpA * s.lp + (1.0f - lpA) * out[k]);
             s.dl[(size_t)s.pos] = flush(hpy * inGain + s.g * s.lp); if (++s.pos >= s.len) s.pos = 0;
         }
         L = out[0]; R = out[1];

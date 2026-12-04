@@ -1,0 +1,53 @@
+pedal      before amp    after amp   (effect left: on vs off at that place, dB of difference; model clean)
+ngate           -48.3        -45.4   
+acou             -4.9         -4.4   
+comp            -45.8        -17.0   stronger AFTER
+opto             -7.5        -13.3   
+wah               0.3          0.3   
+envf              0.4          3.3   
+ladder           -0.3         -0.3   
+oct               4.5          9.3   
+under            -6.1         -8.9   
+whammy            3.9          1.2   
+drop              2.8          3.1   
+sinh              3.5          3.3   
+od                0.6          0.1   
+cboost           -0.8          2.6   
+dist              9.2         10.3   
+fuzz              6.8          3.7   
+fold              4.0          4.2   
+cheb              2.7          3.5   
+zpl               2.4          0.3   
+talk              0.8          2.5   
+vibe             -2.8         -2.9   
+ph90             -2.9         -3.0   
+mod             -14.3        -12.7   
+chorus           -4.7         -2.4   
+apan            -18.8         -7.4   stronger AFTER
+tzf               2.5          3.1   
+rotary            1.0          0.9   
+ring             -0.4         -0.7   
+fshift            3.0          2.8   
+crush            -2.3         -0.1   
+harm             -6.6        -11.8   
+bells             6.4          8.8   
+crooner          -7.9        -11.7   
+snow            -18.0        -20.3   
+dop             -27.0        -22.9   
+htr              -2.8         -2.9   
+lor               0.7          0.5   
+cor             -14.1        -25.1   stronger BEFORE
+gli               0.1         -0.1   
+swl               1.4          0.8   
+tape              4.2          4.2   
+delay            -9.0        -10.3   
+bbd             -16.1        -16.6   
+revdly           -5.8         -7.1   
+string           -6.1         -6.7   
+grn              -8.4         -9.7   
+spc             -11.7        -12.7   
+reverb          -20.5        -18.8   
+box              -7.2         -6.2   
+shim            -14.2        -13.5   
+frost            -7.6         -7.4   
+sleigh           -9.7        -19.8   stronger BEFORE

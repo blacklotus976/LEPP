@@ -1,0 +1,414 @@
+{
+  "name": "Mesa Dual Rectifier (red modern)",
+  "status": "FITTED",
+  "base": {
+    "amp_model": "hi_gain",
+    "tone_model": "modern",
+    "tube_type": "0",
+    "power_mode": "0",
+    "rectifier": "1",
+    "drive": "2.32",
+    "bass": "6.28",
+    "mid": "2.67",
+    "treble": "5.99",
+    "presence": "5.35",
+    "resonance": "6.0",
+    "master": "7.67",
+    "sag": "0.79",
+    "negative_feedback": "0.67",
+    "preamp_stages": "4",
+    "tight": "3.47",
+    "bright_bypass": "1",
+    "power_scale": "1.0",
+    "scoop": "0",
+    "cut": "0",
+    "power_class": "AB",
+    "cf_comp": "0",
+    "bloom": "0",
+    "in_gain": "10.0",
+    "stage_gain": "3"
+  },
+  "build": {
+    "mid": 5.4079,
+    "master": 9.7288,
+    "presence": 9.6928,
+    "resonance": 1.2972,
+    "tight": 0.1497,
+    "negative_feedback": 0.9159,
+    "sag": 0.4536,
+    "bass": 2.2885,
+    "treble": 8.6925,
+    "scoop": 3.7301,
+    "spk_imp": 1.0381,
+    "xfmr_low": 24.8317,
+    "xfmr_drive": 0.2713,
+    "pi_balance": 0.0686,
+    "power_bias": 0.6944,
+    "bias_x": 0.0,
+    "preamp_bias": 0.0,
+    "last_bias": -0.1213,
+    "miller_hz": 4282.9394,
+    "cath_hz": 463.9537,
+    "cath_db": -3.8537,
+    "bleed_hz": 4117.7199,
+    "bleed_db": -5.9058,
+    "last_miller_hz": 13900.0241,
+    "xfmr_high": 23436.5129,
+    "xfmr_q": 0.7145,
+    "pi_hz": 23230.7202,
+    "pres_hz": 3859.1211,
+    "gain_split": 0.0
+  },
+  "knobs": {
+    "GAIN>drive": {
+      "drives": "drive",
+      "scale": "log",
+      "at0": 0.1373,
+      "at10": 10.0,
+      "taper": 0.671,
+      "low": [
+        -0.1625,
+        -0.1625,
+        -0.4239
+      ]
+    },
+    "GAIN>in_gain": {
+      "drives": "in_gain",
+      "scale": "log",
+      "at0": 4.9828,
+      "at10": 2.765,
+      "taper": 1.261,
+      "low": [
+        -0.1021,
+        -0.1021,
+        -0.1172
+      ]
+    },
+    "GAIN>stage_gain": {
+      "drives": "stage_gain",
+      "scale": "log",
+      "at0": 3.7258,
+      "at10": 5.3767,
+      "taper": 1.205,
+      "low": [
+        0.0259,
+        0.0259,
+        0.1897
+      ]
+    }
+  },
+  "fixed": {
+    "cf_comp": 0,
+    "bloom": 0,
+    "cut": 0.0,
+    "gain_pos": 1,
+    "tube_model": 0,
+    "stage_voice": 1,
+    "stage_invert": 1
+  },
+  "start": {
+    "GAIN": 5
+  },
+  "panel": [
+    "GAIN"
+  ],
+  "fitter": "fit_super2 (voiced preamp, CMA-ES, audible loss, joint with the cabinet) + fit_lowgain",
+  "fit": {
+    "loss": "audible",
+    "train_start": 5.10756123801453,
+    "train": 4.978674824839267,
+    "holdout_start": 4.619812389431849,
+    "holdout": 4.185029709571931,
+    "old_loss_train": 8.72079426743231,
+    "old_loss_holdout": 6.936800934370193,
+    "captures_train": 7,
+    "captures_holdout": 3,
+    "mode": "joint",
+    "amp_weight": 0.5,
+    "amp_train_start": 4.564607046538632,
+    "amp_holdout_start": 3.968684935585513,
+    "amp_train": 4.4463980325676715,
+    "amp_holdout": 3.513676722832802,
+    "cab_train_start": 5.650515429490428,
+    "cab_holdout_start": 5.270939843278185,
+    "cab_train": 5.510951617110862,
+    "cab_holdout": 4.8563826963110595,
+    "low_end": {
+      "gains": [
+        1.0,
+        2.0
+      ],
+      "start": [
+        7.978194610622287,
+        5.815415946338961
+      ],
+      "end": [
+        6.966058641313784,
+        5.629744158252656
+      ],
+      "start_mean": 6.896805278480624,
+      "end_mean": 6.297901399783219
+    }
+  },
+  "cab_fit": {
+    "speaker": 10,
+    "enclosure": 2,
+    "mic_type": 0,
+    "values": {
+      "low_shift": "-0.2664",
+      "high_shift": "0.0650",
+      "box_res": "0.0455",
+      "thump": "0.0299",
+      "load_fc": "1.4308"
+    },
+    "places": 3
+  },
+  "cabinet_pair": "Mesa Rectifier 4x12 V30 (joint fit, Dual Rectifier)",
+  "ranges": {
+    "bass": [
+      2.2427,
+      2.3343
+    ],
+    "mid": [
+      5.134,
+      5.6818
+    ],
+    "treble": [
+      8.5094,
+      8.8756
+    ],
+    "scoop": [
+      3.5693,
+      3.8909
+    ],
+    "master": [
+      9.5716,
+      9.8886
+    ],
+    "presence": [
+      9.4099,
+      9.9757
+    ],
+    "resonance": [
+      1.0703,
+      1.5241
+    ],
+    "sag": [
+      0.4385,
+      0.4687
+    ],
+    "negative_feedback": [
+      0.869,
+      0.9628
+    ],
+    "power_scale": [
+      0.9907,
+      1.0
+    ],
+    "cut": [
+      0.0,
+      0.4688
+    ],
+    "bass_taper": [
+      0.0,
+      0.0469
+    ],
+    "noise_gate": [
+      0.0,
+      0.0469
+    ],
+    "tight": [
+      0.1079,
+      0.1915
+    ],
+    "gate_release": [
+      124.8683,
+      180.1899
+    ],
+    "gate_hold": [
+      25.0,
+      55.0
+    ],
+    "preamp_bias": [
+      0.0,
+      0.0007
+    ],
+    "power_bias": [
+      0.6892,
+      0.6996
+    ],
+    "bplus_time": [
+      8.3246,
+      12.0127
+    ],
+    "bias_x": [
+      0.0,
+      0.002
+    ],
+    "ripple": [
+      0.0,
+      0.0469
+    ],
+    "variac": [
+      0.9625,
+      1.0375
+    ],
+    "triode": [
+      0.0,
+      0.0053
+    ],
+    "pi_balance": [
+      0.0292,
+      0.108
+    ],
+    "xfmr_drive": [
+      0.2675,
+      0.2751
+    ],
+    "xfmr_low": [
+      23.6727,
+      26.0475
+    ],
+    "xfmr_high": [
+      21259.8723,
+      25836.0036
+    ],
+    "xfmr_q": [
+      0.6775,
+      0.7535
+    ],
+    "pi_hz": [
+      20853.9186,
+      25878.4151
+    ],
+    "pres_hz": [
+      3640.4438,
+      4090.9341
+    ],
+    "pres_post": [
+      0.0,
+      1.125
+    ],
+    "res_post": [
+      0.0,
+      0.0511
+    ],
+    "spk_load": [
+      0.9945,
+      1.0
+    ],
+    "spk_imp": [
+      1.0182,
+      1.058
+    ],
+    "damping": [
+      0.9795,
+      1.0209
+    ],
+    "pwr_hard": [
+      0.9378,
+      1.0663
+    ],
+    "bloom": [
+      0.0,
+      0.0028
+    ],
+    "cf_comp": [
+      0.0,
+      0.0469
+    ],
+    "input_trim": [
+      -0.0381,
+      0.0381
+    ],
+    "pick": [
+      -0.0046,
+      0.0046
+    ],
+    "clarity": [
+      0.0,
+      0.0047
+    ],
+    "last_bias": [
+      -0.1227,
+      -0.1199
+    ],
+    "miller_hz": [
+      4224.9861,
+      4341.6876
+    ],
+    "last_miller_hz": [
+      12774.4857,
+      15124.7318
+    ],
+    "gain_split": [
+      0.0,
+      0.0469
+    ],
+    "cable_pf": [
+      0.0,
+      93.75
+    ],
+    "pickup_h": [
+      2.1725,
+      2.8769
+    ],
+    "load_k": [
+      166.491,
+      240.2532
+    ],
+    "stack_c1": [
+      0.9711,
+      1.0297
+    ],
+    "stack_c2": [
+      0.9766,
+      1.024
+    ],
+    "stack_c3": [
+      0.9694,
+      1.0316
+    ],
+    "stack_r4": [
+      0.98,
+      1.0204
+    ],
+    "clean_headroom": [
+      1.2618,
+      1.7831
+    ],
+    "cath_hz": [
+      457.7289,
+      470.2631
+    ],
+    "cath_db": [
+      -3.873,
+      -3.8344
+    ],
+    "bleed_hz": [
+      4052.3452,
+      4184.1492
+    ],
+    "bleed_db": [
+      -6.0016,
+      -5.81
+    ],
+    "rectifier": [
+      0.983,
+      1.0
+    ],
+    "tube_type": [
+      0.0,
+      0.0181
+    ],
+    "power_mode": [
+      0.0,
+      0.0395
+    ],
+    "bright_bypass": [
+      0.9938,
+      1.0
+    ]
+  },
+  "ranges_from": "rectifier_super_box.json"
+}

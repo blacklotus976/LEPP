@@ -1,0 +1,129 @@
+{
+ "name": "Marshall JCM800 (high input)",
+ "base": {
+  "amp_model": "lead",
+  "tone_model": "british",
+  "tube_type": "1",
+  "power_mode": "0",
+  "rectifier": "0",
+  "drive": "1.51",
+  "bass": "2.54",
+  "mid": "7.45",
+  "treble": "3.89",
+  "presence": "3.42",
+  "resonance": "5.0",
+  "master": "9.08",
+  "sag": "0.22",
+  "negative_feedback": "0.40",
+  "preamp_stages": "3",
+  "tight": "4.99",
+  "bright_bypass": "1",
+  "power_scale": "1.0",
+  "scoop": "0",
+  "cut": "0",
+  "power_class": "AB",
+  "cf_comp": "0",
+  "bloom": "0"
+ },
+ "dir": "C:/Users/james/LEPP/data/amps/Marshall_JCM800_ZW",
+ "pattern": "$^",
+ "settings": {
+  "MARSHALL JCM800 ZW - HIGH SENSITIVITY - G1.5.nam": {
+   "GAIN": 1.5
+  },
+  "MARSHALL JCM800 ZW - HIGH SENSITIVITY - G1.nam": {
+   "GAIN": 1.0
+  },
+  "MARSHALL JCM800 ZW - HIGH SENSITIVITY - G10.nam": {
+   "GAIN": 10.0
+  },
+  "MARSHALL JCM800 ZW - HIGH SENSITIVITY - G2.5.nam": {
+   "GAIN": 2.5
+  },
+  "MARSHALL JCM800 ZW - HIGH SENSITIVITY - G2.nam": {
+   "GAIN": 2.0
+  },
+  "MARSHALL JCM800 ZW - HIGH SENSITIVITY - G3.5.nam": {
+   "GAIN": 3.5
+  },
+  "MARSHALL JCM800 ZW - HIGH SENSITIVITY - G3.nam": {
+   "GAIN": 3.0
+  },
+  "MARSHALL JCM800 ZW - HIGH SENSITIVITY - G4.5.nam": {
+   "GAIN": 4.5
+  },
+  "MARSHALL JCM800 ZW - HIGH SENSITIVITY - G4.nam": {
+   "GAIN": 4.0
+  },
+  "MARSHALL JCM800 ZW - HIGH SENSITIVITY - G5.5.nam": {
+   "GAIN": 5.5
+  },
+  "MARSHALL JCM800 ZW - HIGH SENSITIVITY - G5.nam": {
+   "GAIN": 5.0
+  },
+  "MARSHALL JCM800 ZW - HIGH SENSITIVITY - G6.5.nam": {
+   "GAIN": 6.5
+  },
+  "MARSHALL JCM800 ZW - HIGH SENSITIVITY - G6.nam": {
+   "GAIN": 6.0
+  },
+  "MARSHALL JCM800 ZW - HIGH SENSITIVITY - G7.5.nam": {
+   "GAIN": 7.5
+  },
+  "MARSHALL JCM800 ZW - HIGH SENSITIVITY - G7.nam": {
+   "GAIN": 7.0
+  },
+  "MARSHALL JCM800 ZW - HIGH SENSITIVITY - G8.5.nam": {
+   "GAIN": 8.5
+  },
+  "MARSHALL JCM800 ZW - HIGH SENSITIVITY - G8.nam": {
+   "GAIN": 8.0
+  },
+  "MARSHALL JCM800 ZW - HIGH SENSITIVITY - G9.5.nam": {
+   "GAIN": 9.5
+  },
+  "MARSHALL JCM800 ZW - HIGH SENSITIVITY - G9.nam": {
+   "GAIN": 9.0
+  }
+ },
+ "knobs": {
+  "GAIN": [
+   "drive",
+   "master"
+  ]
+ },
+ "fixed": {
+  "cf_comp": 0,
+  "bloom": 0,
+  "cut": 0.0
+ },
+ "train": [
+  "MARSHALL JCM800 ZW - HIGH SENSITIVITY - G1.5.nam",
+  "MARSHALL JCM800 ZW - HIGH SENSITIVITY - G1.nam",
+  "MARSHALL JCM800 ZW - HIGH SENSITIVITY - G10.nam",
+  "MARSHALL JCM800 ZW - HIGH SENSITIVITY - G2.nam",
+  "MARSHALL JCM800 ZW - HIGH SENSITIVITY - G3.5.nam",
+  "MARSHALL JCM800 ZW - HIGH SENSITIVITY - G3.nam",
+  "MARSHALL JCM800 ZW - HIGH SENSITIVITY - G4.nam",
+  "MARSHALL JCM800 ZW - HIGH SENSITIVITY - G5.5.nam",
+  "MARSHALL JCM800 ZW - HIGH SENSITIVITY - G5.nam",
+  "MARSHALL JCM800 ZW - HIGH SENSITIVITY - G6.nam",
+  "MARSHALL JCM800 ZW - HIGH SENSITIVITY - G7.5.nam",
+  "MARSHALL JCM800 ZW - HIGH SENSITIVITY - G7.nam",
+  "MARSHALL JCM800 ZW - HIGH SENSITIVITY - G8.nam",
+  "MARSHALL JCM800 ZW - HIGH SENSITIVITY - G9.5.nam",
+  "MARSHALL JCM800 ZW - HIGH SENSITIVITY - G9.nam"
+ ],
+ "holdout": [
+  "MARSHALL JCM800 ZW - HIGH SENSITIVITY - G2.5.nam",
+  "MARSHALL JCM800 ZW - HIGH SENSITIVITY - G4.5.nam",
+  "MARSHALL JCM800 ZW - HIGH SENSITIVITY - G6.5.nam",
+  "MARSHALL JCM800 ZW - HIGH SENSITIVITY - G8.5.nam"
+ ],
+ "start": {
+  "GAIN": 6
+ },
+ "panel": [
+  "GAIN"
+ ]
+}

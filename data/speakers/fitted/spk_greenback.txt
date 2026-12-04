@@ -1,0 +1,28 @@
+# fitted by amp_bench fitspeaker from C:\Users\james\AppData\Local\Temp\cabfit_dvxsia1_\t0.csv@0.2,1.0, C:\Users\james\AppData\Local\Temp\cabfit_dvxsia1_\t1.csv@0.3,1.0, C:\Users\james\AppData\Local\Temp\cabfit_dvxsia1_\t2.csv@0.4,1.0, C:\Users\james\AppData\Local\Temp\cabfit_dvxsia1_\t3.csv@0.5,1.0: error 0.95 dB RMS (50 Hz - 10 kHz)
+fs 154.67
+res -3.000 0.450
+lp 8572.5
+peak 595.3 -12.131 13.594
+peak 7388.3 -8.187 3.164
+peak 1079.8 -10.845 11.069
+peak 634.1 13.044 2.290
+peak 4083.7 9.202 2.577
+peak 826.7 -7.486 8.574
+peak 2887.3 -8.477 6.633
+peak 2292.8 9.203 2.171
+peak 1238.5 5.068 15.543
+peak 5591.8 6.333 7.542
+peak 5223.5 -4.805 11.217
+peak 1589.3 -4.194 6.279
+peak 577.9 -6.387 16.000
+peak 3854.8 -4.866 13.487
+peak 610.2 -3.781 16.000
+peak 1150.3 6.464 16.000
+peak 1076.0 2.439 16.000
+peak 992.5 3.661 16.000
+peak 2250.4 -3.439 16.000
+peak 1355.3 2.510 16.000
+peak 6140.3 -2.659 15.733
+peak 963.7 -2.227 16.000
+peak 1495.8 2.393 16.000
+peak 8950.8 3.091 8.476

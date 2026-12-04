@@ -1,0 +1,345 @@
+{
+  "name": "Vox AC30 Top Boost",
+  "status": "FITTED",
+  "base": {
+    "amp_model": "crunch",
+    "tone_model": "vox",
+    "tube_type": "4",
+    "power_mode": "1",
+    "rectifier": "1",
+    "drive": "4.43",
+    "bass": "2.96",
+    "mid": "7.00",
+    "treble": "4.67",
+    "presence": "2.57",
+    "resonance": "4.5",
+    "master": "9.98",
+    "sag": "0.65",
+    "negative_feedback": "0.00",
+    "preamp_stages": "2",
+    "tight": "3.12",
+    "bright_bypass": "1",
+    "power_scale": "1.0",
+    "scoop": "0",
+    "cut": "3",
+    "power_class": "AB",
+    "cf_comp": "0.32",
+    "bloom": "0.52"
+  },
+  "build": {
+    "mid": 8.355,
+    "resonance": 3.6216,
+    "tight": 3.4685,
+    "negative_feedback": 0.3691,
+    "sag": 0.4663,
+    "scoop": 0.0,
+    "spk_imp": 0.5664,
+    "xfmr_low": 45.4263,
+    "xfmr_drive": 0.4848,
+    "pi_balance": 0.7524,
+    "power_bias": 0.6174,
+    "bias_x": 0.2982,
+    "preamp_bias": 0.1231
+  },
+  "knobs": {
+    "VOLUME>drive": {
+      "drives": "drive",
+      "scale": "log",
+      "at0": 1.4366,
+      "at10": 8.0468,
+      "taper": 1.711
+    },
+    "VOLUME>master": {
+      "drives": "master",
+      "scale": "log",
+      "at0": 1.7745,
+      "at10": 4.4356,
+      "taper": 0.877
+    },
+    "TREBLE>treble": {
+      "drives": "treble",
+      "scale": "linear",
+      "at0": 3.9939,
+      "at10": 10.0,
+      "taper": 1.767
+    },
+    "BASS>bass": {
+      "drives": "bass",
+      "scale": "linear",
+      "at0": 0.9801,
+      "at10": 3.2914,
+      "taper": 0.582
+    },
+    "CUT>presence": {
+      "drives": "presence",
+      "scale": "linear",
+      "at0": 10.0,
+      "at10": 0.0,
+      "taper": 0.773
+    }
+  },
+  "fixed": {
+    "cf_comp": 0,
+    "bloom": 0
+  },
+  "start": {
+    "VOLUME": 7,
+    "TREBLE": 6,
+    "BASS": 5,
+    "CUT": 3
+  },
+  "panel": [
+    "VOLUME",
+    "TREBLE",
+    "BASS",
+    "CUT"
+  ],
+  "fitter": "fit_super2 (voiced preamp, CMA-ES, audible loss)",
+  "fit": {
+    "loss": "audible",
+    "train_start": 5.769516393919283,
+    "train": 5.390744537751279,
+    "holdout_start": 6.213915324601615,
+    "holdout": 5.692831690054762,
+    "old_loss_train": 6.056062084321525,
+    "old_loss_holdout": 6.353957305561623,
+    "captures_train": 34,
+    "captures_holdout": 10,
+    "mode": "amp"
+  },
+  "ranges": {
+    "mid": [
+      7.5956,
+      9.1144
+    ],
+    "scoop": [
+      0.0,
+      0.1251
+    ],
+    "resonance": [
+      2.7504,
+      4.4928
+    ],
+    "sag": [
+      0.3816,
+      0.551
+    ],
+    "negative_feedback": [
+      0.3335,
+      0.4047
+    ],
+    "power_scale": [
+      0.9607,
+      1.0
+    ],
+    "cut": [
+      2.9292,
+      3.0708
+    ],
+    "bass_taper": [
+      0.0,
+      0.125
+    ],
+    "noise_gate": [
+      0.0,
+      0.125
+    ],
+    "tight": [
+      3.372,
+      3.565
+    ],
+    "gate_release": [
+      91.9856,
+      244.6034
+    ],
+    "gate_hold": [
+      15.0,
+      65.0
+    ],
+    "preamp_bias": [
+      0.1141,
+      0.1321
+    ],
+    "power_bias": [
+      0.5933,
+      0.6415
+    ],
+    "bplus_time": [
+      9.1986,
+      24.4603
+    ],
+    "bias_x": [
+      0.2686,
+      0.3278
+    ],
+    "ripple": [
+      0.0,
+      0.065
+    ],
+    "variac": [
+      0.9645,
+      1.0355
+    ],
+    "triode": [
+      0.0,
+      0.0193
+    ],
+    "pi_balance": [
+      0.7045,
+      0.8003
+    ],
+    "xfmr_drive": [
+      0.4594,
+      0.5102
+    ],
+    "xfmr_low": [
+      39.582,
+      52.1335
+    ],
+    "xfmr_high": [
+      14762.5248,
+      17341.2072
+    ],
+    "xfmr_q": [
+      0.552,
+      0.6521
+    ],
+    "pi_hz": [
+      11998.3073,
+      21336.3429
+    ],
+    "pres_hz": [
+      2576.9953,
+      3973.6199
+    ],
+    "pres_post": [
+      0.0,
+      1.875
+    ],
+    "res_post": [
+      0.0,
+      0.3458
+    ],
+    "spk_load": [
+      0.875,
+      1.0
+    ],
+    "spk_imp": [
+      0.5138,
+      0.619
+    ],
+    "damping": [
+      0.8595,
+      1.1634
+    ],
+    "pwr_hard": [
+      0.908,
+      1.1013
+    ],
+    "bloom": [
+      0.0,
+      0.0021
+    ],
+    "cf_comp": [
+      0.0,
+      0.0022
+    ],
+    "input_trim": [
+      -0.3367,
+      0.3367
+    ],
+    "pick": [
+      -0.0664,
+      0.0664
+    ],
+    "clarity": [
+      0.0,
+      0.0304
+    ],
+    "in_gain": [
+      0.7734,
+      5.172
+    ],
+    "stage_gain": [
+      3.783,
+      16.9179
+    ],
+    "last_bias": [
+      -0.3125,
+      0.3125
+    ],
+    "miller_hz": [
+      9627.1843,
+      20000.0
+    ],
+    "gain_split": [
+      0.0,
+      0.125
+    ],
+    "cable_pf": [
+      0.0,
+      27.6962
+    ],
+    "pickup_h": [
+      1.7191,
+      3.6355
+    ],
+    "load_k": [
+      122.6475,
+      326.1379
+    ],
+    "stack_c1": [
+      0.9397,
+      1.0642
+    ],
+    "stack_c2": [
+      0.9279,
+      1.0777
+    ],
+    "stack_c3": [
+      0.9211,
+      1.0856
+    ],
+    "stack_r4": [
+      0.9507,
+      1.0519
+    ],
+    "clean_headroom": [
+      1.0,
+      2.3787
+    ],
+    "cath_hz": [
+      133.6376,
+      467.6828
+    ],
+    "cath_db": [
+      -3.0,
+      0.0
+    ],
+    "bleed_hz": [
+      843.512,
+      2667.4191
+    ],
+    "bleed_db": [
+      -5.25,
+      5.25
+    ],
+    "rectifier": [
+      0.875,
+      1.0
+    ],
+    "tube_type": [
+      3.5,
+      4.0
+    ],
+    "power_mode": [
+      0.986,
+      1.014
+    ],
+    "bright_bypass": [
+      0.875,
+      1.0
+    ]
+  },
+  "ranges_from": "ac30_super_box.json"
+}

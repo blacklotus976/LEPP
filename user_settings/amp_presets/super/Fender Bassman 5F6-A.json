@@ -1,0 +1,404 @@
+{
+  "name": "Fender Bassman 5F6-A",
+  "status": "FITTED",
+  "base": {
+    "amp_model": "crunch",
+    "tone_model": "american",
+    "tube_type": "0",
+    "power_mode": "0",
+    "rectifier": "1",
+    "drive": "1.55",
+    "bass": "8.86",
+    "mid": "9.95",
+    "treble": "0.35",
+    "presence": "1.91",
+    "resonance": "5.0",
+    "master": "9.12",
+    "sag": "0.20",
+    "negative_feedback": "0.49",
+    "preamp_stages": "2",
+    "tight": "2.55",
+    "bright_bypass": "1",
+    "power_scale": "1.0",
+    "scoop": "0",
+    "cut": "0",
+    "power_class": "AB",
+    "cf_comp": "0.24",
+    "bloom": "0.24"
+  },
+  "build": {
+    "mid": 9.9842,
+    "scoop": 0.0,
+    "presence": 2.1247,
+    "resonance": 4.8678,
+    "sag": 0.1768,
+    "negative_feedback": 0.4921,
+    "power_scale": 1.0,
+    "cut": 0.1935,
+    "bass_taper": 0.0004,
+    "noise_gate": 0.014,
+    "tight": 2.7144,
+    "gate_release": 151.0434,
+    "gate_hold": 41.2953,
+    "preamp_bias": 0.2014,
+    "power_bias": 0.5672,
+    "bplus_time": 16.7406,
+    "bias_x": 0.0,
+    "ripple": 0.0,
+    "variac": 1.0163,
+    "triode": 0.0,
+    "pi_balance": 0.0329,
+    "xfmr_drive": 0.0027,
+    "xfmr_low": 21.6828,
+    "xfmr_high": 15562.3344,
+    "xfmr_q": 0.591,
+    "pi_hz": 14951.5413,
+    "pres_hz": 3155.613,
+    "pres_post": 0.4362,
+    "res_post": 0.2838,
+    "spk_load": 0.9808,
+    "spk_imp": 0.25,
+    "damping": 1.0542,
+    "pwr_hard": 0.9456,
+    "bloom": 0.0,
+    "cf_comp": 0.0064,
+    "input_trim": 0.0099,
+    "pick": -0.049,
+    "clarity": 0.0285,
+    "in_gain": 2.0,
+    "stage_gain": 8.0,
+    "last_bias": 0.0,
+    "miller_hz": 14000.0,
+    "gain_split": 0.0,
+    "cable_pf": 0.0,
+    "pickup_h": 2.5,
+    "load_k": 200.0,
+    "stack_c1": 1.0823,
+    "stack_c2": 1.0222,
+    "stack_c3": 1.0836,
+    "stack_r4": 1.0825,
+    "clean_headroom": 1.5,
+    "cath_hz": 250.0,
+    "cath_db": 0.0,
+    "bleed_hz": 1500.0,
+    "bleed_db": 0.0,
+    "rectifier": 0.9772,
+    "tube_type": 0.0,
+    "power_mode": 0.0194,
+    "bright_bypass": 1.0
+  },
+  "knobs": {
+    "VOLUME>drive": {
+      "drives": "drive",
+      "scale": "log",
+      "at0": 0.0658,
+      "at10": 5.2793,
+      "taper": 0.517
+    },
+    "VOLUME>master": {
+      "drives": "master",
+      "scale": "log",
+      "at0": 2.9026,
+      "at10": 0.902,
+      "taper": 0.734
+    },
+    "TREBLE>treble": {
+      "drives": "treble",
+      "scale": "linear",
+      "at0": 7.045,
+      "at10": 10.0,
+      "taper": 1.994
+    },
+    "BASS>bass": {
+      "drives": "bass",
+      "scale": "linear",
+      "at0": 0.4823,
+      "at10": 3.6363,
+      "taper": 1.459
+    }
+  },
+  "fixed": {
+    "last_miller_hz": 0.0,
+    "pot_lp_hz": 0.0,
+    "pot_bright_hz": 0.0,
+    "post_gain": 0.0,
+    "amp_model": "crunch",
+    "tone_model": "american",
+    "preamp_stages": 2,
+    "tube_model": 1,
+    "stage_voice": 0,
+    "stage_invert": 1,
+    "stack_pos": 0,
+    "gain_pos": 1,
+    "tone_stack": 0,
+    "power_model": 1,
+    "aa_mode": 0,
+    "amp_bypass": 1,
+    "ampstage_bypass": 1,
+    "preamp_bypass": 1,
+    "eq_bypass": 1,
+    "power_bypass": 1
+  },
+  "start": {
+    "VOLUME": 5,
+    "TREBLE": 6,
+    "BASS": 4
+  },
+  "panel": [
+    "VOLUME",
+    "TREBLE",
+    "BASS"
+  ],
+  "fitter": "fit_gd_amp (all knobs, gradient descent + selector sweep, audible loss)",
+  "fit": {
+    "loss": "audible",
+    "train_start": 7.336924062560229,
+    "train": 7.313657408975473,
+    "holdout_start": 5.451159671409497,
+    "holdout": 5.366503181567699,
+    "captures_train": 5,
+    "captures_holdout": 1,
+    "mode": "amp",
+    "all_start": 7.0226299973684405,
+    "all": 6.989131704407511
+  },
+  "ranges": {
+    "mid": [
+      8.7733,
+      10.0
+    ],
+    "scoop": [
+      0.0,
+      0.1683
+    ],
+    "presence": [
+      0.9138,
+      3.3356
+    ],
+    "resonance": [
+      4.224,
+      5.5116
+    ],
+    "sag": [
+      0.1344,
+      0.2192
+    ],
+    "negative_feedback": [
+      0.371,
+      0.6132
+    ],
+    "power_scale": [
+      0.9776,
+      1.0
+    ],
+    "cut": [
+      0.1195,
+      0.2675
+    ],
+    "bass_taper": [
+      0.0,
+      0.0213
+    ],
+    "noise_gate": [
+      0.0,
+      0.1351
+    ],
+    "tight": [
+      2.6447,
+      2.7841
+    ],
+    "gate_release": [
+      94.0518,
+      242.5696
+    ],
+    "gate_hold": [
+      17.0765,
+      65.514
+    ],
+    "preamp_bias": [
+      0.1921,
+      0.2107
+    ],
+    "power_bias": [
+      0.5505,
+      0.5839
+    ],
+    "bplus_time": [
+      10.424,
+      26.8847
+    ],
+    "bias_x": [
+      0.0,
+      0.0026
+    ],
+    "ripple": [
+      0.0,
+      0.0764
+    ],
+    "variac": [
+      0.9952,
+      1.0374
+    ],
+    "triode": [
+      0.0,
+      0.1211
+    ],
+    "pi_balance": [
+      0.0,
+      0.0915
+    ],
+    "xfmr_drive": [
+      0.0,
+      0.1238
+    ],
+    "xfmr_low": [
+      16.4067,
+      28.6556
+    ],
+    "xfmr_high": [
+      13925.5447,
+      17391.5101
+    ],
+    "xfmr_q": [
+      0.5286,
+      0.6608
+    ],
+    "pi_hz": [
+      12611.0386,
+      17726.4216
+    ],
+    "pres_hz": [
+      2195.5187,
+      4535.554
+    ],
+    "pres_post": [
+      0.0,
+      1.3484
+    ],
+    "res_post": [
+      0.0,
+      2.1002
+    ],
+    "spk_load": [
+      0.8841,
+      1.0
+    ],
+    "spk_imp": [
+      0.25,
+      0.2645
+    ],
+    "damping": [
+      0.8289,
+      1.3408
+    ],
+    "pwr_hard": [
+      0.8399,
+      1.0646
+    ],
+    "bloom": [
+      0.0,
+      0.0017
+    ],
+    "cf_comp": [
+      0.0,
+      0.0188
+    ],
+    "input_trim": [
+      -0.1931,
+      0.2129
+    ],
+    "pick": [
+      -0.0791,
+      -0.0189
+    ],
+    "clarity": [
+      0.0,
+      0.1496
+    ],
+    "in_gain": [
+      0.7967,
+      5.0207
+    ],
+    "stage_gain": [
+      3.8725,
+      16.5266
+    ],
+    "last_bias": [
+      -0.3027,
+      0.3027
+    ],
+    "miller_hz": [
+      9740.5041,
+      20000.0
+    ],
+    "gain_split": [
+      0.0,
+      0.1211
+    ],
+    "cable_pf": [
+      0.0,
+      17.1201
+    ],
+    "pickup_h": [
+      1.7394,
+      3.5932
+    ],
+    "load_k": [
+      124.5361,
+      321.1919
+    ],
+    "stack_c1": [
+      0.992,
+      1.1808
+    ],
+    "stack_c2": [
+      0.9168,
+      1.1397
+    ],
+    "stack_c3": [
+      0.9786,
+      1.1999
+    ],
+    "stack_r4": [
+      0.9858,
+      1.1887
+    ],
+    "clean_headroom": [
+      1.0,
+      2.3447
+    ],
+    "cath_hz": [
+      136.279,
+      458.618
+    ],
+    "cath_db": [
+      -2.9062,
+      0.0
+    ],
+    "bleed_hz": [
+      858.8232,
+      2619.8641
+    ],
+    "bleed_db": [
+      -5.0859,
+      5.0859
+    ],
+    "rectifier": [
+      0.8675,
+      1.0
+    ],
+    "tube_type": [
+      0.0,
+      0.1583
+    ],
+    "power_mode": [
+      0.0,
+      0.1103
+    ],
+    "bright_bypass": [
+      0.96,
+      1.0
+    ]
+  },
+  "ranges_from": "bassman_super_box.json"
+}

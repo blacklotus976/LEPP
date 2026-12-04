@@ -1,0 +1,418 @@
+{
+  "name": "Marshall 1959 Plexi (variac)",
+  "status": "FITTED",
+  "base": {
+    "amp_model": "lead",
+    "tone_model": "british",
+    "tube_type": "1",
+    "power_mode": "0",
+    "rectifier": "0",
+    "drive": "1.51",
+    "bass": "5",
+    "mid": "6",
+    "treble": "6",
+    "presence": "3.42",
+    "resonance": "5.0",
+    "master": "10",
+    "sag": "0.22",
+    "negative_feedback": "0.40",
+    "preamp_stages": "2",
+    "tight": "4.99",
+    "bright_bypass": "1",
+    "power_scale": "1.0",
+    "scoop": "0",
+    "cut": "0",
+    "power_class": "AB",
+    "cf_comp": "0",
+    "bloom": "0",
+    "in_gain": "3.0",
+    "stage_gain": "30"
+  },
+  "build": {
+    "bass": 6.1818,
+    "mid": 10.0,
+    "treble": 9.9405,
+    "scoop": 0.4722,
+    "master": 5.4588,
+    "presence": 9.3834,
+    "resonance": 3.5862,
+    "negative_feedback": 0.3292,
+    "cut": 0.0,
+    "bass_taper": 0.004,
+    "noise_gate": 0.0055,
+    "tight": 1.9596,
+    "gate_release": 146.519,
+    "gate_hold": 39.8635,
+    "preamp_bias": 0.1755,
+    "power_bias": 0.743,
+    "bplus_time": 15.5208,
+    "bias_x": 0.7811,
+    "ripple": 0.01,
+    "variac": 0.9953,
+    "triode": 0.0025,
+    "pi_balance": 0.0231,
+    "xfmr_drive": 0.0113,
+    "xfmr_low": 11.1027,
+    "xfmr_high": 31420.2354,
+    "xfmr_q": 1.1757,
+    "pi_hz": 19597.2462,
+    "pres_hz": 797.7225,
+    "pres_post": 0.0,
+    "res_post": 0.0886,
+    "spk_load": 0.9939,
+    "spk_imp": 1.4466,
+    "damping": 1.0173,
+    "pwr_hard": 1.0083,
+    "bloom": 0.0,
+    "cf_comp": 0.0793,
+    "input_trim": 0.0845,
+    "pick": -0.0201,
+    "clarity": 0.0057,
+    "last_bias": -0.7971,
+    "miller_hz": 13720.6779,
+    "last_miller_hz": 15059.11,
+    "gain_split": 0.0,
+    "cable_pf": 0.0,
+    "pickup_h": 2.5,
+    "load_k": 200.0,
+    "stack_c1": 0.9865,
+    "stack_c2": 0.9967,
+    "stack_c3": 0.9941,
+    "stack_r4": 0.9784,
+    "pot_bright_hz": 9519.6008,
+    "pot_lp_hz": 31304.159,
+    "clean_headroom": 1.5,
+    "cath_hz": 293.0159,
+    "cath_db": -6.8235,
+    "bleed_hz": 895.9372,
+    "bleed_db": 17.4124,
+    "rectifier": 0.0012,
+    "tube_type": 0.9979,
+    "power_mode": 0.9937,
+    "bright_bypass": 1.0
+  },
+  "knobs": {
+    "VOLUME>drive": {
+      "drives": "drive",
+      "scale": "log",
+      "at0": 4.2937,
+      "at10": 4.4893,
+      "taper": 1.587
+    },
+    "VOLUME>in_gain": {
+      "drives": "in_gain",
+      "scale": "log",
+      "at0": 0.2368,
+      "at10": 28.6819,
+      "taper": 0.637
+    },
+    "VOLUME>stage_gain": {
+      "drives": "stage_gain",
+      "scale": "log",
+      "at0": 61.0519,
+      "at10": 80.3799,
+      "taper": 0.55
+    },
+    "VARIAC>power_scale": {
+      "drives": "power_scale",
+      "scale": "log",
+      "at0": 1.0,
+      "at10": 0.4293,
+      "taper": 1.018
+    },
+    "VARIAC>sag": {
+      "drives": "sag",
+      "scale": "linear",
+      "at0": 0.577,
+      "at10": 0.2604,
+      "taper": 0.64
+    }
+  },
+  "fixed": {
+    "gain_pos": 1,
+    "tube_model": 0,
+    "stage_voice": 1,
+    "stage_invert": 1,
+    "amp_model": "lead",
+    "tone_model": "british",
+    "preamp_stages": 2,
+    "stack_pos": 0,
+    "tone_stack": 0,
+    "power_model": 1,
+    "aa_mode": 0,
+    "amp_bypass": 1,
+    "ampstage_bypass": 1,
+    "preamp_bypass": 1,
+    "eq_bypass": 1,
+    "power_bypass": 1,
+    "post_gain": 0.0
+  },
+  "start": {
+    "VOLUME": 8,
+    "VARIAC": 9
+  },
+  "panel": [
+    "VOLUME",
+    "VARIAC"
+  ],
+  "fitter": "fit_gd_amp (all knobs, gradient descent + selector sweep, audible loss)",
+  "fit": {
+    "loss": "audible",
+    "train_start": 4.210067738628006,
+    "train": 4.180035238489313,
+    "holdout_start": 4.4297357143449725,
+    "holdout": 4.389672278255999,
+    "captures_train": 12,
+    "captures_holdout": 1,
+    "mode": "amp",
+    "all_start": 4.22696527522162,
+    "all": 4.196161164625211
+  },
+  "ranges": {
+    "bass": [
+      5.9031,
+      6.4605
+    ],
+    "mid": [
+      9.4034,
+      10.0
+    ],
+    "treble": [
+      9.488,
+      10.0
+    ],
+    "scoop": [
+      0.2492,
+      0.6952
+    ],
+    "master": [
+      5.2824,
+      5.6411
+    ],
+    "presence": [
+      8.485,
+      10.0
+    ],
+    "resonance": [
+      2.9783,
+      4.1941
+    ],
+    "negative_feedback": [
+      0.2881,
+      0.3703
+    ],
+    "cut": [
+      0.0,
+      0.0523
+    ],
+    "bass_taper": [
+      0.0,
+      0.0363
+    ],
+    "noise_gate": [
+      0.0,
+      0.0504
+    ],
+    "tight": [
+      1.9381,
+      1.9811
+    ],
+    "gate_release": [
+      103.0984,
+      208.2264
+    ],
+    "gate_hold": [
+      21.8948,
+      57.8323
+    ],
+    "preamp_bias": [
+      0.171,
+      0.18
+    ],
+    "power_bias": [
+      0.6926,
+      0.7934
+    ],
+    "bplus_time": [
+      10.9212,
+      22.0575
+    ],
+    "bias_x": [
+      0.6913,
+      0.8709
+    ],
+    "ripple": [
+      0.0,
+      0.0791
+    ],
+    "variac": [
+      0.988,
+      1.0026
+    ],
+    "triode": [
+      0.0,
+      0.0923
+    ],
+    "pi_balance": [
+      0.0,
+      0.1129
+    ],
+    "xfmr_drive": [
+      0.0,
+      0.0787
+    ],
+    "xfmr_low": [
+      10.0,
+      13.6544
+    ],
+    "xfmr_high": [
+      26065.8831,
+      37874.4579
+    ],
+    "xfmr_q": [
+      0.956,
+      1.4459
+    ],
+    "pi_hz": [
+      19119.0483,
+      20087.4046
+    ],
+    "pres_hz": [
+      609.4842,
+      1044.098
+    ],
+    "pres_post": [
+      0.0,
+      0.1035
+    ],
+    "res_post": [
+      0.0,
+      1.3851
+    ],
+    "spk_load": [
+      0.9041,
+      1.0
+    ],
+    "spk_imp": [
+      1.2894,
+      1.6038
+    ],
+    "damping": [
+      0.9642,
+      1.0733
+    ],
+    "pwr_hard": [
+      0.8365,
+      1.2154
+    ],
+    "bloom": [
+      0.0,
+      0.0024
+    ],
+    "cf_comp": [
+      0.0,
+      0.1691
+    ],
+    "input_trim": [
+      -0.0571,
+      0.2261
+    ],
+    "pick": [
+      -0.0804,
+      0.0402
+    ],
+    "clarity": [
+      0.0,
+      0.0162
+    ],
+    "last_bias": [
+      -0.8085,
+      -0.7857
+    ],
+    "miller_hz": [
+      13232.9709,
+      14226.3596
+    ],
+    "last_miller_hz": [
+      14212.9905,
+      15955.6002
+    ],
+    "gain_split": [
+      0.0,
+      0.0086
+    ],
+    "cable_pf": [
+      0.0,
+      5.4256
+    ],
+    "pickup_h": [
+      1.9101,
+      3.2721
+    ],
+    "load_k": [
+      140.7305,
+      284.2313
+    ],
+    "stack_c1": [
+      0.9098,
+      1.0696
+    ],
+    "stack_c2": [
+      0.9431,
+      1.0533
+    ],
+    "stack_c3": [
+      0.9665,
+      1.0224
+    ],
+    "stack_r4": [
+      0.956,
+      1.0014
+    ],
+    "pot_bright_hz": [
+      9061.8685,
+      10000.454
+    ],
+    "pot_lp_hz": [
+      28543.9634,
+      34331.265
+    ],
+    "clean_headroom": [
+      1.0769,
+      2.0894
+    ],
+    "cath_hz": [
+      283.3835,
+      302.9757
+    ],
+    "cath_db": [
+      -6.955,
+      -6.692
+    ],
+    "bleed_hz": [
+      880.7589,
+      911.3771
+    ],
+    "bleed_db": [
+      17.2112,
+      17.6136
+    ],
+    "rectifier": [
+      0.0,
+      0.0224
+    ],
+    "tube_type": [
+      0.9388,
+      1.057
+    ],
+    "power_mode": [
+      0.814,
+      1.1734
+    ],
+    "bright_bypass": [
+      0.9888,
+      1.0
+    ]
+  },
+  "ranges_from": "plexi_super_box.json"
+}

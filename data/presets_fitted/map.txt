@@ -1,0 +1,12 @@
+Fender Twin Reverb (AB763 blackface)|twin73/73 Twin V555 DI.nam
+Fender Deluxe Reverb (AB763)|Fender_Deluxe_Reverb_1965_Hyper_Accuracy/CLEAN - Fender Deluxe Reverb 1965 [Hyper Accuracy].nam
+Vox AC30 Top Boost|VOX_AC30_CH_Hyper_Accuracy/SLAMMIN_VOX_AC30_TB_V10_TC0_B5_T6_NOONISH_S.nam
+Marshall 1959 Super Lead (Plexi)|Marshall_1959_Plexi/Marshall 1959 Plexi Super Lead  Driven.nam
+Marshall JCM800 2203|Marshall_JCM800_2203x/JCM800 - Classic Crunch.nam
+Peavey 5150 (lead)|Peavey_5150_Blockletter/Peavey 5150 Blockletter Red.nam
+Mesa Boogie Dual Rectifier (modern)|Mesa_Dual_Rectifier_Solo_Head/Mesa Dual Rectifier Solo Head CH3 Modern.nam
+Mesa Boogie Mark IIC+ (lead)|Mesa_Boogie_Mark_IIC/Mesa Boogie IIC+ Deth Lead.nam
+Soldano SLO-100 (overdrive)|Soldano_SLO_100/[AMP] SLO100-OVD The King - DI.nam
+Marshall JTM45|Marshall_JTM45/JTM 45 CRSH.nam
+Fender Bassman 5F6-A (tweed)|1962_Fender_Bassman/62 Bassman 755.nam
+Friedman BE-100 (BE channel)|Friedman_BE100/Friedman BE-100  (BE Channel).nam

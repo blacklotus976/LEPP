@@ -1,0 +1,75 @@
+{
+  "name": "Marshall JCM800 (high input)",
+  "status": "FITTED",
+  "base": {
+    "amp_model": "lead",
+    "tone_model": "british",
+    "tube_type": "1",
+    "power_mode": "0",
+    "rectifier": "0",
+    "drive": "1.51",
+    "bass": "2.54",
+    "mid": "7.45",
+    "treble": "3.89",
+    "presence": "3.42",
+    "resonance": "5.0",
+    "master": "9.08",
+    "sag": "0.22",
+    "negative_feedback": "0.40",
+    "preamp_stages": "3",
+    "tight": "4.99",
+    "bright_bypass": "1",
+    "power_scale": "1.0",
+    "scoop": "0",
+    "cut": "0",
+    "power_class": "AB",
+    "cf_comp": "0",
+    "bloom": "0"
+  },
+  "build": {
+    "mid": 7.595,
+    "presence": 9.275,
+    "resonance": 0.412,
+    "tight": 6.401,
+    "negative_feedback": 0.733,
+    "sag": 0.739,
+    "bass": 6.738,
+    "treble": 9.599,
+    "scoop": 8.842
+  },
+  "knobs": {
+    "GAIN>drive": {
+      "drives": "drive",
+      "scale": "log",
+      "at0": 0.46,
+      "at10": 2.618,
+      "taper": 0.66
+    },
+    "GAIN>master": {
+      "drives": "master",
+      "scale": "linear",
+      "at0": 5.791,
+      "at10": 9.964,
+      "taper": 0.912
+    }
+  },
+  "fit": {
+    "train_start": 10.923605649959507,
+    "train": 6.713327821312827,
+    "holdout_start": 10.790004977141052,
+    "holdout": 6.714864325580955,
+    "captures_train": 15,
+    "captures_holdout": 4
+  },
+  "start": {
+    "GAIN": 6
+  },
+  "fixed": {
+    "cf_comp": 0,
+    "bloom": 0,
+    "cut": 0.0
+  },
+  "panel": [
+    "GAIN"
+  ]
+}

@@ -1,0 +1,124 @@
+{
+  "name": "Vox AC30 Top Boost",
+  "status": "FITTED",
+  "base": {
+    "amp_model": "crunch",
+    "tone_model": "vox",
+    "tube_type": "4",
+    "power_mode": "1",
+    "rectifier": "1",
+    "drive": "4.43",
+    "bass": "2.96",
+    "mid": "7.00",
+    "treble": "4.67",
+    "presence": "2.57",
+    "resonance": "4.5",
+    "master": "9.98",
+    "sag": "0.65",
+    "negative_feedback": "0.00",
+    "preamp_stages": "2",
+    "tight": "3.12",
+    "bright_bypass": "1",
+    "power_scale": "1.0",
+    "scoop": "0",
+    "cut": "3",
+    "power_class": "AB",
+    "cf_comp": "0.32",
+    "bloom": "0.52"
+  },
+  "build": {
+    "mid": 7.717,
+    "resonance": 2.406,
+    "tight": 3.424,
+    "negative_feedback": 0.044,
+    "sag": 0.296,
+    "cut": 2.726
+  },
+  "knobs": {
+    "VOLUME>drive": {
+      "drives": "drive",
+      "scale": "log",
+      "at0": 0.678,
+      "at10": 6.562,
+      "taper": 1.09
+    },
+    "VOLUME>master": {
+      "drives": "master",
+      "scale": "linear",
+      "at0": 6.433,
+      "at10": 5.471,
+      "taper": 0.937
+    },
+    "TREBLE>treble": {
+      "drives": "treble",
+      "scale": "linear",
+      "at0": 3.384,
+      "at10": 9.758,
+      "taper": 1.671
+    },
+    "BASS>bass": {
+      "drives": "bass",
+      "scale": "linear",
+      "at0": 0.597,
+      "at10": 2.527,
+      "taper": 0.501
+    },
+    "CUT>presence": {
+      "drives": "presence",
+      "scale": "linear",
+      "at0": 8.544,
+      "at10": 0.594,
+      "taper": 0.719
+    }
+  },
+  "fit": {
+    "train_start": 12.628174437935003,
+    "train": 7.518563419620454,
+    "holdout_start": 10.921399331308155,
+    "holdout": 7.241914970621861,
+    "captures_train": 14,
+    "captures_holdout": 10
+  },
+  "start": {
+    "VOLUME": 7,
+    "TREBLE": 6,
+    "BASS": 5,
+    "CUT": 3
+  },
+  "fixed": {
+    "cf_comp": 0,
+    "bloom": 0
+  },
+  "why": "range fit on 14 TB captures, checked on 10 unseen: 10.9 -> 7.2 (single-setting fit was 7.0 at one setting)",
+  "start_settings": {
+    "amp_model": "crunch",
+    "tone_model": "vox",
+    "tube_type": "4",
+    "power_mode": "1",
+    "rectifier": "1",
+    "drive": "3.159",
+    "bass": "1.961",
+    "mid": "7.717",
+    "treble": "6.099",
+    "presence": "5.199",
+    "resonance": "2.406",
+    "master": "5.744",
+    "sag": "0.296",
+    "negative_feedback": "0.044",
+    "preamp_stages": "2",
+    "tight": "3.424",
+    "bright_bypass": "1",
+    "power_scale": "1.0",
+    "scoop": "0",
+    "cut": "2.726",
+    "power_class": "AB",
+    "cf_comp": "0",
+    "bloom": "0"
+  },
+  "panel": [
+    "VOLUME",
+    "TREBLE",
+    "BASS",
+    "CUT"
+  ]
+}

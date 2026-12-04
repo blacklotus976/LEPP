@@ -1,0 +1,23 @@
+{
+  "amp_model": "lead",
+  "tone_model": "american",
+  "tube_type": "0",
+  "power_mode": "0",
+  "rectifier": "0",
+  "drive": "6.0",
+  "bass": "4.5",
+  "mid": "6.0",
+  "treble": "6.0",
+  "presence": "5.0",
+  "resonance": "5.0",
+  "master": "5.0",
+  "sag": "0.3",
+  "negative_feedback": "0.55",
+  "preamp_stages": "3",
+  "tight": "3.5",
+  "bright_bypass": "1",
+  "power_scale": "1.0",
+  "scoop": "0",
+  "cut": "0",
+  "power_class": "AB"
+}

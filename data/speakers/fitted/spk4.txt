@@ -1,0 +1,30 @@
+# fitted by amp_bench fitspeaker from C:/Users/james/LEPP/data/speakers/curves/BLUE.csv: error 0.28 dB RMS (50 Hz - 10 kHz)
+fs 120.24
+res -3.000 0.510
+lp 5476.2
+peak 2413.3 10.037 0.842
+peak 6716.7 -11.540 3.106
+peak 1378.0 -9.751 2.699
+peak 2739.5 -5.216 4.322
+peak 8950.8 3.372 6.137
+peak 887.5 2.218 3.551
+peak 5687.8 -1.023 12.446
+peak 2246.0 1.908 7.220
+peak 371.9 -1.646 2.740
+peak 1748.7 1.018 11.142
+peak 1015.3 -1.329 10.706
+peak 6319.3 -1.021 16.000
+peak 6529.4 1.464 14.659
+peak 1920.0 -0.953 10.337
+peak 4962.1 0.982 8.490
+peak 3656.3 0.987 7.962
+peak 4048.0 -0.578 16.000
+peak 211.8 1.221 1.682
+peak 507.8 0.994 2.065
+peak 938.1 -0.787 16.000
+peak 2848.0 0.910 15.138
+peak 1601.3 0.660 16.000
+peak 1322.7 0.579 14.802
+peak 955.4 -0.365 16.000
+zfs 75   # the published Fs (Celestion guitar brochure 2024)
+# source curve: Celestion Alnico Blue, digitised by tests/tools/digitize_celestion.py

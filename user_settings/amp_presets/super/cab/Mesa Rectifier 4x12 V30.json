@@ -1,0 +1,386 @@
+{
+  "cabinet_on": "1",
+  "cab_speaker": "9",
+  "cab_enclosure": "0",
+  "mic_type": "1",
+  "mic2_mode": "0",
+  "mic2_type": "0",
+  "mic1_flip": "0",
+  "mic2_flip": "0",
+  "mic_align": "0",
+  "fx_order": "0",
+  "cab_mode": "0",
+  "width": "0.2560",
+  "mic2_dist": "19.2919",
+  "mic2_angle": "25.2967",
+  "mic2_level": "0.6981",
+  "room": "0.0089",
+  "output_volume": "0.8375",
+  "low_cut": "106.2179",
+  "high_cut": "11981.3597",
+  "mic2_delay": "0.0562",
+  "mic1_pan": "-0.9488",
+  "mic2_pan": "0.9480",
+  "spk_comp": "0.1223",
+  "low_shift": "0.8977",
+  "high_shift": "0.3140",
+  "air": "0.2747",
+  "room_size": "0.4716",
+  "spk_drive": "0.6016",
+  "thump": "0.0018",
+  "box_res": "0.1916",
+  "load_fc": "1.0030",
+  "panel": "0.0036",
+  "mic_pos": "0.0259",
+  "mic_dist": "2.3800",
+  "mic_angle": "0.0000",
+  "_fit": {
+    "fitter": "fit_gd_cab",
+    "train_start": 6.073699280377589,
+    "train": 2.175927756935443,
+    "holdout_start": 6.186485008387534,
+    "holdout": 2.5456938032495904,
+    "places": [
+      {
+        "ir": "V30 LL 4FB 4x12 SM57 0.00in 0.5in VP28.wav",
+        "mic_pos": 0.026,
+        "mic_dist": 2.38,
+        "mic_angle": 0.0
+      },
+      {
+        "ir": "V30 LL 4FB 4x12 SM57 0.00in 1.0in VP28.wav",
+        "mic_pos": 0.025,
+        "mic_dist": 2.637,
+        "mic_angle": 0.0
+      },
+      {
+        "ir": "V30 LL 4FB 4x12 SM57 0.50in 0.5in VP28.wav",
+        "mic_pos": 0.024,
+        "mic_dist": 2.192,
+        "mic_angle": 0.0
+      },
+      {
+        "ir": "V30 LL 4FB 4x12 SM57 0.50in 1.0in VP28.wav",
+        "mic_pos": 0.032,
+        "mic_dist": 2.367,
+        "mic_angle": 0.0
+      },
+      {
+        "ir": "V30 LL 4FB 4x12 SM57 1.00in 0.5in VP28.wav",
+        "mic_pos": 0.253,
+        "mic_dist": 1.985,
+        "mic_angle": 0.0
+      },
+      {
+        "ir": "V30 LL 4FB 4x12 SM57 1.00in 1.0in VP28.wav",
+        "mic_pos": 0.253,
+        "mic_dist": 2.178,
+        "mic_angle": 0.0
+      },
+      {
+        "ir": "V30 LL 4FB 4x12 SM57 1.50in 0.5in VP28.wav",
+        "mic_pos": 0.349,
+        "mic_dist": 1.0,
+        "mic_angle": 0.116
+      },
+      {
+        "ir": "V30 LL 4FB 4x12 SM57 1.50in 1.0in VP28.wav",
+        "mic_pos": 0.261,
+        "mic_dist": 2.078,
+        "mic_angle": 0.0
+      },
+      {
+        "ir": "V30 LL 4FB 4x12 SM57 2.00in 0.5in VP28.wav",
+        "mic_pos": 0.349,
+        "mic_dist": 1.0,
+        "mic_angle": 13.415
+      },
+      {
+        "ir": "V30 LL 4FB 4x12 SM57 2.00in 1.0in VP28.wav",
+        "mic_pos": 0.487,
+        "mic_dist": 1.826,
+        "mic_angle": 22.393
+      },
+      {
+        "ir": "V30 LR 4FB 4x12 SM57 0.00in 0.5in VP28.wav",
+        "mic_pos": 0.034,
+        "mic_dist": 1.775,
+        "mic_angle": 0.0
+      },
+      {
+        "ir": "V30 LR 4FB 4x12 SM57 0.00in 1.0in VP28.wav",
+        "mic_pos": 0.033,
+        "mic_dist": 2.092,
+        "mic_angle": 0.0
+      },
+      {
+        "ir": "V30 LR 4FB 4x12 SM57 0.50in 0.5in VP28.wav",
+        "mic_pos": 0.042,
+        "mic_dist": 1.689,
+        "mic_angle": 0.0
+      },
+      {
+        "ir": "V30 LR 4FB 4x12 SM57 0.50in 1.0in VP28.wav",
+        "mic_pos": 0.018,
+        "mic_dist": 1.84,
+        "mic_angle": 0.0
+      },
+      {
+        "ir": "V30 LR 4FB 4x12 SM57 1.00in 0.5in VP28.wav",
+        "mic_pos": 0.253,
+        "mic_dist": 2.211,
+        "mic_angle": 0.0
+      },
+      {
+        "ir": "V30 LR 4FB 4x12 SM57 1.00in 1.0in VP28.wav",
+        "mic_pos": 0.25,
+        "mic_dist": 2.588,
+        "mic_angle": 0.0
+      },
+      {
+        "ir": "V30 LR 4FB 4x12 SM57 1.50in 0.5in VP28.wav",
+        "mic_pos": 0.274,
+        "mic_dist": 2.283,
+        "mic_angle": 0.0
+      },
+      {
+        "ir": "V30 LR 4FB 4x12 SM57 1.50in 1.0in VP28.wav",
+        "mic_pos": 0.253,
+        "mic_dist": 1.947,
+        "mic_angle": 0.0
+      },
+      {
+        "ir": "V30 LR 4FB 4x12 SM57 2.00in 0.5in VP28.wav",
+        "mic_pos": 0.252,
+        "mic_dist": 1.0,
+        "mic_angle": 12.788
+      },
+      {
+        "ir": "V30 LR 4FB 4x12 SM57 2.00in 1.0in VP28.wav",
+        "mic_pos": 0.458,
+        "mic_dist": 2.793,
+        "mic_angle": 27.267
+      },
+      {
+        "ir": "V30 UL 4FB 4x12 SM57 0.00in 0.5in VP28.wav",
+        "mic_pos": 0.0,
+        "mic_dist": 2.026,
+        "mic_angle": 0.0
+      },
+      {
+        "ir": "V30 UL 4FB 4x12 SM57 0.00in 1.0in VP28.wav",
+        "mic_pos": 0.0,
+        "mic_dist": 2.165,
+        "mic_angle": 0.0
+      },
+      {
+        "ir": "V30 UL 4FB 4x12 SM57 0.50in 0.5in VP28.wav",
+        "mic_pos": 0.0,
+        "mic_dist": 2.012,
+        "mic_angle": 0.0
+      },
+      {
+        "ir": "V30 UL 4FB 4x12 SM57 0.50in 1.0in VP28.wav",
+        "mic_pos": 0.0,
+        "mic_dist": 2.013,
+        "mic_angle": 0.0
+      },
+      {
+        "ir": "V30 UL 4FB 4x12 SM57 1.00in 0.5in VP28.wav",
+        "mic_pos": 0.253,
+        "mic_dist": 2.586,
+        "mic_angle": 0.0
+      },
+      {
+        "ir": "V30 UL 4FB 4x12 SM57 1.00in 1.0in VP28.wav",
+        "mic_pos": 0.251,
+        "mic_dist": 2.624,
+        "mic_angle": 0.0
+      },
+      {
+        "ir": "V30 UL 4FB 4x12 SM57 1.50in 0.5in VP28.wav",
+        "mic_pos": 0.348,
+        "mic_dist": 1.0,
+        "mic_angle": 0.0
+      },
+      {
+        "ir": "V30 UL 4FB 4x12 SM57 1.50in 1.0in VP28.wav",
+        "mic_pos": 0.259,
+        "mic_dist": 2.388,
+        "mic_angle": 0.0
+      },
+      {
+        "ir": "V30 UL 4FB 4x12 SM57 2.00in 0.5in VP28.wav",
+        "mic_pos": 0.347,
+        "mic_dist": 1.0,
+        "mic_angle": 14.634
+      },
+      {
+        "ir": "V30 UL 4FB 4x12 SM57 2.00in 1.0in VP28.wav",
+        "mic_pos": 0.482,
+        "mic_dist": 1.0,
+        "mic_angle": 27.224
+      },
+      {
+        "ir": "V30 UR 4FB 4x12 SM57 0.00in 0.5in VP28.wav",
+        "mic_pos": 0.034,
+        "mic_dist": 1.8,
+        "mic_angle": 0.0
+      },
+      {
+        "ir": "V30 UR 4FB 4x12 SM57 0.00in 1.0in VP28.wav",
+        "mic_pos": 0.034,
+        "mic_dist": 2.04,
+        "mic_angle": 0.0
+      },
+      {
+        "ir": "V30 UR 4FB 4x12 SM57 0.50in 0.5in VP28.wav",
+        "mic_pos": 0.037,
+        "mic_dist": 1.753,
+        "mic_angle": 0.0
+      },
+      {
+        "ir": "V30 UR 4FB 4x12 SM57 0.50in 1.0in VP28.wav",
+        "mic_pos": 0.045,
+        "mic_dist": 1.724,
+        "mic_angle": 0.0
+      },
+      {
+        "ir": "V30 UR 4FB 4x12 SM57 1.00in 0.5in VP28.wav",
+        "mic_pos": 0.251,
+        "mic_dist": 2.83,
+        "mic_angle": 0.0
+      },
+      {
+        "ir": "V30 UR 4FB 4x12 SM57 1.00in 1.0in VP28.wav",
+        "mic_pos": 0.258,
+        "mic_dist": 2.576,
+        "mic_angle": 0.0
+      },
+      {
+        "ir": "V30 UR 4FB 4x12 SM57 1.50in 0.5in VP28.wav",
+        "mic_pos": 0.286,
+        "mic_dist": 2.235,
+        "mic_angle": 0.0
+      },
+      {
+        "ir": "V30 UR 4FB 4x12 SM57 1.50in 1.0in VP28.wav",
+        "mic_pos": 0.254,
+        "mic_dist": 1.914,
+        "mic_angle": 0.0
+      },
+      {
+        "ir": "V30 UR 4FB 4x12 SM57 2.00in 0.5in VP28.wav",
+        "mic_pos": 0.27,
+        "mic_dist": 1.729,
+        "mic_angle": 9.885
+      },
+      {
+        "ir": "V30 UR 4FB 4x12 SM57 2.00in 1.0in VP28.wav",
+        "mic_pos": 0.521,
+        "mic_dist": 1.0,
+        "mic_angle": 33.315
+      }
+    ],
+    "box_pass_rate": 0.9375,
+    "box_start_loss": 2.1813592356593463
+  },
+  "ranges": {
+    "width": [
+      0.2031,
+      0.2969
+    ],
+    "mic2_dist": [
+      16.1168,
+      24.8188
+    ],
+    "mic2_angle": [
+      21.7188,
+      28.2812
+    ],
+    "mic2_level": [
+      0.6297,
+      0.7703
+    ],
+    "room": [
+      0.0,
+      0.016
+    ],
+    "output_volume": [
+      0.6994,
+      0.9806
+    ],
+    "low_cut": [
+      105.0336,
+      107.0644
+    ],
+    "high_cut": [
+      11963.8436,
+      12000.0
+    ],
+    "mic2_delay": [
+      0.0,
+      0.1406
+    ],
+    "mic1_pan": [
+      -1.0,
+      -0.9062
+    ],
+    "mic2_pan": [
+      0.9062,
+      1.0
+    ],
+    "spk_comp": [
+      0.0699,
+      0.1637
+    ],
+    "low_shift": [
+      0.8768,
+      0.9225
+    ],
+    "high_shift": [
+      0.3086,
+      0.3185
+    ],
+    "air": [
+      0.2236,
+      0.3174
+    ],
+    "room_size": [
+      0.4689,
+      0.4746
+    ],
+    "spk_drive": [
+      0.5577,
+      0.6515
+    ],
+    "thump": [
+      0.0,
+      0.0037
+    ],
+    "box_res": [
+      0.1596,
+      0.2266
+    ],
+    "load_fc": [
+      0.9297,
+      1.0703
+    ],
+    "panel": [
+      0.0,
+      0.0065
+    ]
+  },
+  "locked_selectors": {
+    "cab_speaker": 9,
+    "cab_enclosure": 0,
+    "mic_type": 1,
+    "mic2_mode": 0,
+    "mic2_type": 0,
+    "mic1_flip": 0,
+    "mic2_flip": 0,
+    "mic_align": 0,
+    "fx_order": 0,
+    "cab_mode": 0
+  }
+}

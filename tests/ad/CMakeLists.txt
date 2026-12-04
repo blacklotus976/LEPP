@@ -1,0 +1,7 @@
+cmake_minimum_required(VERSION 3.20)
+project(lepp_ad CXX)
+set(CMAKE_CXX_STANDARD 17)
+add_executable(dual_test dual_test.cpp)
+add_executable(power_test power_test.cpp)
+target_compile_options(power_test PRIVATE /bigobj /fp:precise)
+add_executable(gain_test gain_test.cpp)

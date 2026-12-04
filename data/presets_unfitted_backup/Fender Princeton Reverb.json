@@ -1,0 +1,23 @@
+{
+  "amp_model": "clean",
+  "tone_model": "princeton",
+  "tube_type": "3",
+  "power_mode": "0",
+  "rectifier": "1",
+  "drive": "4.0",
+  "bass": "5.5",
+  "mid": "5.0",
+  "treble": "6.0",
+  "presence": "5.0",
+  "resonance": "5.0",
+  "master": "6.0",
+  "sag": "0.6",
+  "negative_feedback": "0.45",
+  "preamp_stages": "1",
+  "tight": "1.5",
+  "bright_bypass": "1",
+  "power_scale": "0.3",
+  "scoop": "0",
+  "cut": "0",
+  "power_class": "AB"
+}

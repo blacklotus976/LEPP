@@ -22,6 +22,7 @@ struct FmvStack {
             { 1e6,   1e6,   10e3,  100e3, 50e-12,  22e-9,  22e-9,  "Vox AC-30 (approximate: its R3 is fixed)" },
             { 220e3, 1e6,   22e3,  33e3,  470e-12, 22e-9,  22e-9,  "Marshall JCM-800 2203" },
             { 250e3, 250e3, 4.8e3, 100e3, 250e-12, 100e-9, 47e-9,  "64 Fender Princeton" },
+            { 250e3, 250e3, 6.8e3, 100e3, 250e-12, 100e-9, 47e-9,  "65 Fender Deluxe Reverb (AB763: no MIDDLE pot, a fixed 6.8k: the mid is always full)" },
         };
         count = (int)(sizeof P / sizeof P[0]); return P;
     }
@@ -30,6 +31,7 @@ struct FmvStack {
     double nb[4] = {}, da[4] = {}, z[3] = {};   // digital numerator, denominator (a0 = 1 after scaling), filter state
     double gainFix = 1.0;                      // fixed insertion-loss compensation of the chosen amp (see setModel)
     int model = 0;
+    double scale[4] = { 1, 1, 1, 1 };   // the parts' fitted multipliers: C1 (treble cap), C2 (bass cap), C3 (middle cap), R4 (slope resistor)
     void setParts(const Parts& p) {
         const double R1 = p.R1, R2 = p.R2, R3 = p.R3, R4 = p.R4, C1 = p.C1, C2 = p.C2, C3 = p.C3;
         b1t = C1 * R1;  b1m = C3 * R3;  b1l = C1 * R2 + C2 * R2;  b1d = C1 * R3 + C2 * R3;
@@ -71,7 +73,8 @@ struct FmvStack {
     }
     void setModel(int index, double fs) {   // the amp to model. The stack loses ~20 dB (the next stage makes it up in the real amp); the level is set so that the
         // noon setting averages 0 dB over 100 Hz .. 5 kHz (log-spaced): the shape of the stack stays, the amp's loudness does not depend on which amp it is.
-        int n; const Parts* P = parts(n); model = index < 0 ? 0 : (index >= n ? n - 1 : index); setParts(P[model]);
+        int n; const Parts* P = parts(n); model = index < 0 ? 0 : (index >= n ? n - 1 : index);
+        Parts q = P[model]; q.C1 *= scale[0]; q.C2 *= scale[1]; q.C3 *= scale[2]; q.R4 *= scale[3]; setParts(q);   // a fitted amp: its own stack from the captures
         gainFix = 1.0; design(fs, 0.5, 0.5, 0.5);
         double acc = 0; const int K = 48; for (int k = 0; k < K; ++k) acc += std::log(std::max(1e-12, std::abs(response(100.0 * std::pow(50.0, (double)k / (K - 1)), fs))));
         gainFix = std::exp(-acc / K); design(fs, 0.5, 0.5, 0.5);

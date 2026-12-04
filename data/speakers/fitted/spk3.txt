@@ -1,0 +1,30 @@
+# fitted by amp_bench fitspeaker from C:/Users/james/LEPP/data/speakers/curves/G12H_ANNIVERSARY.csv: error 0.43 dB RMS (50 Hz - 10 kHz)
+fs 106.12
+res -3.000 0.505
+lp 6109.9
+peak 2478.0 14.149 0.970
+peak 1490.3 -8.490 3.186
+peak 6604.9 -10.521 3.804
+peak 7610.3 -7.487 5.888
+peak 2586.0 -4.622 5.070
+peak 222.4 3.129 1.266
+peak 559.7 2.742 1.550
+peak 6496.3 2.204 15.419
+peak 8458.9 -2.742 10.210
+peak 4820.0 1.422 8.389
+peak 3980.2 1.894 11.742
+peak 4202.8 -0.887 10.786
+peak 5721.3 -0.966 6.675
+peak 3262.2 1.514 12.023
+peak 2029.1 -1.398 14.379
+peak 371.9 -1.138 4.082
+peak 8078.6 -1.744 16.000
+peak 1307.6 -1.004 15.088
+peak 904.1 -0.704 6.239
+peak 6263.3 -1.458 14.690
+peak 1601.8 -0.466 12.864
+peak 6910.0 -0.817 15.021
+peak 7288.7 -0.557 16.000
+peak 773.5 -0.786 12.459
+zfs 85   # the published Fs (Celestion guitar brochure 2024)
+# source curve: Celestion G12H Anniversary, digitised by tests/tools/digitize_celestion.py

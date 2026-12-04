@@ -1,0 +1,421 @@
+{
+  "name": "Marshall JCM800 (high input)",
+  "status": "FITTED",
+  "base": {
+    "amp_model": "lead",
+    "tone_model": "british",
+    "tube_type": "1",
+    "power_mode": "0",
+    "rectifier": "0",
+    "drive": "1.51",
+    "bass": "2.54",
+    "mid": "7.45",
+    "treble": "3.89",
+    "presence": "3.42",
+    "resonance": "5.0",
+    "master": "9.08",
+    "sag": "0.22",
+    "negative_feedback": "0.40",
+    "preamp_stages": "3",
+    "tight": "4.99",
+    "bright_bypass": "1",
+    "power_scale": "1.0",
+    "scoop": "0",
+    "cut": "0",
+    "power_class": "AB",
+    "cf_comp": "0",
+    "bloom": "0",
+    "in_gain": "3.0",
+    "stage_gain": "30"
+  },
+  "build": {
+    "bass": 2.588,
+    "mid": 9.2379,
+    "treble": 8.35,
+    "scoop": 5.1869,
+    "master": 10.0,
+    "presence": 7.8648,
+    "resonance": 0.6831,
+    "sag": 0.6461,
+    "negative_feedback": 0.455,
+    "power_scale": 0.9642,
+    "cut": 0.0,
+    "bass_taper": 0.0003,
+    "noise_gate": 0.0,
+    "tight": 4.0324,
+    "gate_release": 150.0,
+    "gate_hold": 40.0,
+    "preamp_bias": 0.1856,
+    "power_bias": 1.0,
+    "bplus_time": 14.3246,
+    "bias_x": 0.7508,
+    "ripple": 0.0,
+    "variac": 1.005,
+    "triode": 0.012,
+    "pi_balance": 0.0586,
+    "xfmr_drive": 0.0,
+    "xfmr_low": 11.4423,
+    "xfmr_high": 24628.971,
+    "xfmr_q": 0.7899,
+    "pi_hz": 35176.2156,
+    "pres_hz": 4257.9399,
+    "pres_post": 0.0,
+    "res_post": 0.0,
+    "spk_load": 0.9891,
+    "spk_imp": 1.1375,
+    "damping": 1.0295,
+    "pwr_hard": 0.9748,
+    "bloom": 0.0124,
+    "cf_comp": 0.2762,
+    "input_trim": -0.2568,
+    "pick": -0.0226,
+    "clarity": 0.005,
+    "last_bias": -0.2721,
+    "miller_hz": 19401.474,
+    "last_miller_hz": 6830.172,
+    "gain_split": 0.0013,
+    "cable_pf": 0.0,
+    "pickup_h": 2.5,
+    "load_k": 200.0,
+    "stack_c1": 0.9668,
+    "stack_c2": 1.0173,
+    "stack_c3": 1.0196,
+    "stack_r4": 1.024,
+    "clean_headroom": 1.5,
+    "cath_hz": 428.309,
+    "cath_db": -3.8872,
+    "bleed_hz": 5801.5985,
+    "bleed_db": 1.768,
+    "rectifier": 0.0081,
+    "tube_type": 0.9629,
+    "power_mode": 0.0,
+    "bright_bypass": 0.9945
+  },
+  "knobs": {
+    "GAIN>drive": {
+      "drives": "drive",
+      "scale": "log",
+      "at0": 0.1279,
+      "at10": 10.0,
+      "taper": 1.016
+    },
+    "GAIN>in_gain": {
+      "drives": "in_gain",
+      "scale": "log",
+      "at0": 0.5207,
+      "at10": 2.6558,
+      "taper": 1.1
+    },
+    "GAIN>stage_gain": {
+      "drives": "stage_gain",
+      "scale": "log",
+      "at0": 13.3621,
+      "at10": 87.4257,
+      "taper": 1.009
+    }
+  },
+  "fixed": {
+    "gain_pos": 1,
+    "tube_model": 0,
+    "stage_voice": 1,
+    "stage_invert": 1,
+    "cab_speaker": 11,
+    "cab_enclosure": 2,
+    "load_fc": "0.9726",
+    "pot_lp_hz": 0.0,
+    "pot_bright_hz": 0.0,
+    "post_gain": 0.0,
+    "amp_model": "lead",
+    "tone_model": "british",
+    "preamp_stages": 3,
+    "stack_pos": 0,
+    "tone_stack": 0,
+    "power_model": 1,
+    "aa_mode": 0,
+    "amp_bypass": 1,
+    "ampstage_bypass": 1,
+    "preamp_bypass": 1,
+    "eq_bypass": 1,
+    "power_bypass": 1
+  },
+  "start": {
+    "GAIN": 6
+  },
+  "panel": [
+    "GAIN"
+  ],
+  "fitter": "fit_gd_amp (all knobs, gradient descent + selector sweep, audible loss)",
+  "fit": {
+    "loss": "audible",
+    "train_start": 4.470574904468439,
+    "train": 4.307167711931754,
+    "holdout_start": 4.298189846125093,
+    "holdout": 3.9767532254127267,
+    "captures_train": 15,
+    "captures_holdout": 4,
+    "mode": "amp",
+    "all_start": 4.434283313238261,
+    "all": 4.237606767401433
+  },
+  "cab_fit": {
+    "speaker": 11,
+    "enclosure": 2,
+    "mic_type": 0,
+    "values": {
+      "low_shift": "0.1430",
+      "high_shift": "-0.0323",
+      "box_res": "0.0746",
+      "thump": "0.0000",
+      "load_fc": "0.9726"
+    },
+    "places": 3
+  },
+  "cabinet_pair": "Marshall 1960A 4x12 G12M Greenback (joint fit, JCM800)",
+  "ranges": {
+    "bass": [
+      2.54,
+      2.636
+    ],
+    "mid": [
+      8.8427,
+      9.6331
+    ],
+    "treble": [
+      8.1039,
+      8.5961
+    ],
+    "scoop": [
+      5.0753,
+      5.2985
+    ],
+    "master": [
+      9.9429,
+      10.0
+    ],
+    "presence": [
+      7.396,
+      8.3335
+    ],
+    "resonance": [
+      0.2144,
+      1.1519
+    ],
+    "sag": [
+      0.6269,
+      0.6653
+    ],
+    "negative_feedback": [
+      0.4508,
+      0.4592
+    ],
+    "power_scale": [
+      0.9579,
+      0.9706
+    ],
+    "cut": [
+      0.0,
+      0.027
+    ],
+    "bass_taper": [
+      0.0,
+      0.0065
+    ],
+    "noise_gate": [
+      0.0,
+      0.0469
+    ],
+    "tight": [
+      4.0232,
+      4.0416
+    ],
+    "gate_release": [
+      124.8683,
+      180.1899
+    ],
+    "gate_hold": [
+      30.625,
+      49.375
+    ],
+    "preamp_bias": [
+      0.1847,
+      0.1865
+    ],
+    "power_bias": [
+      0.9531,
+      1.0
+    ],
+    "bplus_time": [
+      11.9246,
+      17.2077
+    ],
+    "bias_x": [
+      0.7218,
+      0.7798
+    ],
+    "ripple": [
+      0.0,
+      0.0242
+    ],
+    "variac": [
+      1.0026,
+      1.0074
+    ],
+    "triode": [
+      0.0,
+      0.0245
+    ],
+    "pi_balance": [
+      0.0459,
+      0.0713
+    ],
+    "xfmr_drive": [
+      0.0,
+      0.0328
+    ],
+    "xfmr_low": [
+      10.2716,
+      12.7464
+    ],
+    "xfmr_high": [
+      22341.5821,
+      27150.5487
+    ],
+    "xfmr_q": [
+      0.7091,
+      0.8799
+    ],
+    "pi_hz": [
+      32633.4166,
+      37917.1497
+    ],
+    "pres_hz": [
+      3700.1024,
+      4899.8785
+    ],
+    "pres_post": [
+      0.0,
+      0.0576
+    ],
+    "res_post": [
+      0.0,
+      0.1147
+    ],
+    "spk_load": [
+      0.9422,
+      1.0
+    ],
+    "spk_imp": [
+      1.1181,
+      1.1569
+    ],
+    "damping": [
+      0.9956,
+      1.0645
+    ],
+    "pwr_hard": [
+      0.9185,
+      1.0345
+    ],
+    "bloom": [
+      0.0062,
+      0.0186
+    ],
+    "cf_comp": [
+      0.265,
+      0.2874
+    ],
+    "input_trim": [
+      -0.2975,
+      -0.2161
+    ],
+    "pick": [
+      -0.0527,
+      0.0075
+    ],
+    "clarity": [
+      0.0,
+      0.0519
+    ],
+    "last_bias": [
+      -0.2756,
+      -0.2686
+    ],
+    "miller_hz": [
+      16859.6652,
+      20000.0
+    ],
+    "last_miller_hz": [
+      6551.1319,
+      7121.0976
+    ],
+    "gain_split": [
+      0.0,
+      0.0037
+    ],
+    "cable_pf": [
+      0.0,
+      4.8256
+    ],
+    "pickup_h": [
+      2.1725,
+      2.8769
+    ],
+    "load_k": [
+      166.491,
+      240.2532
+    ],
+    "stack_c1": [
+      0.9525,
+      0.9813
+    ],
+    "stack_c2": [
+      0.9986,
+      1.0364
+    ],
+    "stack_c3": [
+      1.003,
+      1.0365
+    ],
+    "stack_r4": [
+      1.0112,
+      1.037
+    ],
+    "clean_headroom": [
+      1.2618,
+      1.7831
+    ],
+    "cath_hz": [
+      419.9135,
+      436.8724
+    ],
+    "cath_db": [
+      -3.9261,
+      -3.8483
+    ],
+    "bleed_hz": [
+      5541.8818,
+      6073.4867
+    ],
+    "bleed_db": [
+      1.6543,
+      1.8817
+    ],
+    "rectifier": [
+      0.0,
+      0.0388
+    ],
+    "tube_type": [
+      0.7754,
+      1.1504
+    ],
+    "power_mode": [
+      0.0,
+      0.0938
+    ],
+    "bright_bypass": [
+      0.9507,
+      1.0
+    ]
+  },
+  "ranges_from": "jcm800_super_box.json"
+}

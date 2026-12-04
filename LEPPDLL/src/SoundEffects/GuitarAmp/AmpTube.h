@@ -15,7 +15,7 @@
 
 struct TriodeCurve {
     static constexpr int N = 8192; static constexpr double R = 12.0;   // table over u in [-R, R]
-    std::vector<double> T, F; double gain0 = 0, plateRest = 0, satHigh = 0, satLow = 0;   // gain0: the stage's real small-signal gain (about 62)
+    std::vector<double> T, F, F2; double gain0 = 0, plateRest = 0, satHigh = 0, satLow = 0;   // gain0: the stage's real small-signal gain (about 62)
     static double koren(double vgk, double vp) {
         const double mu = 100.0, ex = 1.4, kg = 1060.0, kp = 600.0, kvb = 300.0;
         const double arg = kp * (1.0 / mu + vgk / std::sqrt(kvb + vp * vp));
@@ -36,12 +36,28 @@ struct TriodeCurve {
         T.assign((size_t)N + 1, 0.0); F.assign((size_t)N + 1, 0.0);
         for (int i = 0; i <= N; ++i) { const double u = -R + 2.0 * R * i / N; T[(size_t)i] = (plateRest - vpOf(u * kk)) / (gain0 * kk); }
         double acc = 0; F[0] = 0; for (int i = 1; i <= N; ++i) { acc += 0.5 * (T[(size_t)i] + T[(size_t)i - 1]) * (2.0 * R / N); F[(size_t)i] = acc; }
+        // the second antiderivative, exactly integrating the F that integral() returns (linear between the points): F2 over a cell is
+        // F2[i] + F[i] h t + (F[i+1] - F[i]) h t^2 / 2 (t in [0, 1], h the cell width), so second-order ADAA sees one smooth consistent curve
+        F2.assign((size_t)N + 1, 0.0); { const double hh = 2.0 * R / N; for (int i = 1; i <= N; ++i) F2[(size_t)i] = F2[(size_t)i - 1] + 0.5 * (F[(size_t)i] + F[(size_t)i - 1]) * hh; }
         satHigh = T[(size_t)N]; satLow = T[0];
     }
     inline double at(double u) const { const double p = (std::clamp(u, -R, R) + R) * (N / (2.0 * R)); const int i = std::min(N - 1, (int)p); const double f = p - i; return T[(size_t)i] * (1 - f) + T[(size_t)i + 1] * f; }
     inline double integral(double u) const {   // beyond the table the curve is flat: extend the antiderivative with that constant
         if (u > R) return F[(size_t)N] + T[(size_t)N] * (u - R); if (u < -R) return F[0] + T[0] * (u + R);
         const double p = (u + R) * (N / (2.0 * R)); const int i = std::min(N - 1, (int)p); const double f = p - i; return F[(size_t)i] * (1 - f) + F[(size_t)i + 1] * f; }
+    inline double integral2(double u) const {   // beyond the table F is linear, so F2 is a parabola
+        const double hh = 2.0 * R / N;
+        if (u > R) { const double e = u - R; return F2[(size_t)N] + F[(size_t)N] * e + 0.5 * T[(size_t)N] * e * e; }
+        if (u < -R) { const double e = u + R; return F2[0] + F[0] * e + 0.5 * T[0] * e * e; }
+        const double p = (u + R) * (N / (2.0 * R)); const int i = std::min(N - 1, (int)p); const double t = p - i;
+        return F2[(size_t)i] + hh * t * (F[(size_t)i] + 0.5 * t * (F[(size_t)i + 1] - F[(size_t)i])); }
+    // the soft-clip stage's curve (tanh) in the same tables, for second-order ADAA (its second antiderivative has no cheap closed form)
+    static const TriodeCurve& tanhCurve() { static const TriodeCurve c = [] { TriodeCurve t; t.T.assign((size_t)N + 1, 0.0); t.F.assign((size_t)N + 1, 0.0); t.F2.assign((size_t)N + 1, 0.0);
+            const double hh = 2.0 * R / N;
+            for (int i = 0; i <= N; ++i) t.T[(size_t)i] = std::tanh(-R + hh * i);
+            for (int i = 1; i <= N; ++i) t.F[(size_t)i] = t.F[(size_t)i - 1] + 0.5 * (t.T[(size_t)i] + t.T[(size_t)i - 1]) * hh;
+            for (int i = 1; i <= N; ++i) t.F2[(size_t)i] = t.F2[(size_t)i - 1] + 0.5 * (t.F[(size_t)i] + t.F[(size_t)i - 1]) * hh;
+            t.satHigh = 1.0; t.satLow = -1.0; return t; }(); return c; }
     static const TriodeCurve& shared() { static const TriodeCurve c = [] { TriodeCurve t; t.build(); return t; }(); return t_ref(c); }
 private:
     static const TriodeCurve& t_ref(const TriodeCurve& c) { return c; }
@@ -50,10 +66,29 @@ private:
 // one stage's antiderivative-antialiased evaluation
 struct TubeAdaa {
     double x1 = 0, F1 = 0;
-    void resetAt(const TriodeCurve& c, double u) { x1 = u; F1 = c.integral(u); }
+    int order = 1;                          // 1: first-order ADAA; 2: second-order (Bilbao, Esqueda, Parker & Valimaki 2017): far fewer aliases, so the
+    double x2 = 0, G1 = 0, D1 = 0;          //    oversampling can be halved. Its states: the sample before last, F2 of the last, the last divided difference
+    void resetAt(const TriodeCurve& c, double u) { x1 = x2 = u; F1 = c.integral(u); G1 = c.integral2(u); D1 = F1; }
     inline double operator()(const TriodeCurve& c, double u) {
+        if (order == 2) return second(c, u);
         const double d = u - x1, Fu = c.integral(u);
         const double y = std::fabs(d) < 1e-5 ? c.at(0.5 * (u + x1)) : (Fu - F1) / d;
         x1 = u; F1 = Fu; return y;
     }
+    // second order: y = 2 / (x0 - x2) * (D(x0, x1) - D(x1, x2)),  D(a, b) = (F2(a) - F2(b)) / (a - b)  (D(a, a) = F(a));
+    // near-equal points fall back as in the paper (the mean of x0 and x2 against x1, then the curve itself)
+    inline double second(const TriodeCurve& c, double u) {
+        constexpr double eps = 1e-4;
+        const double G0 = c.integral2(u), d01 = u - x1;
+        const double D0 = std::fabs(d01) < eps ? c.integral(0.5 * (u + x1)) : (G0 - G1) / d01;
+        const double d02 = u - x2; double y;
+        if (std::fabs(d02) >= eps) y = 2.0 * (D0 - D1) / d02;
+        else {
+            const double xb = 0.5 * (u + x2), dl = xb - x1;
+            y = std::fabs(dl) < eps ? c.at(0.5 * (xb + x1)) : 2.0 / dl * (c.integral(xb) + (G1 - c.integral2(xb)) / dl);
+        }
+        x2 = x1; x1 = u; G1 = G0; D1 = D0;   // (F1 is refreshed by resetAt when the order changes)
+        return y;
+    }
 };
+

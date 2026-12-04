@@ -1,0 +1,8 @@
+[
+ {
+  "key": "drive",
+  "lo": 0.1,
+  "hi": 10.0,
+  "label": "GAIN",
+  "group": "PREAMP",
+  "lvl": 

@@ -1,0 +1,430 @@
+{
+  "name": "EVH Stealth 5150 III S (red)",
+  "status": "FITTED",
+  "base": {
+    "amp_model": "hi_gain",
+    "tone_model": "modern",
+    "tube_type": "0",
+    "power_mode": "0",
+    "rectifier": "0",
+    "drive": "6.0",
+    "bass": "5.0",
+    "mid": "5.5",
+    "treble": "6.0",
+    "presence": "5.5",
+    "resonance": "6.5",
+    "master": "5.0",
+    "sag": "0.15",
+    "negative_feedback": "0.45",
+    "preamp_stages": "4",
+    "tight": "7.5",
+    "bright_bypass": "1",
+    "power_scale": "1.0",
+    "scoop": "0",
+    "cut": "0",
+    "power_class": "AB",
+    "cf_comp": "0",
+    "bloom": "0"
+  },
+  "build": {
+    "scoop": 2.0603,
+    "master": 6.1331,
+    "sag": 0.7498,
+    "negative_feedback": 0.7654,
+    "power_scale": 1.0,
+    "cut": 0.0,
+    "bass_taper": 0.0,
+    "noise_gate": 0.0082,
+    "tight": 1.853,
+    "gate_release": 148.0246,
+    "gate_hold": 40.6879,
+    "preamp_bias": 0.0148,
+    "power_bias": 0.5046,
+    "bplus_time": 9.4903,
+    "bias_x": 0.7901,
+    "ripple": 0.0205,
+    "variac": 1.0095,
+    "triode": 0.0009,
+    "pi_balance": 0.014,
+    "xfmr_drive": 0.0797,
+    "xfmr_low": 17.435,
+    "xfmr_high": 20942.8734,
+    "xfmr_q": 1.4422,
+    "pi_hz": 12594.9104,
+    "pres_hz": 1118.9709,
+    "pres_post": 11.8362,
+    "res_post": 11.086,
+    "spk_load": 0.9931,
+    "spk_imp": 1.8487,
+    "damping": 1.0064,
+    "pwr_hard": 0.966,
+    "bloom": 0.175,
+    "cf_comp": 0.1002,
+    "input_trim": 0.1848,
+    "pick": -0.043,
+    "clarity": 0.0134,
+    "last_bias": -0.0463,
+    "miller_hz": 4222.3255,
+    "last_miller_hz": 21396.9955,
+    "gain_split": 0.0073,
+    "cable_pf": 10.748,
+    "pickup_h": 2.555,
+    "load_k": 198.4353,
+    "stack_c1": 1.0108,
+    "stack_c2": 1.0333,
+    "stack_c3": 0.9762,
+    "stack_r4": 0.9653,
+    "pot_bright_hz": 7074.6417,
+    "pot_lp_hz": 33007.741,
+    "clean_headroom": 1.5,
+    "cath_hz": 559.0807,
+    "cath_db": -8.7313,
+    "bleed_hz": 4560.757,
+    "bleed_db": -2.2859,
+    "rectifier": 0.0,
+    "tube_type": 0.0,
+    "power_mode": 0.031,
+    "bright_bypass": 1.0
+  },
+  "knobs": {
+    "GAIN>drive": {
+      "drives": "drive",
+      "scale": "log",
+      "at0": 6.5078,
+      "at10": 10.0,
+      "taper": 1.287
+    },
+    "GAIN>in_gain": {
+      "drives": "in_gain",
+      "scale": "log",
+      "at0": 4.5344,
+      "at10": 1.7257,
+      "taper": 1.26
+    },
+    "GAIN>stage_gain": {
+      "drives": "stage_gain",
+      "scale": "log",
+      "at0": 29.6301,
+      "at10": 18.9275,
+      "taper": 1.368
+    },
+    "LOW>bass": {
+      "drives": "bass",
+      "scale": "linear",
+      "at0": 0.3074,
+      "at10": 9.1711,
+      "taper": 0.64
+    },
+    "MID>mid": {
+      "drives": "mid",
+      "scale": "linear",
+      "at0": 0.5976,
+      "at10": 6.5536,
+      "taper": 1.766
+    },
+    "HIGH>treble": {
+      "drives": "treble",
+      "scale": "linear",
+      "at0": 6.2896,
+      "at10": 5.2513,
+      "taper": 1.895
+    },
+    "PRESENCE>presence": {
+      "drives": "presence",
+      "scale": "linear",
+      "at0": 0.4252,
+      "at10": 4.4983,
+      "taper": 1.777
+    },
+    "DEPTH>resonance": {
+      "drives": "resonance",
+      "scale": "linear",
+      "at0": 1.4849,
+      "at10": 9.9708,
+      "taper": 1.212
+    }
+  },
+  "fixed": {
+    "gain_pos": 1,
+    "tube_model": 0,
+    "stage_voice": 1,
+    "stage_invert": 1,
+    "post_gain": 0.0,
+    "amp_model": "hi_gain",
+    "tone_model": "modern",
+    "preamp_stages": 4,
+    "stack_pos": 0,
+    "tone_stack": 0,
+    "power_model": 1,
+    "aa_mode": 0,
+    "amp_bypass": 1,
+    "ampstage_bypass": 1,
+    "preamp_bypass": 1,
+    "eq_bypass": 1,
+    "power_bypass": 1
+  },
+  "start": {
+    "GAIN": 5,
+    "LOW": 6,
+    "MID": 5,
+    "HIGH": 7,
+    "PRESENCE": 7,
+    "DEPTH": 5
+  },
+  "panel": [
+    "GAIN",
+    "LOW",
+    "MID",
+    "HIGH",
+    "PRESENCE",
+    "DEPTH"
+  ],
+  "fitter": "fit_gd_amp (all knobs, gradient descent + selector sweep, audible loss)",
+  "fit": {
+    "loss": "audible",
+    "train_start": 3.35262377268378,
+    "train": 3.2728828892875943,
+    "holdout_start": 4.929208499012236,
+    "holdout": 4.802240274876653,
+    "captures_train": 13,
+    "captures_holdout": 3,
+    "mode": "amp",
+    "all_start": 3.6482334088703654,
+    "all": 3.5596373990855428
+  },
+  "ranges": {
+    "scoop": [
+      1.9046,
+      2.216
+    ],
+    "master": [
+      6.0329,
+      6.235
+    ],
+    "sag": [
+      0.6956,
+      0.804
+    ],
+    "negative_feedback": [
+      0.679,
+      0.8518
+    ],
+    "power_scale": [
+      0.9385,
+      1.0
+    ],
+    "cut": [
+      0.0,
+      0.0399
+    ],
+    "bass_taper": [
+      0.0,
+      0.1133
+    ],
+    "noise_gate": [
+      0.0,
+      0.1895
+    ],
+    "tight": [
+      1.8256,
+      1.8804
+    ],
+    "gate_release": [
+      95.0326,
+      230.566
+    ],
+    "gate_hold": [
+      18.0316,
+      63.3441
+    ],
+    "preamp_bias": [
+      0.0116,
+      0.018
+    ],
+    "power_bias": [
+      0.4849,
+      0.5243
+    ],
+    "bplus_time": [
+      6.0928,
+      14.7823
+    ],
+    "bias_x": [
+      0.6768,
+      0.9034
+    ],
+    "ripple": [
+      0.0,
+      0.099
+    ],
+    "variac": [
+      1.0046,
+      1.0144
+    ],
+    "triode": [
+      0.0,
+      0.0079
+    ],
+    "pi_balance": [
+      0.0,
+      0.0821
+    ],
+    "xfmr_drive": [
+      0.0588,
+      0.1006
+    ],
+    "xfmr_low": [
+      15.1046,
+      20.1249
+    ],
+    "xfmr_high": [
+      17771.4408,
+      24680.2694
+    ],
+    "xfmr_q": [
+      1.158,
+      1.7961
+    ],
+    "pi_hz": [
+      11720.5724,
+      13534.4728
+    ],
+    "pres_hz": [
+      1061.1735,
+      1179.9163
+    ],
+    "pres_post": [
+      11.4076,
+      12.2648
+    ],
+    "res_post": [
+      9.3868,
+      12.7852
+    ],
+    "spk_load": [
+      0.9724,
+      1.0
+    ],
+    "spk_imp": [
+      1.8096,
+      1.8878
+    ],
+    "damping": [
+      0.9365,
+      1.0815
+    ],
+    "pwr_hard": [
+      0.7916,
+      1.1789
+    ],
+    "bloom": [
+      0.1669,
+      0.1831
+    ],
+    "cf_comp": [
+      0.0,
+      0.2135
+    ],
+    "input_trim": [
+      -0.6729,
+      1.0425
+    ],
+    "pick": [
+      -0.1261,
+      0.0401
+    ],
+    "clarity": [
+      0.0,
+      0.0411
+    ],
+    "last_bias": [
+      -0.0592,
+      -0.0334
+    ],
+    "miller_hz": [
+      4130.6403,
+      4316.0458
+    ],
+    "last_miller_hz": [
+      16974.0692,
+      26972.4018
+    ],
+    "gain_split": [
+      0.0,
+      0.0231
+    ],
+    "cable_pf": [
+      2.9524,
+      18.5436
+    ],
+    "pickup_h": [
+      2.3697,
+      2.7548
+    ],
+    "load_k": [
+      178.3227,
+      220.8164
+    ],
+    "stack_c1": [
+      0.9375,
+      1.0898
+    ],
+    "stack_c2": [
+      0.9403,
+      1.1354
+    ],
+    "stack_c3": [
+      0.952,
+      1.001
+    ],
+    "stack_r4": [
+      0.9421,
+      0.9891
+    ],
+    "pot_bright_hz": [
+      1521.9688,
+      20000.0
+    ],
+    "pot_lp_hz": [
+      21733.6388,
+      40000.0
+    ],
+    "clean_headroom": [
+      1.0,
+      2.2781
+    ],
+    "cath_hz": [
+      547.9631,
+      570.4239
+    ],
+    "cath_db": [
+      -8.8406,
+      -8.622
+    ],
+    "bleed_hz": [
+      4153.3502,
+      5008.1268
+    ],
+    "bleed_db": [
+      -2.4349,
+      -2.1369
+    ],
+    "rectifier": [
+      0.0,
+      0.1133
+    ],
+    "tube_type": [
+      0.0,
+      0.4531
+    ],
+    "power_mode": [
+      0.0,
+      0.2207
+    ],
+    "bright_bypass": [
+      0.9234,
+      1.0
+    ]
+  },
+  "ranges_from": "evhstealth_super_box.json"
+}

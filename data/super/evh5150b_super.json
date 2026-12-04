@@ -1,0 +1,109 @@
+{
+  "name": "EVH 5150 50W (red)",
+  "status": "FITTED",
+  "base": {
+    "amp_model": "hi_gain",
+    "tone_model": "american",
+    "tube_type": "0",
+    "power_mode": "0",
+    "rectifier": "0",
+    "drive": "6.0",
+    "bass": "5.0",
+    "mid": "5.5",
+    "treble": "6.0",
+    "presence": "5.5",
+    "resonance": "6.5",
+    "master": "5.0",
+    "sag": "0.15",
+    "negative_feedback": "0.45",
+    "preamp_stages": "4",
+    "tight": "7.5",
+    "bright_bypass": "1",
+    "power_scale": "1.0",
+    "scoop": "0",
+    "cut": "0",
+    "power_class": "AB",
+    "cf_comp": "0",
+    "bloom": "0"
+  },
+  "build": {
+    "master": 6.861,
+    "tight": 3.401,
+    "negative_feedback": 0.834,
+    "sag": 0.549,
+    "scoop": 1.092
+  },
+  "knobs": {
+    "GAIN>drive": {
+      "drives": "drive",
+      "scale": "log",
+      "at0": 1.803,
+      "at10": 1.982,
+      "taper": 0.983
+    },
+    "LOW>bass": {
+      "drives": "bass",
+      "scale": "linear",
+      "at0": 1.971,
+      "at10": 9.961,
+      "taper": 0.517
+    },
+    "MID>mid": {
+      "drives": "mid",
+      "scale": "linear",
+      "at0": 9.381,
+      "at10": 4.818,
+      "taper": 0.809
+    },
+    "HIGH>treble": {
+      "drives": "treble",
+      "scale": "linear",
+      "at0": 9.443,
+      "at10": 9.886,
+      "taper": 1.65
+    },
+    "PRESENCE>presence": {
+      "drives": "presence",
+      "scale": "linear",
+      "at0": 6.257,
+      "at10": 4.058,
+      "taper": 1.41
+    },
+    "RESONANCE>resonance": {
+      "drives": "resonance",
+      "scale": "linear",
+      "at0": 7.036,
+      "at10": 0.751,
+      "taper": 1.61
+    }
+  },
+  "fit": {
+    "train_start": 18.031949995718197,
+    "train": 7.001157641032042,
+    "holdout_start": 16.097126515824755,
+    "holdout": 6.611821422726528,
+    "captures_train": 21,
+    "captures_holdout": 6
+  },
+  "start": {
+    "GAIN": 3,
+    "LOW": 5,
+    "MID": 5,
+    "HIGH": 5,
+    "PRESENCE": 5,
+    "RESONANCE": 5
+  },
+  "fixed": {
+    "cf_comp": 0,
+    "bloom": 0,
+    "cut": 0.0
+  },
+  "panel": [
+    "GAIN",
+    "LOW",
+    "MID",
+    "HIGH",
+    "PRESENCE",
+    "RESONANCE"
+  ]
+}

@@ -14,7 +14,7 @@ struct DattorroPlate {
         std::vector<float> b; int w = 0, n = 1;
         void init(int len) { n = std::max(2, len); b.assign((size_t)n + 2, 0.0f); w = 0; }
         void clear() { std::fill(b.begin(), b.end(), 0.0f); w = 0; }
-        inline float tap(int age) const { int i = w - 1 - age; while (i < 0) i += (int)b.size(); return b[(size_t)i]; }   // age 0 = the newest
+        inline float tap(int age) const { int i = w - 1 - age; if (i < 0) i += (int)b.size(); return b[(size_t)i]; }   // age < size: one wrap at most   // age 0 = the newest
         inline float tapF(float age) const { const int a = (int)age; const float f = age - (float)a; return tap(a) * (1.0f - f) + tap(a + 1) * f; }
         inline void push(float x) { b[(size_t)w] = x; if (++w >= (int)b.size()) w = 0; }
         inline float apf(float x, float g) { const float d = tap(n - 1); const float v = x - g * d; push(v); return d + g * v; }       // the all-pass of the paper
@@ -30,6 +30,8 @@ struct DattorroPlate {
         const int m[2] = { 672, 908 }, x1[2] = { 4453, 4217 }, y2[2] = { 1800, 2656 }, x2[2] = { 3720, 3163 };
         for (int h = 0; h < 2; ++h) { mLen[h] = L(m[h]); aM[h].init(L(m[h]) + (int)std::ceil(modDepth * scale) + 4); d1[h].init(L(x1[h])); a2[h].init(L(y2[h])); d2[h].init(L(x2[h])); }
         lfoInc = (float)(2.0 * 3.14159265358979 * 1.0 / s);
+        static const int tl[7] = { 266, 2974, 1913, 1996, 1990, 187, 1066 }, tr[7] = { 353, 3627, 1228, 2673, 2111, 335, 121 };   // the output taps, in samples at 29 761 Hz: scaled once here
+        for (int i = 0; i < 7; ++i) { tapsL[i] = L(tl[i]); tapsR[i] = L(tr[i]); }
         reset();
     }
     void reset() { for (auto& l : in) l.clear(); for (int h = 0; h < 2; ++h) { aM[h].clear(); d1[h].clear(); a2[h].clear(); d2[h].clear(); lp[h] = endv[h] = 0; } lpIn = 0; lfoPh = 0; }
@@ -56,10 +58,10 @@ struct DattorroPlate {
             { const float o = d2[h].tap(d2[h].n - 1); d2[h].push(t); e[h] = o; }
         }
         endv[0] = e[0]; endv[1] = e[1];
-        auto S = [&](int k) { return (int)std::lround(k * scale); };
-        // the taps of the paper's table (outputs of the right half for the left channel, and the other way round), in samples at 29 761 Hz
-        const float L = d1[1].tap(S(266)) + d1[1].tap(S(2974)) - a2[1].tap(S(1913)) + d2[1].tap(S(1996)) - d1[0].tap(S(1990)) - a2[0].tap(S(187)) - d2[0].tap(S(1066));
-        const float R = d1[0].tap(S(353)) + d1[0].tap(S(3627)) - a2[0].tap(S(1228)) + d2[0].tap(S(2673)) - d1[1].tap(S(2111)) - a2[1].tap(S(335)) - d2[1].tap(S(121));
+        // the taps of the paper's table (outputs of the right half for the left channel, and the other way round), scaled in init
+        const int* tL = tapsL; const int* tR = tapsR;
+        const float L = d1[1].tap(tL[0]) + d1[1].tap(tL[1]) - a2[1].tap(tL[2]) + d2[1].tap(tL[3]) - d1[0].tap(tL[4]) - a2[0].tap(tL[5]) - d2[0].tap(tL[6]);
+        const float R = d1[0].tap(tR[0]) + d1[0].tap(tR[1]) - a2[0].tap(tR[2]) + d2[0].tap(tR[3]) - d1[1].tap(tR[4]) - a2[1].tap(tR[5]) - d2[1].tap(tR[6]);
         outL = 0.6f * L; outR = 0.6f * R;
     }
 };

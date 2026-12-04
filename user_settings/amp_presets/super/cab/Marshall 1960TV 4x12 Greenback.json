@@ -1,0 +1,242 @@
+{
+  "cabinet_on": "1",
+  "cab_speaker": "5",
+  "cab_enclosure": "3",
+  "mic_type": "1",
+  "mic2_mode": "0",
+  "mic2_type": "0",
+  "mic1_flip": "0",
+  "mic2_flip": "0",
+  "mic_align": "0",
+  "fx_order": "0",
+  "cab_mode": "0",
+  "width": "0.3383",
+  "mic2_dist": "20.0000",
+  "mic2_angle": "25.0000",
+  "mic2_level": "0.7000",
+  "room": "0.4615",
+  "output_volume": "1.8313",
+  "low_cut": "77.9310",
+  "high_cut": "12000.0000",
+  "mic2_delay": "0.0000",
+  "mic1_pan": "-1.0000",
+  "mic2_pan": "1.0000",
+  "spk_comp": "0.5221",
+  "low_shift": "0.9556",
+  "high_shift": "0.5460",
+  "air": "0.0000",
+  "room_size": "0.5000",
+  "spk_drive": "0.5615",
+  "thump": "0.0000",
+  "box_res": "0.0000",
+  "load_fc": "1.0000",
+  "panel": "0.0000",
+  "mic_pos": "0.3592",
+  "mic_dist": "1.0000",
+  "mic_angle": "0.0000",
+  "_fit": {
+    "fitter": "fit_gd_cab",
+    "train_start": 5.861203310660988,
+    "train": 2.757509736565172,
+    "holdout_start": 6.395679337126224,
+    "holdout": 3.1232775457884614,
+    "places": [
+      {
+        "ir": "M25 LL 1960TV 4x12 SM57 1.00in 0.0in VP28.wav",
+        "mic_pos": 0.359,
+        "mic_dist": 1.0,
+        "mic_angle": 0.0
+      },
+      {
+        "ir": "M25 LL 1960TV 4x12 SM57 1.50in 0.0in VP28.wav",
+        "mic_pos": 0.353,
+        "mic_dist": 1.0,
+        "mic_angle": 0.001
+      },
+      {
+        "ir": "M25 LL 1960TV 4x12 SM57 2.00in 0.0in VP28.wav",
+        "mic_pos": 0.349,
+        "mic_dist": 1.0,
+        "mic_angle": 0.807
+      },
+      {
+        "ir": "M25 LL 1960TV 4x12 SM57 2.50in 0.0in VP28.wav",
+        "mic_pos": 0.451,
+        "mic_dist": 2.964,
+        "mic_angle": 24.685
+      },
+      {
+        "ir": "M25 LR 1960TV 4x12 SM57 1.00in 0.0in VP28.wav",
+        "mic_pos": 0.357,
+        "mic_dist": 1.0,
+        "mic_angle": 0.0
+      },
+      {
+        "ir": "M25 LR 1960TV 4x12 SM57 1.50in 0.0in VP28.wav",
+        "mic_pos": 0.36,
+        "mic_dist": 1.0,
+        "mic_angle": 1.183
+      },
+      {
+        "ir": "M25 LR 1960TV 4x12 SM57 2.00in 0.0in VP28.wav",
+        "mic_pos": 0.35,
+        "mic_dist": 1.0,
+        "mic_angle": 22.131
+      },
+      {
+        "ir": "M25 LR 1960TV 4x12 SM57 2.50in 0.0in VP28.wav",
+        "mic_pos": 0.454,
+        "mic_dist": 2.97,
+        "mic_angle": 33.764
+      },
+      {
+        "ir": "M25 UL 1960TV 4x12 SM57 1.00in 0.0in VP28.wav",
+        "mic_pos": 0.359,
+        "mic_dist": 1.0,
+        "mic_angle": 0.0
+      },
+      {
+        "ir": "M25 UL 1960TV 4x12 SM57 1.50in 0.0in VP28.wav",
+        "mic_pos": 0.355,
+        "mic_dist": 1.0,
+        "mic_angle": 3.864
+      },
+      {
+        "ir": "M25 UL 1960TV 4x12 SM57 2.00in 0.0in VP28.wav",
+        "mic_pos": 0.35,
+        "mic_dist": 1.0,
+        "mic_angle": 21.969
+      },
+      {
+        "ir": "M25 UL 1960TV 4x12 SM57 2.50in 0.0in VP28.wav",
+        "mic_pos": 0.465,
+        "mic_dist": 3.314,
+        "mic_angle": 35.347
+      },
+      {
+        "ir": "M25 UR 1960TV 4x12 SM57 1.00in 0.0in VP28.wav",
+        "mic_pos": 0.359,
+        "mic_dist": 1.0,
+        "mic_angle": 0.045
+      },
+      {
+        "ir": "M25 UR 1960TV 4x12 SM57 1.50in 0.0in VP28.wav",
+        "mic_pos": 0.358,
+        "mic_dist": 1.0,
+        "mic_angle": 12.628
+      },
+      {
+        "ir": "M25 UR 1960TV 4x12 SM57 2.00in 0.0in VP28.wav",
+        "mic_pos": 0.35,
+        "mic_dist": 1.0,
+        "mic_angle": 24.273
+      },
+      {
+        "ir": "M25 UR 1960TV 4x12 SM57 2.50in 0.0in VP28.wav",
+        "mic_pos": 0.458,
+        "mic_dist": 3.188,
+        "mic_angle": 36.834
+      }
+    ],
+    "box_pass_rate": 0.9583333333333334,
+    "box_start_loss": 2.757509736565172
+  },
+  "ranges": {
+    "width": [
+      0.2055,
+      0.4711
+    ],
+    "mic2_dist": [
+      10.8494,
+      36.8685
+    ],
+    "mic2_angle": [
+      15.7031,
+      34.2969
+    ],
+    "mic2_level": [
+      0.5008,
+      0.8992
+    ],
+    "room": [
+      0.3287,
+      0.5943
+    ],
+    "output_volume": [
+      1.4329,
+      2.2297
+    ],
+    "low_cut": [
+      73.8993,
+      82.1826
+    ],
+    "high_cut": [
+      11881.3096,
+      12000.0
+    ],
+    "mic2_delay": [
+      0.0,
+      0.3984
+    ],
+    "mic1_pan": [
+      -1.0,
+      -0.7344
+    ],
+    "mic2_pan": [
+      0.7344,
+      1.0
+    ],
+    "spk_comp": [
+      0.3893,
+      0.6549
+    ],
+    "low_shift": [
+      0.8689,
+      1.0
+    ],
+    "high_shift": [
+      0.5218,
+      0.5702
+    ],
+    "air": [
+      0.0,
+      0.0574
+    ],
+    "room_size": [
+      0.3672,
+      0.6328
+    ],
+    "spk_drive": [
+      0.4287,
+      0.6943
+    ],
+    "thump": [
+      0.0,
+      0.0205
+    ],
+    "box_res": [
+      0.0,
+      0.1328
+    ],
+    "load_fc": [
+      0.8008,
+      1.1992
+    ],
+    "panel": [
+      0.0,
+      0.0466
+    ]
+  },
+  "locked_selectors": {
+    "cab_speaker": 5,
+    "cab_enclosure": 3,
+    "mic_type": 1,
+    "mic2_mode": 0,
+    "mic2_type": 0,
+    "mic1_flip": 0,
+    "mic2_flip": 0,
+    "mic_align": 0,
+    "fx_order": 0,
+    "cab_mode": 0
+  }
+}

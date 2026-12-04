@@ -1,0 +1,11 @@
+{
+  "cab_enclosure": "4",
+  "cab_speaker": "6",
+  "mic_type": "0",
+  "mic_pos": "0.2",
+  "mic_dist": "5.0",
+  "mic_angle": "0.0",
+  "cabinet_on": "1",
+  "mic2_mode": "0",
+  "room": "0.15"
+}

@@ -47,6 +47,7 @@ public:
 
     // Loads an IR (non-real-time thread) and swaps it in. False = kept the old one.
     bool loadIR(const std::string& path);
+    int onset() const { return m_onset.load(); }   // the loaded IR's first strong sample (its arrival), at the engine rate
     std::map<std::string, std::string> currentSettings() const override;
 
 protected:
@@ -96,4 +97,5 @@ private:
     float  m_mix = 1.0f, m_gain = 1.0f;
     double m_sr = 48000.0, m_maxMs = 100.0;
     std::string m_irPath;   // the IR currently loaded (persisted)
+    std::atomic<int> m_onset{ 0 };
 };

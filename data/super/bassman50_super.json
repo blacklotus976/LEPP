@@ -1,0 +1,75 @@
+{
+  "name": "Fender Bassman 50 (Bass ch)",
+  "status": "FITTED",
+  "base": {
+    "amp_model": "crunch",
+    "tone_model": "american",
+    "tube_type": "0",
+    "power_mode": "0",
+    "rectifier": "1",
+    "drive": "1.55",
+    "bass": "8.86",
+    "mid": "9.95",
+    "treble": "0.35",
+    "presence": "1.91",
+    "resonance": "5.0",
+    "master": "9.12",
+    "sag": "0.20",
+    "negative_feedback": "0.49",
+    "preamp_stages": "2",
+    "tight": "2.55",
+    "bright_bypass": "1",
+    "power_scale": "1.0",
+    "scoop": "0",
+    "cut": "0",
+    "power_class": "AB",
+    "cf_comp": "0.24",
+    "bloom": "0.24"
+  },
+  "build": {
+    "mid": 9.952,
+    "presence": 2.28,
+    "resonance": 0.058,
+    "tight": 2.305,
+    "negative_feedback": 0.558,
+    "sag": 0.169,
+    "bass": 9.159,
+    "treble": 6.091
+  },
+  "knobs": {
+    "VOLUME>drive": {
+      "drives": "drive",
+      "scale": "log",
+      "at0": 0.414,
+      "at10": 3.093,
+      "taper": 0.935
+    },
+    "VOLUME>master": {
+      "drives": "master",
+      "scale": "linear",
+      "at0": 3.215,
+      "at10": 7.869,
+      "taper": 0.831
+    }
+  },
+  "fit": {
+    "train_start": 10.88972548925362,
+    "train": 9.208337195399121,
+    "holdout_start": 11.569377419175549,
+    "holdout": 9.172174884508216,
+    "captures_train": 14,
+    "captures_holdout": 4
+  },
+  "start": {
+    "VOLUME": 5
+  },
+  "fixed": {
+    "cf_comp": 0,
+    "bloom": 0,
+    "cut": 0.0
+  },
+  "panel": [
+    "VOLUME"
+  ],
+  "why": "Gain sweep only: 14 Bass-channel (Deep off) captures fitted, 4 held out, all 4 improved (11.6 -> 9.2). Treble/bass fixed in the captures (10 / 7.1), so tone is one fitted setting, not a knob."
+}

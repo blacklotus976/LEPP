@@ -117,6 +117,7 @@ bool CabinetEffect::init(const std::map<std::string, std::string>& params, int s
     if (!m_fft->fwd || !m_fft->inv) return false;
 
     std::string path = get("ir_path", "");
+    if (path == "none") return true;                      // a host that manages its own IRs (the amp's IR slots): start empty
     if (path.empty()) {                                   // the IR picked last time
         std::ifstream f(rememberFile());
         std::getline(f, path);
@@ -177,6 +178,11 @@ bool CabinetEffect::loadIR(const std::string& path) {
     if (energy <= 0.0) { std::cerr << "[cabinet] IR '" << path << "' is silent" << std::endl; return false; }
     const float norm = (float)(1.0 / std::sqrt(energy / (stereo ? 2.0 : 1.0)));
     for (int c = 0; c < (stereo ? 2 : 1); ++c) for (float& v : irs[c]) v *= norm;
+    {   // where its sound starts: the first sample that reaches a tenth of its peak (a blend lines two IRs up by this)
+        float pk = 0.0f; for (float v : irs[0]) pk = std::max(pk, std::fabs(v));
+        int on = 0; for (size_t i = 0; i < irs[0].size(); ++i) if (std::fabs(irs[0][i]) >= 0.1f * pk) { on = (int)i; break; }
+        m_onset.store(on);
+    }
 
     auto k = std::make_unique<Kernel>();
     k->stereoIR = stereo;

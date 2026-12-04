@@ -11,7 +11,7 @@
 #include <vector>
 #include "../AmpDsp.h"      // AmpShape::fastTanh
 #include "AntiAlias.h"   // the sinh(z) pedal's oversampler
-#include <immintrin.h>    // and its SSE shaper
+#include "../SimdCompat.h"   // AVX2 intrinsics (a plain stand-in without AVX2) and the SSE shaper of sinh(z)
 
 namespace pedals {
 
@@ -47,9 +47,17 @@ inline float flush(float x) { return std::fabs(x) < 1e-20f ? 0.0f : x; }
 // (within +-24 dB). Slow enough to keep the pedal's own movement, quick enough
 // that a resonant band catching a strong note never jumps out.
 struct LevelMatch {
-    float pin = 0, pout = 0, g = 1, k = 0.0001f;
-    void init(double sr, float g0 = 1) { k = (float)(1.0 - std::exp(-1.0 / (0.25 * sr))); pin = pout = 0; g = g0; }   // g0: a good first guess, so it starts near the level
+    float pin = 0, pout = 0, g = 1, k = 0.0001f, kf = 0.001f; int warm = 0, warmN = 0;
+    // g0: a first guess. A fresh one (a pedal just made, or made again at a new rate) measures fast for its first ~0.3 s and takes
+    // the match at once, then settles into the slow follower: it starts at the right level instead of a burst or a slow climb.
+    void init(double sr, float g0 = 1) { k = (float)(1.0 - std::exp(-1.0 / (0.25 * sr))); kf = (float)(1.0 - std::exp(-1.0 / (0.015 * sr))); pin = pout = 0; g = g0; warm = 0; warmN = (int)(0.3 * sr); }
     float apply(float x, float y) {
+        if (warm < warmN) {
+            ++warm; pin += kf * (x * x - pin); pout += kf * (y * y - pout);
+            if (pout > 1e-8f && pin > 1e-8f) g = std::clamp(std::sqrt(pin / pout), 0.0625f, 16.0f);
+            const int w0 = std::max(1, warmN / 30);   // its first 10 ms: still measuring, so its output fades in (no burst from a gain not yet known)
+            return warm < w0 ? y * g * ((float)warm / (float)w0) : y * g;
+        }
         pin += k * (x * x - pin); pout += k * (y * y - pout);
         const float target = pout > 1e-12f ? std::clamp(std::sqrt(pin / pout), 0.0625f, 16.0f) : g;
         g += 4.0f * k * (target - g);
@@ -77,8 +85,11 @@ struct PitchShift {
     float baseWin = 2400;
     void setPeriod(float samples) {
         if (samples < 8.0f) { win = baseWin; return; }
-        const float k = std::max(1.0f, std::round(baseWin / samples));
-        win = std::min(samples * k, (float)buf.size() * 0.45f);
+        // an EVEN number of periods: the two heads read half a window apart, so half a window must be whole periods too, or (an odd
+        // count) the heads sit half a cycle apart and cancel each other where they cross (measured: the shifted note 50 dB down)
+        float k = std::max(2.0f, 2.0f * std::round(baseWin / (2.0f * samples)));
+        while (k > 2.0f && samples * k > (float)buf.size() * 0.45f) k -= 2.0f;
+        win = samples * k;
     }
     float process(float x) {
         buf[(size_t)w] = x;
@@ -183,7 +194,6 @@ struct Tuner {
     }
     // sum of (a[i] - b[i])^2 over the analysis stretch: 16 floats per step, two accumulators (kN is a multiple of 16)
     static inline float sqDiff(const float* a, const float* b) {
-#if defined(__AVX2__)
         __m256 s0 = _mm256_setzero_ps(), s1 = _mm256_setzero_ps();
         for (int i = 0; i < kN; i += 16) {
             const __m256 d0 = _mm256_sub_ps(_mm256_loadu_ps(a + i), _mm256_loadu_ps(b + i)), d1 = _mm256_sub_ps(_mm256_loadu_ps(a + i + 8), _mm256_loadu_ps(b + i + 8));
@@ -192,9 +202,6 @@ struct Tuner {
         s0 = _mm256_add_ps(s0, s1);
         __m128 h = _mm_add_ps(_mm256_castps256_ps128(s0), _mm256_extractf128_ps(s0, 1)); h = _mm_add_ps(h, _mm_movehl_ps(h, h)); h = _mm_add_ss(h, _mm_shuffle_ps(h, h, 1));
         return _mm_cvtss_f32(h);
-#else
-        float s = 0; for (int i = 0; i < kN; ++i) { const float q = a[i] - b[i]; s += q * q; } return s;
-#endif
     }
     float yin() {
         const int minLag = std::max(2, (int)(rs / 1500.0)), maxLag = std::min(kRing - kN - 2, (int)(rs / 38.0));
@@ -231,19 +238,10 @@ struct Tuner {
     // (Hann window over the newest 2048 samples, 41 steps across +-2%, then a parabola on the log magnitude).
     float refine(float f, const float* x) const {
         const int L = 2048; const float* v = x + (kRing - L);
-        auto mag = [&](float fr) {
-            const float wst = 2 * kPi * fr / (float)rs; float re = 0, im = 0, c = 1, sn = 0; const float cw = std::cos(wst), sw = std::sin(wst);
-            for (int i = 0; i < L; ++i) {
-                re += v[i] * hann[(size_t)i] * c; im += v[i] * hann[(size_t)i] * sn;
-                const float c2 = c * cw - sn * sw; sn = sn * cw + c * sw; c = c2;
-            }
-            return re * re + im * im;
-        };
         if (f * 3.0f > (float)rs * 0.45f || f < 30.0f) return f;
         float bestM = -1, bestR = 1; float m[48];
-#if defined(__AVX2__)
-        // The same 41 magnitudes, eight candidate frequencies per pass: each lane is its own rotating phasor (the recurrence
-        // in mag() above, just in parallel), so the 2048-step dependent chain runs six times instead of 41.
+        // The 41 magnitudes, eight candidate frequencies per pass: each lane is its own rotating phasor
+        // (re += w c, im += w s, then rotate (c, s) by the step), so the 2048-step dependent chain runs six times instead of 41.
         for (int g = 0; g < 6; ++g) {
             alignas(32) float cwA[8], swA[8], out[8];
             for (int l = 0; l < 8; ++l) { const float wst = 2 * kPi * f * (0.98f + 0.001f * (float)(g * 8 + l)) / (float)rs; cwA[l] = std::cos(wst); swA[l] = std::sin(wst); }
@@ -260,9 +258,6 @@ struct Tuner {
             for (int l = 0; l < 8; ++l) m[g * 8 + l] = out[l];
         }
         for (int k = 0; k < 41; ++k) if (m[k] > bestM) { bestM = m[k]; bestR = 0.98f + 0.001f * k; }
-#else
-        for (int k = 0; k < 41; ++k) { const float r = 0.98f + 0.001f * k; m[k] = mag(f * r); if (m[k] > bestM) { bestM = m[k]; bestR = r; } }
-#endif
         const int k = (int)std::lround((bestR - 0.98f) / 0.001f);
         if (k <= 0 || k >= 40) return f;   // no peak inside the scan: keep YIN's answer
         const float a = std::log(m[k - 1] + 1e-30f), b = std::log(m[k] + 1e-30f), c = std::log(m[k + 1] + 1e-30f), den = a - 2 * b + c;
@@ -438,7 +433,8 @@ struct Rotary {
     void init(double s) { sr = s; xo.set(s, 800.0); dL.assign((size_t)(s * 0.01), 0.0f); dR = dL; w = 0; }
     void process(float* b, size_t n) {
         if (on < 0.5f && !force) return;
-        const float hornT = fast > 0.5f ? hornFast : 0.8f, drumT = fast > 0.5f ? hornFast * 0.866f : 0.7f;
+        // HORN sets both speeds: fast as it says, slow at 12 % of it (a real Leslie's two motors are geared together; 6.7 Hz -> 0.80 Hz slow)
+        const float hornT = fast > 0.5f ? hornFast : hornFast * 0.1194f, drumT = fast > 0.5f ? hornFast * 0.866f : hornFast * 0.1045f;
         const float hRamp = 1.0f / (rampS * (float)sr), dRamp = 1.0f / (rampS * 5.0f * (float)sr);   // the drum is heavy: it speeds up slowly
         const float g = 1.0f + drive * 6.0f;
         const float base = (float)sr * 0.0015f, swing = (float)sr * 0.0010f;
@@ -537,7 +533,8 @@ struct TapeHyst {
     struct LTable { double L[2050], dL[2050]; LTable() { for (int i = 0; i < 2050; ++i) langevinExact(8.0 * i / 2048.0, L[i], dL[i]); } };
     static const LTable& table() { static const LTable t; return t; }
     static inline void langevin(double x, double& L, double& dL) {
-        const LTable& t = table(); const double ax = std::fabs(x); if (ax >= 8.0) { langevinExact(x, L, dL); return; }
+        const LTable& t = table(); const double ax = std::fabs(x);
+        if (!(ax < 8.0)) { if (!std::isfinite(x)) { L = 0.0; dL = 1.0 / 3.0; return; } langevinExact(x, L, dL); return; }   // (a NaN must never become a table index)
         const double p = ax * (2048.0 / 8.0); const int i = (int)p; const double f = p - i, l = t.L[i] + f * (t.L[i + 1] - t.L[i]);
         L = x < 0 ? -l : l; dL = t.dL[i] + f * (t.dL[i + 1] - t.dL[i]);
     }
@@ -548,23 +545,30 @@ struct TapeHyst {
         return (A + c * sl) / (1.0 - c * alpha * sl) * Hd;
     }
     void reset() { H1 = Hd1 = M = 0.0; }
+    int rk = 4;   // (experiment) the solver's order: 4 (the paper's RK4) or 2 (midpoint RK2: half the work)
     inline double step(double H) {   // the paper's eq. (21) and (22)
         const double Hd = 2.0 / T * (H - H1) - Hd1, Hm = 0.5 * (H + H1), Hdm = 0.5 * (Hd + Hd1);
-        const double k1 = T * f(H1, Hd1, M), k2 = T * f(Hm, Hdm, M + 0.5 * k1), k3 = T * f(Hm, Hdm, M + 0.5 * k2), k4 = T * f(H, Hd, M + k3);
-        M += (k1 + 2.0 * k2 + 2.0 * k3 + k4) / 6.0; H1 = H; Hd1 = Hd; return M;
+        if (rk == 2) { const double k1 = T * f(H1, Hd1, M), k2 = T * f(Hm, Hdm, M + 0.5 * k1); M += k2; }
+        else { const double k1 = T * f(H1, Hd1, M), k2 = T * f(Hm, Hdm, M + 0.5 * k1), k3 = T * f(Hm, Hdm, M + 0.5 * k2), k4 = T * f(H, Hd, M + k3);
+        M += (k1 + 2.0 * k2 + 2.0 * k3 + k4) / 6.0; }
+        H1 = H; Hd1 = Hd;
+        // the magnetisation stays physical: never past saturation, and a step that went non-finite (the model run far below the rate it
+        // needs, e.g. a player's rate-unit choice of 48 kHz) starts the tape again instead of poisoning everything after it
+        if (!std::isfinite(M) || !std::isfinite(H1) || !std::isfinite(Hd1)) { reset(); return 0.0; }
+        M = std::clamp(M, -Ms, Ms); return M;
     }
 };
 struct Tape {
     bool force = false;   // the host's on/off crossfade runs it while the switch says off
     void reset() { std::fill(L.begin(), L.end(), 0.0f); std::fill(hist.begin(), hist.end(), 0.0f); hw = 0; w = 0; tSm = -1; os.reset(); hy.reset(); bc = 1.0; bs = 0.0; deb1.reset(); deb2.reset(); dcX = dcY = 0; warm(); }
     // a tape machine's bias is running before the signal arrives: 4 ms of bias settle the magnetisation (and its offset), and the DC block starts settled
-    void warm() { float y = 0.0f; const int n = (int)(0.004 * sr); for (int i = 0; i < n; ++i) y = record(0.0f, 1.0); dcX = (double)y; dcY = 0.0; }   // 4 ms
+    void warm() { const int n = (int)(0.004 * sr), last = 7 * 8; double acc = 0; for (int i = 0; i < n; ++i) { const float y = record(0.0f, 1.0); if (i >= n - last) acc += y; } dcX = acc / last; dcY = 0.0; }   // 4 ms; the DC block starts at the AVERAGE over the last 8 bias cycles (7 samples each): one sample of the bias wave would start it off by the bias' size (a thump, heard 300 ms later in the echo)
     float on = 0, time = 380, fb = 0.45f, wow = 0.4f, mix = 0.35f, tone = 3200, drive = 0.2f; float toneSet = -1;
     static constexpr double Hnom = 27e3, kSpeed = 0.381, kThick = 35e-6, kGap = 5e-6, kBiasHz = 55e3;   // 1 FS in A/m; 15 ips in m/s; tape thickness; play-head gap; bias frequency
     int kTaps = 101;   // 101 at 48 kHz, in proportion to the rate (the same frequency resolution)
     std::vector<float> L, hist, firF; std::vector<double> fir; int w = 0, hw = 0, fac = 8; double kSmall = 1.0; Biquad deb1, deb2; bool debias = false; double dcX = 0, dcY = 0, dcA = 0.999; Osc wowO, fluO; float tSm = -1; double sr = 48000, bc = 1.0, bs = 0.0, bcd = 1.0, bsd = 0.0; aa::OversamplerN os; TapeHyst hy;
     void init(double s) { sr = s; L.assign((size_t)(s * 1.6), 0.0f); kTaps = 2 * (int)std::lround(s / 960.0) + 1; hist.assign((size_t)2 * kTaps, 0.0f); fir.assign((size_t)kTaps, 0.0); fir[(size_t)(kTaps / 2)] = 1.0; firF.assign((size_t)kTaps, 0.0f); firF[(size_t)(kTaps / 2)] = 1.0f; hw = 0; w = 0; tSm = -1; toneSet = -1;
-        fac = s < 88200.0 ? 8 : (s < 176400.0 ? 4 : 2); os.init(fac, 100.0, true); hy.T = 1.0 / (s * fac); const double wb = 2.0 * 3.14159265358979 / 7.0; bcd = std::cos(wb); bsd = std::sin(wb);   // the bias: 55 kHz rounded to exactly 1/7 of the internal rate (54.9 kHz at 384 kHz) bc = 1.0; bs = 0.0;
+        /* only the hysteresis needs the bias rate (352.8 kHz and up): it alone is oversampled; the heads, the delay line and wow run at the pedal's own rate */ fac = aa::osFor(s, 352800.0); os.init(fac, 100.0, true); hy.T = 1.0 / (s * fac); const double wb = 2.0 * 3.14159265358979 / 7.0; bcd = std::cos(wb); bsd = std::sin(wb);   // the bias: 55 kHz rounded to exactly 1/7 of the internal rate (54.9 kHz at 384 kHz) bc = 1.0; bs = 0.0;
         wowO = Osc{}; fluO = Osc{}; wowO.set(s, 0.6f); fluO.set(s, 7.1f); hy.reset();
         debias = s >= 70000.0; deb1 = Biquad::lowpass(s, 24000.0, 0.5412); deb2 = Biquad::lowpass(s, 24000.0, 1.3066);   // the paper's de-biasing low-pass (24 kHz), where the bias is inside the audio rate's band
         dcA = 1.0 - 2.0 * 3.14159265358979 * 10.0 / s; kSmall = 1.0; calibrate(); reset(); }
@@ -604,10 +608,22 @@ struct Tape {
             wowO.tick(); fluO.tick();                                                   // wow 0.6 Hz, flutter 7.1 Hz
             const float mod = wow * (float)sr * (0.0022f * (float)wowO.s + 0.0004f * (float)fluO.s);
             const float d = std::clamp(tSm + mod, 4.0f, (float)L.size() - 4.0f);
-            const float eL = readRing(L, w, d), eR = readRing(L, w, d * 1.003f);
+            const float eL = readRing(L, w, d), eR = readRing(L, w, std::min(d * 1.003f, (float)L.size() - 4.0f));   // the right head 0.3 % further: kept inside the tape (at full TIME it read past the end)
             const float rm = record(0.5f * (b[2 * i] + b[2 * i + 1]) + fb * eL, gain);
             const double dcv = (double)rm - dcX + dcA * dcY; dcX = (double)rm; dcY = dcv; const float rec = (float)dcv;   // the play head senses flux CHANGE: no DC (a 10 Hz one-pole; the paper's ideal V ~ M leaves it out)
-            hist[(size_t)hw] = rec; hist[(size_t)hw + (size_t)kTaps] = rec; float acc = 0.0f; { const float* hp = &hist[(size_t)hw + 1]; const float* fp = firF.data(); for (int t = 0; t < kTaps; ++t) acc += fp[t] * hp[t]; } if (++hw >= kTaps) hw = 0;   // the history is mirrored: a contiguous (vectorised) dot product
+            hist[(size_t)hw] = rec; hist[(size_t)hw + (size_t)kTaps] = rec; float acc = 0.0f; { const float* hp = &hist[(size_t)hw + 1]; const float* fp = firF.data();
+                // the head's FIR is zero-phase, so symmetric (fp[t] == fp[N-1-t]): the two mirrored samples are added first, half the products,
+                // eight pairs per AVX step (the FIR is 801 taps at 384 kHz)
+                const int N = kTaps, H = N / 2; const __m256i rev = _mm256_set_epi32(0, 1, 2, 3, 4, 5, 6, 7);
+                __m256 s0 = _mm256_setzero_ps(), s1 = s0; int t = 0;
+                for (; t + 16 <= H; t += 16) {
+                    const __m256 a0 = _mm256_add_ps(_mm256_loadu_ps(hp + t), _mm256_permutevar8x32_ps(_mm256_loadu_ps(hp + N - 8 - t), rev));
+                    const __m256 a1 = _mm256_add_ps(_mm256_loadu_ps(hp + t + 8), _mm256_permutevar8x32_ps(_mm256_loadu_ps(hp + N - 16 - t), rev));
+                    s0 = _mm256_fmadd_ps(_mm256_loadu_ps(fp + t), a0, s0); s1 = _mm256_fmadd_ps(_mm256_loadu_ps(fp + t + 8), a1, s1); }
+                const __m256 sv = _mm256_add_ps(s0, s1); const __m128 h4 = _mm_add_ps(_mm256_castps256_ps128(sv), _mm256_extractf128_ps(sv, 1));
+                const __m128 h2 = _mm_add_ps(h4, _mm_movehl_ps(h4, h4)); acc = _mm_cvtss_f32(_mm_add_ss(h2, _mm_shuffle_ps(h2, h2, 1)));
+                for (; t < H; ++t) acc += fp[t] * (hp[t] + hp[N - 1 - t]);
+                if (N & 1) acc += fp[H] * hp[H]; } if (++hw >= kTaps) hw = 0;   // the history is mirrored: a contiguous (vectorised) dot product
             L[(size_t)w] = flush(acc);
             if (++w >= (int)L.size()) w = 0;
             b[2 * i] += eL * mix; b[2 * i + 1] += eR * mix;   // the guitar stays; the echoes are added
@@ -788,25 +804,37 @@ struct TalkBox {
 //   150 kHz and up : 5 sections, designed at 192 kHz  (25 Hz..8 kHz within 0.5 degrees at 192 kHz, 0.9 at 176.4 kHz)
 // The state is in double: a coefficient this close to 1 amplifies float rounding.
 struct Hilbert {
-    static constexpr int kMax = 5;
-    double a2A[kMax] = { 0.6923878 * 0.6923878, 0.9360654322959 * 0.9360654322959, 0.9882295226860 * 0.9882295226860, 0.9987488452737 * 0.9987488452737, 0 };
-    double a2B[kMax] = { 0.4021921162426 * 0.4021921162426, 0.8561710882420 * 0.8561710882420, 0.9722909545651 * 0.9722909545651, 0.9952884791278 * 0.9952884791278, 0 };
-    int n = 4;
+    // Two chains of z^-2 allpasses whose outputs are 90 degrees apart (path A one sample later lines up with path B). The coefficients come
+    // from the closed-form elliptic half-band design (Valenzuela & Constantinides 1983; the formulas as in Laurent de Soras' HIIR), worked
+    // out for the rate it runs at: 90 degrees to within the design's accuracy from kLowHz up to the same distance below Nyquist, the same
+    // audible band at 48 kHz or 384 kHz (the order grows with the rate). A fixed set of coefficients was right for one rate only.
+    static constexpr int kMax = 24; static constexpr double kLowHz = 15.0, kAttenDb = 80.0;
+    double a2A[kMax] = {}, a2B[kMax] = {};
+    int n = 4, nB = 4;
     double xa[kMax][2] = {}, ya[kMax][2] = {}, xb[kMax][2] = {}, yb[kMax][2] = {}, d1 = 0;
+    static void transitionParam(double tbw, double& k, double& q) {
+        k = std::tan((1.0 - tbw * 2.0) * 3.14159265358979323846 / 4.0); k *= k;
+        // the nome of the modulus k, exactly: q = exp(-pi K(k') / K(k)), K by the arithmetic-geometric mean (the usual series in e is only
+        // accurate for a wide transition; a few Hz at 384 kHz is a very narrow one)
+        const auto agm = [](double a, double b) { for (int i = 0; i < 60 && std::fabs(a - b) > 1e-16 * a; ++i) { const double t = 0.5 * (a + b); b = std::sqrt(a * b); a = t; } return a; };
+        const double kp = std::sqrt(std::max(0.0, 1.0 - k * k));
+        const double Kk = 3.14159265358979323846 / (2.0 * agm(1.0, kp)), Kkp = 3.14159265358979323846 / (2.0 * agm(1.0, k));
+        q = std::exp(-3.14159265358979323846 * Kkp / Kk);
+    }
+    static double coefAt(int index, double k, double q, int order) {
+        const double pi = 3.14159265358979323846; const int c = index + 1;
+        double num = 0; { int i = 0, j = 1; double t; do { t = std::pow(q, (double)(i * (i + 1))) * std::sin((i * 2 + 1) * c * pi / order) * j; num += t; j = -j; ++i; } while (std::fabs(t) > 1e-100 && i < 200); }
+        double den = 0; { int i = 1, j = -1; double t; do { t = std::pow(q, (double)(i * i)) * std::cos(i * 2 * c * pi / order) * j; den += t; j = -j; ++i; } while (std::fabs(t) > 1e-100 && i < 200); }
+        const double ww = num * std::pow(q, 0.25) / (den + 0.5), wwsq = ww * ww, x = std::sqrt((1.0 - wwsq * k) * (1.0 - wwsq / k)) / (1.0 + wwsq);
+        return (1.0 - x) / (1.0 + x);
+    }
     void init(double sr) {
-        if (sr >= 150000.0) {
-            static const double A[5] = { 0.70211809443354, 0.9227731363445, 0.98021696327321, 0.99516486687103, 0.99937857531383 };
-            static const double B[5] = { 0.38079694867355, 0.84891899111712, 0.9607692539228, 0.99011316919551, 0.99781961161026 };
-            n = 5; for (int k = 0; k < 5; ++k) { a2A[k] = A[k]; a2B[k] = B[k]; }
-        } else if (sr >= 70000.0) {
-            static const double A[4] = { 0.63023331095102, 0.92160931786469, 0.98530621429929, 0.99843518918095 };
-            static const double B[4] = { 0.28136373223722, 0.82576253134103, 0.96566719742175, 0.99410103573699 };
-            n = 4; for (int k = 0; k < 4; ++k) { a2A[k] = A[k]; a2B[k] = B[k]; }
-        } else {
-            n = 4;
-            const double A[4] = { 0.6923878, 0.9360654322959, 0.9882295226860, 0.9987488452737 }, B[4] = { 0.4021921162426, 0.8561710882420, 0.9722909545651, 0.9952884791278 };
-            for (int k = 0; k < 4; ++k) { a2A[k] = A[k] * A[k]; a2B[k] = B[k] * B[k]; }
-        }
+        const double tbw = std::clamp(kLowHz / sr, 1e-6, 0.45); double k, q; transitionParam(tbw, k, q);
+        const double ap2 = std::pow(10.0, -kAttenDb / 10.0), a = ap2 / (1.0 - ap2);
+        int order = (int)std::ceil(std::log(a * a / 16.0) / std::log(q)); if ((order & 1) == 0) ++order; if (order < 3) order = 3;
+        int nc = std::min((order - 1) / 2, 2 * kMax); order = nc * 2 + 1;
+        n = nB = 0;
+        for (int c = 0; c < nc; ++c) { const double v = coefAt(c, k, q, order); if ((c & 1) == 0) a2B[nB++] = v; else a2A[n++] = v; }
         reset();
     }
     void reset() { std::memset(xa, 0, sizeof xa); std::memset(ya, 0, sizeof ya); std::memset(xb, 0, sizeof xb); std::memset(yb, 0, sizeof yb); d1 = 0; }
@@ -816,7 +844,8 @@ struct Hilbert {
     }
     void process(float x, float& re, float& im) {
         double a = x, b = x;
-        for (int k = 0; k < n; ++k) { a = ap(a, a2A[k], xa[k], ya[k]); b = ap(b, a2B[k], xb[k], yb[k]); }
+        for (int k = 0; k < n; ++k) a = ap(a, a2A[k], xa[k], ya[k]);
+        for (int k = 0; k < nB; ++k) b = ap(b, a2B[k], xb[k], yb[k]);
         re = (float)d1; d1 = a; im = (float)b;   // path A one sample later lines up with path B
     }
 };
@@ -845,7 +874,7 @@ struct SinhZ {
     // register (4 lanes). No block is gathered: each sample goes straight through (a few samples of delay).
     aa::OversamplerN osRe, osIm; Hilbert hb; LevelMatch lm; double sr = 48000; int fac = 4;
     // 4x up to 88.2 kHz, 2x up to 176.4 kHz, none above: the shaper's lanes beyond `fac` stay at zero (sinh(0) = 0)
-    void init(double s) { sr = s; fac = s < 88200.0 ? 4 : (s < 176400.0 ? 2 : 1); osRe.init(fac, 100.0, true); osIm.init(fac, 100.0, true); hb.init(s); reset(); }
+    void init(double s) { sr = s; /* only the shaper needs 176.4 kHz: it alone is oversampled (its 4 lanes); the phase splitter and the level run at the pedal's rate */ fac = std::min(4, aa::osFor(s, 176400.0)); osRe.init(fac, 100.0, true); osIm.init(fac, 100.0, true); hb.init(s); reset(); }
     void reset() { osRe.reset(); osIm.reset(); hb.reset(); lm.init(sr, 1.0f); }
     void process(float* b, size_t n) {
         if (on < 0.5f && !force) return;

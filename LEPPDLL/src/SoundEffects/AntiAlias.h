@@ -18,7 +18,7 @@
 // These filters reach the requested stopband (default 100 dB) right at the
 // band edge. No allocation after init(); header-only.
 #pragma once
-#include <immintrin.h>
+#include "SimdCompat.h"   // SSE/AVX intrinsics; plain stand-ins for the FMA/SSE4.1 ones when built without AVX2
 #include <cstring>
 #include <cstdint>
 #include <cmath>
@@ -26,6 +26,10 @@
 #include <algorithm>
 
 namespace aa {
+
+// The smallest oversampling (1, 2, 4, 8, 16) that takes a pedal running at s up to the rate one of its parts needs: a pedal declares the
+// rate most of it needs (its constant rateNeed) and runs only the part that needs more (a clipper, the tape's bias) faster, inside.
+inline int osFor(double s, double need) { int f = 1; while (f < 16 && s * f < need * 0.999) f *= 2; return f; }
 
 // Zeroth-order modified Bessel function (Kaiser window), series expansion.
 inline double besselI0(double x) {

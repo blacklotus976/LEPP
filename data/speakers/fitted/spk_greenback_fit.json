@@ -1,0 +1,10 @@
+{
+  "name": "Marshall 1960TV Greenback 4x12",
+  "enclosure": 2,
+  "baseline_speaker": 1,
+  "holdout_before": 4.4114413279573395,
+  "holdout_after": 2.2545736850138236,
+  "train_after": 2.0077438131656313,
+  "places_train": 4,
+  "places_holdout": 10
+}

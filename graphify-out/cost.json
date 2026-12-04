@@ -1,0 +1,20 @@
+{
+  "runs": [
+    {
+      "date": "2026-11-24T10:24:52.866934+00:00",
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "files": 345
+    },
+    {
+      "date": "2026-11-24T10:33:35.925740+00:00",
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "subagent_tokens_total": 813159,
+      "files": 385,
+      "note": "C++ by AST (free) + 40 QML files by 5 extraction agents"
+    }
+  ],
+  "total_input_tokens": 0,
+  "total_output_tokens": 0
+}

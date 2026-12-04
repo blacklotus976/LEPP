@@ -1,0 +1,83 @@
+{
+ "name": "Vox AC30 Top Boost",
+ "base": {
+  "amp_model": "crunch",
+  "tone_model": "vox",
+  "tube_type": "4",
+  "power_mode": "1",
+  "rectifier": "1",
+  "drive": "4.43",
+  "bass": "2.96",
+  "mid": "7.00",
+  "treble": "4.67",
+  "presence": "2.57",
+  "resonance": "4.5",
+  "master": "9.98",
+  "sag": "0.65",
+  "negative_feedback": "0.00",
+  "preamp_stages": "2",
+  "tight": "3.12",
+  "bright_bypass": "1",
+  "power_scale": "1.0",
+  "scoop": "0",
+  "cut": "3",
+  "power_class": "AB",
+  "cf_comp": "0.32",
+  "bloom": "0.52"
+ },
+ "dir": "C:/Users/james/LEPP/data/amps/VOX_AC30_CH_Hyper_Accuracy",
+ "pattern": "_TB_V(?P<VOLUME>\\d+)_TC(?P<CUT>\\d+)_B(?P<BASS>\\d+)_T(?P<TREBLE>\\d+)",
+ "knobs": {
+  "VOLUME": [
+   "drive",
+   "master"
+  ],
+  "TREBLE": "treble",
+  "BASS": "bass",
+  "CUT": "presence"
+ },
+ "train": [
+  "SLAMMIN_VOX_AC30_TB_V2_TC0_B5_T5_NOON_S.nam",
+  "SLAMMIN_VOX_AC30_TB_V2_TC10_B5_T5_NOON_S.nam",
+  "SLAMMIN_VOX_AC30_TB_V3_TC0_B1_T5_LOCUT_S.nam",
+  "SLAMMIN_VOX_AC30_TB_V3_TC0_B7_T7_PUSH_S.nam",
+  "SLAMMIN_VOX_AC30_TB_V5_TC0_B5_T5_NOON_S.nam",
+  "SLAMMIN_VOX_AC30_TB_V5_TC7_B5_T5_NOON_S.nam",
+  "SLAMMIN_VOX_AC30_TB_V5_TC0_B10_T10_CRANKED_S.nam",
+  "SLAMMIN_VOX_AC30_TB_V5_TC2_B0_T0_MIDS _S.nam",
+  "SLAMMIN_VOX_AC30_TB_V7_TC0_B7_T3_WARM_S.nam",
+  "SLAMMIN_VOX_AC30_TB_V7_TC4_B2_T7_BRIGHT_S.nam",
+  "SLAMMIN_VOX_AC30_TB_V8_TC0_B5_T5_NOON_S.nam",
+  "SLAMMIN_VOX_AC30_TB_V8_TC8_B1_T6_LOCUT_S.nam",
+  "SLAMMIN_VOX_AC30_TB_V10_TC0_B5_T6_NOONISH_S.nam",
+  "SLAMMIN_VOX_AC30_TB_V10_TC6_B10_T10_FULLCRANK_S.nam"
+ ],
+ "holdout": [
+  "SLAMMIN_VOX_AC30_TB_V3_TC4_B6_T4_WARM_S.nam",
+  "SLAMMIN_VOX_AC30_TB_V5_TC4_B3_T8_BRIGHT_S.nam",
+  "SLAMMIN_VOX_AC30_TB_V5_TC7_B7_T8_PUSH_S.nam",
+  "SLAMMIN_VOX_AC30_TB_V7_TC0_B5_T5_NOON_S.nam",
+  "SLAMMIN_VOX_AC30_TB_V7_TC5_B10_T10_CRANKED_S.nam",
+  "SLAMMIN_VOX_AC30_TB_V8_TC5_B7_T4_WARM_S.nam",
+  "SLAMMIN_VOX_AC30_TB_V8_TC2_B0_T0_MIDS_S.nam",
+  "SLAMMIN_VOX_AC30_TB_V10_TC0_B1_T6_LOCUT_S.nam",
+  "SLAMMIN_VOX_AC30_TB_V2_TC5_B5_T5_NOON_S.nam",
+  "SLAMMIN_VOX_AC30_TB_V7_TC7_B1_T6_LOCUT_S.nam"
+ ],
+ "start": {
+  "VOLUME": 7,
+  "TREBLE": 6,
+  "BASS": 5,
+  "CUT": 3
+ },
+ "fixed": {
+  "cf_comp": 0,
+  "bloom": 0
+ },
+ "panel": [
+  "VOLUME",
+  "TREBLE",
+  "BASS",
+  "CUT"
+ ]
+}

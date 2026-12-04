@@ -1,0 +1,213 @@
+{
+ "name": "EVH Stealth 5150 III S (red)",
+ "base": {
+  "amp_model": "hi_gain",
+  "tone_model": "modern",
+  "tube_type": "0",
+  "power_mode": "0",
+  "rectifier": "0",
+  "drive": "6.0",
+  "bass": "5.0",
+  "mid": "5.5",
+  "treble": "6.0",
+  "presence": "5.5",
+  "resonance": "6.5",
+  "master": "5.0",
+  "sag": "0.15",
+  "negative_feedback": "0.45",
+  "preamp_stages": "4",
+  "tight": "7.5",
+  "bright_bypass": "1",
+  "power_scale": "1.0",
+  "scoop": "0",
+  "cut": "0",
+  "power_class": "AB",
+  "cf_comp": "0",
+  "bloom": "0"
+ },
+ "dir": "C:/Users/james/LEPP/data/amps/EVH_Stealth_5150IIIS",
+ "pattern": "$^",
+ "settings": {
+  "1. EVH Stealth G5.2 B5 M4 T9.5 P9 D5.nam": {
+   "GAIN": 5.2,
+   "LOW": 5.0,
+   "MID": 4.0,
+   "HIGH": 9.5,
+   "PRESENCE": 9.0,
+   "DEPTH": 5.0
+  },
+  "10. EVH Stealth G5.5 B6 M8 T8 P9 D3.5.nam": {
+   "GAIN": 5.5,
+   "LOW": 6.0,
+   "MID": 8.0,
+   "HIGH": 8.0,
+   "PRESENCE": 9.0,
+   "DEPTH": 3.5
+  },
+  "11. EVH Stealth G5.5 B6 M8 T8 P6 D3.5.nam": {
+   "GAIN": 5.5,
+   "LOW": 6.0,
+   "MID": 8.0,
+   "HIGH": 8.0,
+   "PRESENCE": 6.0,
+   "DEPTH": 3.5
+  },
+  "12. EVH Stealth G5.5 B6 M8 T8 P4 D3.5.nam": {
+   "GAIN": 5.5,
+   "LOW": 6.0,
+   "MID": 8.0,
+   "HIGH": 8.0,
+   "PRESENCE": 4.0,
+   "DEPTH": 3.5
+  },
+  "13. EVH Stealth G5.5 B6 M8 T8 P8 D3.5.nam": {
+   "GAIN": 5.5,
+   "LOW": 6.0,
+   "MID": 8.0,
+   "HIGH": 8.0,
+   "PRESENCE": 8.0,
+   "DEPTH": 3.5
+  },
+  "14. EVH Stealth G5.5 B5 M8 T8 P10 D3.nam": {
+   "GAIN": 5.5,
+   "LOW": 5.0,
+   "MID": 8.0,
+   "HIGH": 8.0,
+   "PRESENCE": 10.0,
+   "DEPTH": 3.0
+  },
+  "15. EVH Stealth G5.5 B5.5 M4.5 T 5.5 P5 D5.nam": {
+   "GAIN": 5.5,
+   "LOW": 5.5,
+   "MID": 4.5,
+   "HIGH": 5.5,
+   "PRESENCE": 5.0,
+   "DEPTH": 5.0
+  },
+  "16. EVH Stealth G5 B6 M4 T6 P5 D4.nam": {
+   "GAIN": 5.0,
+   "LOW": 6.0,
+   "MID": 4.0,
+   "HIGH": 6.0,
+   "PRESENCE": 5.0,
+   "DEPTH": 4.0
+  },
+  "2. EVH Stealth G4.5 B5 M3 T8.5 P8.5 D4.5.nam": {
+   "GAIN": 4.5,
+   "LOW": 5.0,
+   "MID": 3.0,
+   "HIGH": 8.5,
+   "PRESENCE": 8.5,
+   "DEPTH": 4.5
+  },
+  "3. EVH Stealth G4 B5 M5 T8 P8 D4.nam": {
+   "GAIN": 4.0,
+   "LOW": 5.0,
+   "MID": 5.0,
+   "HIGH": 8.0,
+   "PRESENCE": 8.0,
+   "DEPTH": 4.0
+  },
+  "4. EVH Stealth G5 B6 M8 T8 P8 D5.nam": {
+   "GAIN": 5.0,
+   "LOW": 6.0,
+   "MID": 8.0,
+   "HIGH": 8.0,
+   "PRESENCE": 8.0,
+   "DEPTH": 5.0
+  },
+  "5. EVH Stealth G5 B7 M4 T7 P7 D5.nam": {
+   "GAIN": 5.0,
+   "LOW": 7.0,
+   "MID": 4.0,
+   "HIGH": 7.0,
+   "PRESENCE": 7.0,
+   "DEPTH": 5.0
+  },
+  "6. EVH Stealth G6 B6 M6 T6 P6 D6.nam": {
+   "GAIN": 6.0,
+   "LOW": 6.0,
+   "MID": 6.0,
+   "HIGH": 6.0,
+   "PRESENCE": 6.0,
+   "DEPTH": 6.0
+  },
+  "7. EVH Stealth G6 B7 M5 T7 P7 D5.nam": {
+   "GAIN": 6.0,
+   "LOW": 7.0,
+   "MID": 5.0,
+   "HIGH": 7.0,
+   "PRESENCE": 7.0,
+   "DEPTH": 5.0
+  },
+  "8. EVH Stealth G7 B6 M8 T8 P9 D3.5.nam": {
+   "GAIN": 7.0,
+   "LOW": 6.0,
+   "MID": 8.0,
+   "HIGH": 8.0,
+   "PRESENCE": 9.0,
+   "DEPTH": 3.5
+  },
+  "9. EVH Stealth G9 B6 M8 T8 P9 D3.5.nam": {
+   "GAIN": 9.0,
+   "LOW": 6.0,
+   "MID": 8.0,
+   "HIGH": 8.0,
+   "PRESENCE": 9.0,
+   "DEPTH": 3.5
+  }
+ },
+ "knobs": {
+  "GAIN": "drive",
+  "LOW": "bass",
+  "MID": "mid",
+  "HIGH": "treble",
+  "PRESENCE": "presence",
+  "DEPTH": "resonance"
+ },
+ "fixed": {
+  "cf_comp": 0,
+  "bloom": 0,
+  "cut": 0.0
+ },
+ "train": [
+  "1. EVH Stealth G5.2 B5 M4 T9.5 P9 D5.nam",
+  "10. EVH Stealth G5.5 B6 M8 T8 P9 D3.5.nam",
+  "11. EVH Stealth G5.5 B6 M8 T8 P6 D3.5.nam",
+  "12. EVH Stealth G5.5 B6 M8 T8 P4 D3.5.nam",
+  "13. EVH Stealth G5.5 B6 M8 T8 P8 D3.5.nam",
+  "14. EVH Stealth G5.5 B5 M8 T8 P10 D3.nam",
+  "16. EVH Stealth G5 B6 M4 T6 P5 D4.nam",
+  "2. EVH Stealth G4.5 B5 M3 T8.5 P8.5 D4.5.nam",
+  "4. EVH Stealth G5 B6 M8 T8 P8 D5.nam",
+  "5. EVH Stealth G5 B7 M4 T7 P7 D5.nam",
+  "6. EVH Stealth G6 B6 M6 T6 P6 D6.nam",
+  "7. EVH Stealth G6 B7 M5 T7 P7 D5.nam",
+  "8. EVH Stealth G7 B6 M8 T8 P9 D3.5.nam"
+ ],
+ "holdout": [
+  "15. EVH Stealth G5.5 B5.5 M4.5 T 5.5 P5 D5.nam",
+  "3. EVH Stealth G4 B5 M5 T8 P8 D4.nam",
+  "9. EVH Stealth G9 B6 M8 T8 P9 D3.5.nam"
+ ],
+ "start": {
+  "GAIN": 5,
+  "LOW": 6,
+  "MID": 5,
+  "HIGH": 7,
+  "PRESENCE": 7,
+  "DEPTH": 5
+ },
+ "panel": [
+  "GAIN",
+  "LOW",
+  "MID",
+  "HIGH",
+  "PRESENCE",
+  "DEPTH"
+ ],
+ "wide": [
+  "MID",
+  "HIGH"
+ ]
+}

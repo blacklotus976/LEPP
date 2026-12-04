@@ -1,0 +1,11 @@
+Ampeg SVT (bass)|Ampeg_SVT_CL/SVT CLEAN PUSHED.nam
+Diezel VH4 (channel 3)|Diezel_VH4/Diezel - VH4 (Ch 3) - HG bal [18dBu].nam
+Dumble Overdrive Special (OD)|Dumble_ODS_102/Dumble Overdrive Special #102 Clone OD Rock Bright ESR 0.001.nam
+ENGL Powerball (lead)|ENGL_Powerball/ENGL Powerball Overdrive 2.nam
+EVH 5150III (red channel)|EVH_5150_50W_Red/EVH 5150 50 WATT RED - 555 pres 6 gain 4.nam
+Fender Princeton Reverb|Fender_Princeton_65/Princeton V5 T6 B5.nam
+Hiwatt DR103 Custom 100|Hiwatt_DR103/Hiwatt DR 103 VOL8.nam
+Marshall Silver Jubilee 2555|Marshall_Silver_Jubilee/Silver_Jubilee_1987_Slash_Settings_DI.nam
+Orange Rockerverb 100 (dirty)|Orange_Rockerverb_MKIII/Orange Rockerverb MKIII_HEAVY.nam
+Roland JC-120 Jazz Chorus (clean)|Roland_JC120/Roland JC120_CLEAN.nam
+Vox AC15 (class A)|Vox_AC15/VOX AC15 Capture 5 - Emil Rohbe.nam

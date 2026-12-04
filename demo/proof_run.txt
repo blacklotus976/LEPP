@@ -1,0 +1,52 @@
+== audit
+  FAIL mid-band level held @44100         worst deviation from unity over 4 mics x 7 speakers x 3 distances x 3 enclosures: 1.54 dB
+  FAIL mid-band level held @48000         worst deviation from unity over 4 mics x 7 speakers x 3 distances x 3 enclosures: 1.55 dB
+  FAIL mid-band level held @96000         worst deviation from unity over 4 mics x 7 speakers x 3 distances x 3 enclosures: 1.59 dB
+  FAIL mid-band level held @192000        worst deviation from unity over 4 mics x 7 speakers x 3 distances x 3 enclosures: 1.59 dB
+397 checks passed, 4 FAILED
+== stress
+all ok (0)
+== powerstress
+all ok (0 bad)
+== cabcheck
+all ok (0 failed)
+== xmas
+all ok
+== dll
+identical output: 55 of 55
+== rateswap
+all ok
+== fsclick
+all ok
+== pedal knobs
+258 controls: 0 dead, 14 weak (the rest change the sound by more than -24 dB of difference)
+== glitch
+5 pedals with a glitch
+== latency
+amp only                                   11 samples = 0.23 ms
+od+fuzz+dist+fold (high-rate pedals)       22 samples = 0.46 ms
+tape+sinh+cheb                             32 samples = 0.67 ms
+all of them, HQ                            40 samples = 0.83 ms
+all of them, ECO                           32 samples = 0.67 ms
+amp off, cabinet only                       6 samples = 0.12 ms
+== chug
+chug_dropC_tight5.5.wav        dip between hits  65.2 dB | lows hang  34.6 ms | lows vs body  +0.5 dB | peak 0.95 cpu 7.9% 
+chug_7B_tight5.5.wav           dip between hits  63.9 dB | lows hang  32.5 ms | lows vs body  +1.0 dB | peak 0.95 cpu 7.8% 
+== knobs crunch
+dead 0, weak 6, bumpy 1
+== knobs hi_gain
+dead 0, weak 6, bumpy 1
+== perf
+CPU (% of one core at 48 kHz):
+  amp + cab (hi-gain, defaults)    7.85
+  amp, no cab                      7.16
+  cab only                         0.53
+  cab, 2 mics + room + air         1.27
+  amp, classic power, no cab       4.32
+  amp at 4x oversampling           4.52
+  amp at 2x oversampling           2.86
+aliasing (hi-gain, a 3.7 kHz sine, no cab): energy that is NOT a harmonic of it, relative to the whole:
+  physical     2x: strongest alias   34.6 dB under the fundamental (at 3500 Hz)
+  physical     4x: strongest alias   44.4 dB under the fundamental (at 3300 Hz)
+  physical     8x: strongest alias   60.1 dB under the fundamental (at 6600 Hz)
+  physical    16x: strongest alias   71.9 dB under the fundamental (at 90 Hz)

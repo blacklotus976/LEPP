@@ -1,0 +1,7 @@
+{
+  "AUDIO_DRIVERS": {
+    "WASAPI_Exclusive": {
+      "device": "default"
+    }
+  }
+}

@@ -125,3 +125,78 @@ endforeach()
 add_executable(tuner_nsynth tests/tuner_nsynth.cpp)
 target_include_directories(tuner_nsynth PRIVATE ${CMAKE_SOURCE_DIR}/LEPPDLL/src/SoundEffects ${CMAKE_SOURCE_DIR}/LEPPDLL/src ${CMAKE_SOURCE_DIR}/LEPPDLL/src/SoundEffects/GuitarAmp)
 target_compile_definitions(tuner_nsynth PRIVATE _USE_MATH_DEFINES)
+
+# --- lepp_pedals.dll: EVERY pedal (49), behind the plain C interface of LeppPedal.h. The amp (AmpEffect) has no pedal code
+#     of its own any more: it loads lepp_pedals*.dll from its own folder at start. The amp and the cabinet stay in the amp.
+#     pedal_dll_bench: each pedal through the DLL against the same code built in (identical? slower?).
+# lepp_pedals.dll is only the front door (LeppCpuGate.cpp, plain SSE2 code that runs on any x64 CPU). It checks the CPU and
+# loads one of two builds of the SAME pedal code from its folder: lepp_pedcore_avx2.dll (AVX2 + FMA: Intel 2013+, AMD 2015+)
+# or lepp_pedcore_x64.dll (no AVX at all: any 64-bit CPU; SimdCompat.h stands in for the intrinsics). Two DLLs, not two
+# files in one, so the linker can never mix an AVX2 copy of an inline function into the plain build.
+set(LEPP_PEDAL_INC ${CMAKE_SOURCE_DIR}/LEPPDLL/src ${CMAKE_SOURCE_DIR}/LEPPDLL/src/SoundEffects ${CMAKE_SOURCE_DIR}/LEPPDLL/src/SoundEffects/GuitarAmp)
+foreach(core avx2 x64)
+    add_library(lepp_pedcore_${core} SHARED LEPPDLL/src/SoundEffects/PedalApi/LeppPedalsBuiltin.cpp)
+    target_include_directories(lepp_pedcore_${core} PRIVATE ${LEPP_PEDAL_INC})
+    target_compile_definitions(lepp_pedcore_${core} PRIVATE _USE_MATH_DEFINES)
+endforeach()
+add_library(lepp_pedals SHARED LEPPDLL/src/SoundEffects/PedalApi/LeppCpuGate.cpp)
+target_include_directories(lepp_pedals PRIVATE ${LEPP_PEDAL_INC})
+target_compile_definitions(lepp_pedals PRIVATE _CRT_SECURE_NO_WARNINGS)
+if (MSVC)   # the last /arch wins: these two must never contain an AVX instruction
+    target_compile_options(lepp_pedcore_x64 PRIVATE /arch:SSE2)
+    target_link_options(lepp_pedcore_x64 PRIVATE /MAP)   # tests/tools/isa_scan_map.sh names every non-SSE2 instruction by function
+    target_compile_options(lepp_pedals PRIVATE /arch:SSE2)
+endif()
+add_dependencies(lepp_pedals lepp_pedcore_avx2 lepp_pedcore_x64)
+add_executable(pedal_dll_bench tests/pedal_dll_bench.cpp)
+target_include_directories(pedal_dll_bench PRIVATE ${CMAKE_SOURCE_DIR}/LEPPDLL/src ${CMAKE_SOURCE_DIR}/LEPPDLL/src/SoundEffects ${CMAKE_SOURCE_DIR}/LEPPDLL/src/SoundEffects/GuitarAmp)
+target_compile_definitions(pedal_dll_bench PRIVATE _USE_MATH_DEFINES)
+add_dependencies(pedal_dll_bench lepp_pedals)
+# whatever runs the amp needs the pedals next to it
+foreach(t lepp amp_bench pedal_audit recording_tests)
+    if(TARGET ${t})
+        add_dependencies(${t} lepp_pedals)
+    endif()
+endforeach()
+
+# --- undertone_bench: can an undertone pedal (phase division per band) handle everything a guitar does? (tests/undertone_bench.cpp)
+add_executable(undertone_bench tests/undertone_bench.cpp)
+target_include_directories(undertone_bench PRIVATE ${CMAKE_SOURCE_DIR}/LEPPDLL/src ${CMAKE_SOURCE_DIR}/LEPPDLL/src/SoundEffects ${CMAKE_SOURCE_DIR}/LEPPDLL/src/SoundEffects/GuitarAmp)
+target_compile_definitions(undertone_bench PRIVATE _USE_MATH_DEFINES)
+
+# --- pa_micro: the physical power amp alone, timed (tests/pa_micro.cpp); compiles in seconds
+add_executable(pa_micro tests/pa_micro.cpp)
+target_include_directories(pa_micro PRIVATE ${CMAKE_SOURCE_DIR}/LEPPDLL/src ${CMAKE_SOURCE_DIR}/LEPPDLL/src/sdk)
+target_compile_definitions(pa_micro PRIVATE _USE_MATH_DEFINES)
+add_executable(muff_micro tests/muff_micro.cpp)
+target_include_directories(muff_micro PRIVATE ${CMAKE_SOURCE_DIR}/LEPPDLL/src)
+
+# --- the amp behind LeppAmp.h, built for each CPU: lepp_ampcore_avx2.dll (AVX2 + FMA) and lepp_ampcore_x64.dll (any x64),
+#     and the front door lepp_amp.dll (plain SSE2) that checks the CPU and loads the best one. The VST3 calls only lepp_amp.dll.
+set(LEPP_AMP_INC ${CMAKE_SOURCE_DIR}/LEPPDLL/src ${CMAKE_SOURCE_DIR}/LEPPDLL/src/Interfaces ${CMAKE_SOURCE_DIR}/LEPPDLL/src/SoundEffects
+    ${CMAKE_SOURCE_DIR}/LEPPDLL/src/SoundEffects/GuitarAmp ${CMAKE_SOURCE_DIR}/LEPPDLL/src/SoundEffects/FxUi)
+foreach(core avx2 x64)
+    add_library(lepp_ampcore_${core} SHARED LEPPDLL/src/SoundEffects/GuitarAmp/AmpApi/LeppAmpCore.cpp LEPPDLL/src/SoundEffects/GuitarAmp/AmpApi/AmpCoreStubs.cpp
+        LEPPDLL/src/SoundEffects/GuitarAmp/AmpEffect.cpp LEPPDLL/src/SoundEffects/CabinetEffect.cpp LEPPDLL/src/SoundEffects/FxUi/FxUiHost.cpp)
+    target_include_directories(lepp_ampcore_${core} PRIVATE ${LEPP_AMP_INC})
+    target_compile_definitions(lepp_ampcore_${core} PRIVATE _USE_MATH_DEFINES NOMINMAX LEPP_BUILDING_CORE)
+    target_link_directories(lepp_ampcore_${core} PRIVATE "${CMAKE_SOURCE_DIR}/vcpkg/packages/fftw3_x64-windows/lib")
+    target_link_libraries(lepp_ampcore_${core} PRIVATE imgui::imgui fftw3f opengl32)
+endforeach()
+add_library(lepp_amp SHARED LEPPDLL/src/SoundEffects/GuitarAmp/AmpApi/LeppAmpGate.cpp)
+target_include_directories(lepp_amp PRIVATE ${LEPP_AMP_INC})
+target_compile_definitions(lepp_amp PRIVATE _CRT_SECURE_NO_WARNINGS)
+if (MSVC)   # the last /arch wins: the plain core and the front door never contain an AVX instruction
+    target_compile_options(lepp_ampcore_x64 PRIVATE /arch:SSE2)
+    target_compile_options(lepp_amp PRIVATE /arch:SSE2)
+    target_link_options(lepp_ampcore_x64 PRIVATE /MAP)
+endif()
+add_dependencies(lepp_amp lepp_ampcore_avx2 lepp_ampcore_x64 lepp_pedals)
+# --- amp_core_check: the amp through lepp_amp.dll on this CPU (AVX2) and pretending an old one (LEPP_CPU_PRETEND_OLD=1):
+#     same sound? what does each cost? (tests/amp_core_check.cpp). Plain x64 itself, like any host must be.
+add_executable(amp_core_check tests/amp_core_check.cpp)
+target_include_directories(amp_core_check PRIVATE ${LEPP_AMP_INC})
+add_dependencies(amp_core_check lepp_amp)
+if (MSVC)
+    target_compile_options(amp_core_check PRIVATE /arch:SSE2)
+endif()

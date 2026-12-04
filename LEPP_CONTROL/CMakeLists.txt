@@ -67,6 +67,11 @@ add_executable(LEPP_Studio
 )
 target_link_libraries(LEPP_Studio PRIVATE lepp raylib nlohmann_json::nlohmann_json comdlg32 shell32 ole32 psapi delayimp)
 target_link_options(LEPP_Studio PRIVATE /DELAYLOAD:lepp.dll)
+# The window and UI need no AVX, and main() + the static initialisers run BEFORE the CPU check: built for plain x64
+# (SSE2), so an old CPU gets the "needs AVX2" message instead of a crash. lepp.dll (AVX2) loads only after the check.
+if (MSVC)
+    target_compile_options(LEPP_Studio PRIVATE /arch:SSE2)
+endif()
 target_include_directories(LEPP_Studio PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/src/Studio
     ${CMAKE_CURRENT_SOURCE_DIR}/src/ControlPanel)

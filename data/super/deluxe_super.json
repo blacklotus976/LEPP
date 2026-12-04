@@ -1,0 +1,91 @@
+{
+  "name": "Fender Deluxe Reverb (normal)",
+  "status": "FITTED",
+  "base": {
+    "amp_model": "clean",
+    "tone_model": "american",
+    "tube_type": "3",
+    "power_mode": "0",
+    "rectifier": "1",
+    "drive": "0.90",
+    "bass": "6.77",
+    "mid": "5.50",
+    "treble": "4.47",
+    "presence": "4.74",
+    "resonance": "5.0",
+    "master": "2.58",
+    "sag": "0.51",
+    "negative_feedback": "0.64",
+    "preamp_stages": "1",
+    "tight": "2.05",
+    "bright_bypass": "1",
+    "power_scale": "0.4",
+    "scoop": "0",
+    "cut": "0",
+    "power_class": "AB",
+    "cf_comp": "0",
+    "bloom": "0"
+  },
+  "build": {
+    "mid": 8.664,
+    "presence": 7.839,
+    "resonance": 5.548,
+    "tight": 6.281,
+    "negative_feedback": 0.757,
+    "sag": 0.027,
+    "scoop": 0.132
+  },
+  "knobs": {
+    "VOLUME>drive": {
+      "drives": "drive",
+      "scale": "log",
+      "at0": 0.817,
+      "at10": 2.073,
+      "taper": 1.518
+    },
+    "VOLUME>master": {
+      "drives": "master",
+      "scale": "linear",
+      "at0": 1.769,
+      "at10": 6.129,
+      "taper": 1.391
+    },
+    "TREBLE>treble": {
+      "drives": "treble",
+      "scale": "linear",
+      "at0": 0.06,
+      "at10": 9.122,
+      "taper": 1.895
+    },
+    "BASS>bass": {
+      "drives": "bass",
+      "scale": "linear",
+      "at0": 3.582,
+      "at10": 3.82,
+      "taper": 0.807
+    }
+  },
+  "fit": {
+    "train_start": 14.136876428111346,
+    "train": 9.831012188131139,
+    "holdout_start": 11.943821928813726,
+    "holdout": 10.102852064392241,
+    "captures_train": 5,
+    "captures_holdout": 1
+  },
+  "start": {
+    "VOLUME": 4,
+    "TREBLE": 5,
+    "BASS": 5
+  },
+  "fixed": {
+    "cf_comp": 0,
+    "bloom": 0,
+    "cut": 0.0
+  },
+  "panel": [
+    "VOLUME",
+    "TREBLE",
+    "BASS"
+  ]
+}

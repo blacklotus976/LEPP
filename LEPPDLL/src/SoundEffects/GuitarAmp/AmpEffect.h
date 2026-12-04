@@ -28,9 +28,10 @@
 #include "ISoundEffect.h"
 #include "AmpDsp.h"
 #include "AntiAlias.h"
-#include "AmpPedals.h"
-#include "AmpPedals2.h"
-#include "AmpPedals3.h"
+#include "AmpPedals3.h"   // shared DSP pieces (the pedals themselves live in lepp_pedals.dll)
+#include "AmpPower.h"     // the physical power amp: supply, phase inverter, grid conduction, transformer, speaker load, NFB
+#include "../PedalApi/LeppPedal.h"
+#include "RateConv.h"
 #include "AmpStack.h"
 #include "AmpTube.h"
 #include "AmpPlate.h"
@@ -45,6 +46,7 @@
 #include "IVisualizable.h"
 #include "FxUiHost.h"
 
+class CabinetEffect;   // the IR convolver (CabinetEffect.h)
 class AmpEffect : public ISoundEffect {   // ISoundEffect already IS-A IVisualizable
 public:
     AmpEffect();
@@ -54,7 +56,9 @@ public:
     // through ISoundEffect::init instead, so this just forwards with a sane
     // default — "sample_rate" in params still wins if present.
     bool init(const std::map<std::string, std::string>& params) override { return init(params, 44100); }
-    void process(float* buffer, size_t frameCount) override;   // times itself (the CPU graph), then processTimed()
+    void process(float* buffer, size_t frameCount) override;
+    void startLatencyTest();                       // the rate unit TEST (also callable from tests): 0.75 s, the input paused, the output muted
+    bool latencyResult(int& lagSamples, float& ms); // false while it measures; lag -1 = nothing came out   // times itself (the CPU graph), then processTimed()
     void processTimed(float* buffer, size_t frameCount);
     void reset() override;
     const char* name() const override { return "amp"; }
@@ -76,8 +80,11 @@ public:
     // goes through them. Pedals before AMP feed its input, pedals after it sit in
     // its effects loop. The UI thread changes it; the audio thread picks the new
     // order up at the top of a block, never in the middle of one.
-    enum Slot : int { SComp, SWah, SOd, SFuzz, SOct, SAmp, SMod, SDelay, SReverb, SGate, SBoost, STuner, SVol, SWhammy, SHarm, SEnvf, SVibe, SRotary, SRing, SCrush, STape, SShim, SAcou, STalk, SSinh, SDop, SFold, SCheb, SFnx, SZpl, SLor, SGli, SGrn, SSpc, SStr, SCor, SHtr, SSwl, SRev, SDrop, SDist, SChorus, SFshift, STzf, SLadder, SBox, SApan, SLoop, SBbd, SOpto, SPhase, kSlots };
+    enum Slot : int { SComp, SWah, SOd, SFuzz, SOct, SAmp, SMod, SDelay, SReverb, SGate, SBoost, STuner, SVol, SWhammy, SHarm, SEnvf, SVibe, SRotary, SRing, SCrush, STape, SShim, SAcou, STalk, SSinh, SDop, SFold, SCheb, SZpl, SLor, SGli, SGrn, SSpc, SStr, SCor, SHtr, SSwl, SRev, SDrop, SDist, SChorus, SFshift, STzf, SLadder, SBox, SApan, SLoop, SBbd, SOpto, SPhase, SUnder, SBells, SSleigh, SCrooner, SSnow, SFrost, SDrums, SEngine, SRpm, SRain, kSlots };
     static const std::array<int, kSlots>& defaultChain();
+    std::array<int, kSlots> glueRpm(std::array<int, kSlots> o) const;   // RPM and the pedals it is linked to sit together: RPM, ENGINE, RAIN, DRUMS
+    bool rpmLinked(int s) const;   // RPM is on the board and its lever for this pedal is ON
+    float m_rpmNow = 1.0f, m_rpmShow = 800.0f;   // the revs: the multiplier sent, the revs shown
     static const char* slotKey(int s);
     std::array<int, kSlots> chainOrder() const;
     void setChainOrder(const std::array<int, kSlots>& order);      // UI thread
@@ -86,14 +93,62 @@ public:
     static std::string presetDir();
     std::vector<std::string> presetNames() const;
     bool storePreset(const std::string& name, std::string& msg);
+    // TONE PRESETS: a preset of one part only (0 amp, 1 cabinet, 2 pedals, 3 rates). Loading one sets only that part's keys,
+    // so parts stack: an amp preset, then a cabinet preset on top, changes only what each holds.
+    int partOfKey(const std::string& key) const;
+    int pedalOfKey(const std::string& key) const;   // the pedal slot a key belongs to (-1: none)
+    std::string partDir(int part) const;
+    std::vector<std::string> partNames(int part) const;
+    bool storePart(int part, const std::string& name, std::string& msg, int onlySlot = -1);
+    bool loadPart(int part, const std::string& name, std::string& msg);
+    bool deletePart(int part, const std::string& name, std::string& msg);
     bool loadPreset(const std::string& name, std::string& msg);
     bool deletePreset(const std::string& name, std::string& msg);
     void applySettings(const std::map<std::string, std::string>& s);   // knobs and order, live, no allocation on the audio side
     std::string m_presetStatus, m_presetNameFromUi;
     bool m_presetsDirty = true;
+    // SUPER presets: the amp becomes one real amp. Its build is set and locked, and each of the real amp's knobs drives ours through a fitted curve
+    // (tests/tools/fit_super.py writes them to amp_presets/super/*.json).
+    struct SuperMap { std::string ours; bool log = false; double at0 = 0, at10 = 0, taper = 1; std::vector<double> low; };   // low: a correction at GAIN 0,1,2.. (0 at the next whole number and above)
+    struct SuperKnob { std::string name; std::vector<SuperMap> maps; float val = 5.0f; };
+    std::vector<SuperKnob> m_superKnobs; int m_superActive = -1; std::string m_superName; bool m_superFitted = false;
+    std::vector<std::string> superNames() const;
+    bool loadSuper(int index, std::string& msg);
+    // (20) a SUPER's locked ranges: every build key the box found, held inside [lo, hi]; the keys a real knob drives are locked outright
+    std::map<std::string, std::pair<float, float>> m_superRange; std::set<std::string> m_superDriven;
+    // (20) cabinet SUPER presets (amp_presets/super/cab/*.json, fit_gd_cab's _super files): values, locked selectors, ranges
+    std::vector<std::string> cabSuperNames() const;
+    bool loadCabSuper(int index, std::string& msg);
+    int m_cabSuperActive = -1; std::string m_cabSuperName; std::map<std::string, std::pair<float, float>> m_cabRange; std::set<std::string> m_cabLocked;
+    bool superClamp(const std::string& key, float& v) const;   // false: the key is locked (a real knob drives it)
+    void superApply();   // the real knobs' values -> our knobs
     std::atomic<bool> m_frozen{false};       // FREEZE: knobs and order locked (the footswitches and the tuner still work)
+    // ── The rate unit (top right of the screen) ──
+    // Per pedal: the rate the player wants it to run at (0 = its own default, which is the host rate times its own
+    // oversampling). Saved in the settings as "sr_route" ("fuzz:192000,tape:96000"), so presets, FREEZE, export and the
+    // autosave ("last") carry it. PLAN ONLY for now: the audio does not route through it yet (the pedals still use their own oversampling).
+    std::array<int, 64> m_srUser{};
+    std::atomic<int> m_lastBlock{0};
+    // The pedalboard: which pedals are on it (off it = always off), and the player's own colour for each (0 = the default).
+    // Saved as "board_off" (the keys taken off the board: empty = every pedal, as before) and "pedal_colors" ("fuzz:ff8800").
+    std::array<bool, 64> m_board = [] { std::array<bool, 64> a{}; a.fill(true); return a; }();
+    std::array<uint32_t, 64> m_color{};
+    // The latency TEST (rate unit): 0 idle, 1 armed (buffer ready), 2 measuring (audio thread), 3 measured (service thread analyses)
+    static constexpr int kTestBurst = 2048;
+    static float testSignal(int n);
+    std::atomic<int> m_testState{0}; int m_testPos = 0; std::vector<float> m_testOut;
+    int m_testLag = -1, m_testRuns = 0; float m_testMs = 0.f;
+    int  slotOwnRate(int s) const;                  // the rate this pedal runs at inside, by its own oversampling (Hz)
+    std::string srRouteString() const;
+    std::string boardString() const; void boardParse(const std::string& v);
+    std::string colorString() const; void saveColors() const; void loadColors(); void colorParse(const std::string& v);
+    void analyseTest();
+    void srRouteParse(const std::string& v);
     static bool freezeExempt(const char* name);
-    float tunerHz() const { return m_tuner.hz.load(); }
+    float tunerHz() const;
+    void serviceTick() { maintain(); }        // what the screen does every frame (tests call it without a screen)
+    int pedalsMade() const { int n = 0; for (const PedalSlot& p : m_ped) if (p.inst) ++n; return n; }
+    float paInPeak() const { return m_pa.inPeak(); }   // tests: the drive into the physical power amp
     float meterIn()  const { return meterInPeak; }    // input peak, for the panel's VU meter
     float meterOut() const { return meterOutPeak; }   // output peak (post-limiter)
     // ─── IVisualizable ──────────────────────────────────────────────────────
@@ -114,8 +169,9 @@ private:
     // ADAA state for every nonlinearity in the core (one per stage: each needs
     // its own previous input). See AntiAlias.h.
     std::array<aa::AdaaTanh, 5> m_stageAdaa;
-    aa::AdaaTanh     m_boostAdaa;
-    aa::AdaaHardClip m_boostClip;
+    std::array<TubeAdaa, 5> m_softAdaa2;   // the soft-clip stages in second-order ADAA (ANTI-ALIAS = FAST)
+    float aaMode = 0.0f;                    // ANTI-ALIAS knob: 0 HQ, 1 FAST
+    int m_aaOrder = 1;                      // 1: first-order ADAA at the full oversampling; 2: second-order at half of it
 
     Biquad dcBlock;            // sub-rumble guard
 
@@ -143,6 +199,13 @@ private:
     float tightKnob = 3.5f;         // TIGHT 0..10: the high-pass in front of the first gain stage (30 Hz .. 300 Hz): the low end the amp lets in to be clipped
     float toneStackMode = 0.0f;     // 0 the interacting Fender / Marshall network (Yeh & Smith), 1 the old independent shelves
     FmvStack m_fmv; bool m_fmvOn = true;
+    float stackScale[4] = { 1, 1, 1, 1 };
+    // CABLE / PICKUP: the guitar's own load at the very input. The pickup is an inductor L with its coil resistance Rc, the cable a
+    // capacitance C, loaded by R (the guitar's volume and tone pots in parallel with the amp's 1 M input): H(s) = R / ((R + Rc) +
+    // s (L + Rc R C) + s^2 L R C): a resonant peak at 1 / (2 pi sqrt(L C)), then -12 dB / octave. CABLE 0 = off (no load at all).
+    int ampModelIdx = 1, toneModelIdx = 0;   // AMP MODEL / STACK MODEL as selectors (the strings model / toneModel follow them)
+    float cablePf = 0.0f, pickupH = 2.5f, loadK = 200.0f;
+    double cbB[3] = {}, cbA[3] = {}, cbZ[2][2] = {}; float cbKey[4] = { -1, -1, -1, -1 };   // STACK C1 / C2 / C3 / R4: the tone stack's parts x (fitted per amp; 1 = the published values)
     float tubeModel = 0.0f;   // 0 the Koren 12AX7 stage (AmpTube.h), 1 the old tanh soft clip
     TubeAdaa m_tubeAdaa[5]; float m_tubeBias = 0.0f, m_tubeNorm = 1.0f, m_tubeD = -1.0f;
     // per-block constants of the per-sample core (set at the top of process())
@@ -173,6 +236,100 @@ private:
     float  powerScale   = 1.0f;     // 0..1 "wattage" → breakup at low volume
     float  powerBypass  = 1.0f;     // toggle, 1=on — off skips drive/sag/clipping (still runs presence/resonance)
 
+    // ── The physical power amp (AmpPower.h) and what it adds ────────────────────
+    // POWER MODEL 1 (the default) is the physical stage; 0 the classic clip + shelves (kept to compare, and for old presets that ask for it).
+    float  powerModel  = 1.0f;
+    float  bplusMs     = 15.0f;     // B+ TIME: the supply's filter-cap time constant (ms): fast = tight, slow = bloom
+    int    rectifier   = 0;         // 0 silicon, 1 tube (more sag, slower)
+    float  biasX       = 0.3f;      // BIAS X: grid conduction charging the power-tube coupling caps (the gap after a hard hit)
+    float  ripple      = 0.0f;      // RIPPLE: the supply's ripple under load
+    float  hum         = 0.0f;      // HUM: heater hum into the first stage (amplified by the gain, like a real amp)
+    float  hiss = 0.0f, hissColor = 0.33f;   // HISS: the first tube's noise (before the gain); HISS COLOUR: brown .. pink .. white .. bright
+    float  buzz = 0.0f;          // BUZZ: rectifier ripple at twice the mains leaking to the output (more when the supply sags, more with a tube rectifier)
+    float  noiseFloor = 0.0f;    // FLOOR: the power amp's own hiss, independent of GAIN
+    int    mains = 0;            // MAINS: 0 = 60 Hz, 1 = 50 Hz (HUM, BUZZ, RIPPLE)
+    uint32_t m_rng = 0x9E3779B9u; float m_pk[3] = {0, 0, 0}, m_brown = 0, m_brA = 0.99f, m_wPrev = 0, m_buzzPh = 0, m_buzzW = 0, m_flLp = 0, m_flA = 0.5f;
+    float  m_humG = 0, m_hissG = 0;   // HUM, HISS as gains (from their dB knobs, in prepare)
+    float  noiseW(); float hissSample();
+    float  piBalance   = 0.2f;      // PI MISMATCH: the phase inverter's two halves unequal (even harmonics)
+    float  xfmrDrive   = 0.3f;      // XFMR DRIVE: output-transformer core saturation (bass)
+    float  xfmrLowHz   = 28.0f, xfmrHighHz = 16000.0f;   // its primary inductance and leakage: the low and high corners
+    // the treble after the last clipping stage (2026-11-30): the transformer's leakage resonance (XFMR Q: 0.6 = the old smooth corner;
+    // higher rings like a real output transformer's leakage inductance against its winding capacitance: sharp edges on a clipped
+    // wave), the phase inverter's input corner (PI Hz) and the presence network's corner (PRES Hz). The defaults are the old values.
+    float  xfmrQ = 0.6f, piHz = 16000.0f, presHz = 3200.0f;
+    // PRES POST / DEPTH POST (dB at PRESENCE / RESONANCE 10, re 5; 0 = off, the old amp): the part of the presence and depth networks'
+    // effect that is still heard when the power amp is saturated, as shelves on what it hands the speaker (PRES Hz; the speaker's
+    // resonance). Measured: in every high-gain fit the saturated loop left PRESENCE doing nothing (-42 dB end to end on the LBX-S) while
+    // the real amps' presence moves their top octave ~3 dB per two steps. One biquad each at the base rate, skipped when off.
+    float  presPost = 0.0f, resPost = 0.0f;
+    Biquad m_presPost, m_resPost; bool m_ppOn = false, m_rpOn = false;
+    float  spkLoad     = 1.0f;      // SPKR LOAD: the speaker's impedance loads the power amp (its resonance follows the cabinet)
+    float  spkImpScale = 1.0f;      // SPKR IMP: the impedance bump's height (x the cabinet's own)
+    power::PowerAmp m_pa; float m_humPh = 0.0f, m_humW = 0.0f;
+    // the preamp's memory: grid conduction charging each stage's coupling cap (bloom, and blocking when it is overdone),
+    // the Miller capacitance's low-pass at each grid, the cathode follower that drives the tone stack, and the input
+    float  bloom       = 0.4f;      // BLOOM: 0 static stages (the old) .. 1 strong grid conduction
+    float  cfComp      = 0.3f;      // CF COMP: the cathode follower's compression of the positive peaks
+    float  inputTrim   = 0.0f;      // INPUT dB: the guitar's level into the amp (-12..+12)
+    float  pick        = 0.0f;      // PICK: the attack restored after the distortion (-1 softer .. +1 harder)
+    float  clarity     = 0.0f;      // CLARITY: low-mids out before the distortion, back after it (clearer chords at high gain)
+    std::array<float, 5> m_gridV{}, m_gridKd{}, m_millerZ{}; float m_gridKc = 0.0f, m_millerA = 1.0f;
+    std::array<float, 5> m_millerAs{ 1.0f, 1.0f, 1.0f, 1.0f, 1.0f };   // each stage's plate low-pass (the last one can differ: LAST MILLER)
+    // a stage's input: the grid's coupling cap, charged by grid current when the grid is driven positive (not the first stage: the guitar drives it directly)
+    inline float gridIn(int s, float u) { if (s == 0 || m_gridKc <= 0.0f) return u; float& g = m_gridV[(size_t)s]; const float v = u - g; if (v > 0.8f) g += m_gridKc * (v - 0.8f); g -= m_gridKd[(size_t)s] * g; return v; }
+    inline float miller(int s, float x) { float& z = m_millerZ[(size_t)s]; z += m_millerAs[(size_t)s] * (x - z); return z; }
+    inline float cathodeFollower(float y) const { if (cfComp <= 0.0f) return y; const float t = 1.2f - 0.8f * cfComp; return y > t ? t + (y - t) / (1.0f + (y - t) * cfComp * 3.0f) : y; }
+    // ── THE VOICED PREAMP (STAGE VOICE = 1; the fitted presets use it) ───────────────────────────────────────────────────────────────
+    // The classic cascade gives every stage the same gain, scales all of them with GAIN and normalises each stage's output. A real preamp
+    // has FIXED stage gains and ONE gain pot somewhere in the chain (after V1A on most amps: the first stage hears the guitar at full level
+    // whatever GAIN says), stages that INVERT (the curve's hard side alternates from stage to stage), often a COLD last stage, and parts
+    // between the stages that decide what each one clips: the cathode bypass cap (lows get less gain: a low shelf), the treble bleed /
+    // divider cap into the next grid (highs get more: a high shelf), and the plate's own low-pass. Off (0, the default) every older
+    // preset is bit-identical. Costs two first-order sections per stage, and only when their shelves are not flat.
+    float  stageVoice  = 0.0f;
+    float  gainPos     = 1.0f;      // GAIN POT after stage k (0: in front of the first stage)
+    float  inGain      = 2.0f;      // the guitar into the first grid (x)
+    float  stageGain   = 8.0f;      // one stage into the next grid (x): its own gain times its divider
+    float  stageInvert = 1.0f;      // 1: every stage inverts, as a triode does
+    float  lastBias    = 0.0f;      // the last stage's bias offset (negative: a cold clipper sitting near cutoff)
+    float  millerHz    = 14000.0f;  // each stage's plate / Miller low-pass (Hz)
+    // LAST MILLER (Hz; 0 = miller_hz, as before): the last stage's plate drives the cathode follower, whose input capacitance is tiny
+    // (a follower has no Miller multiplication), so a real preamp's last stage hands its clipped edges on far brighter than the stages
+    // before it pass theirs to the next grid. With one corner for every stage the fits had no sharp edges left and clipped the power
+    // amp instead to get them (master pinned at 10, PRESENCE dead in the saturated loop).
+    float  lastMillerHz = 0.0f;
+    // THE GAIN POT'S OWN TONE (2026-12-01): a real pot is not a plain attenuator. BRIGHT: a cap across its upper part lets the treble
+    // past what the pot cuts (the lower the setting, the brighter: corner pot_bright_hz / (1 - setting)); its wiper's own resistance
+    // (largest at noon: R a (1 - a)) into the next grid's Miller capacitance is a low-pass (pot_lp_hz at noon, open at the ends). 0 = off.
+    float  potBrightHz = 0.0f, potLpHz = 0.0f;
+    float  m_ptPot = -1.0f, m_ptAb = 0.0f, m_ptAl = 1.0f, m_ptZb = 0.0f, m_ptZl = 0.0f;
+    void   potTone(float* y, int n, float pot, bool bright);
+    float  gainSplit = 0.0f;   // GAIN SPLIT: the share (in dB) of the GAIN pot's cut taken before the first stage (0 = all at GAIN POS, as before)
+    float  m_gsPot = -1.0f, m_gsSplit = -1.0f, m_gsPre = 1.0f, m_gsPost = 1.0f;   // GAIN SPLIT's two factors, worked out only when the pot moves
+    float  cleanHead = 1.5f;   // CLEAN HEADROOM: the PREAMP-off clean stage's soft limit (1.5 = as before; a clean amp: 6-20)
+    // STACK POS: how many of the voiced preamp's LAST stages come AFTER the tone stack (0 = all before it: the old order; at least one stays
+    // in front). Measured (2026-11-30): with our power amp clean, the clipped output's odd harmonics came out 6-9 dB under the real amps'
+    // (the stack's mid scoop sits on H3-H7 of a low note after the last clipper), so every fit clipped the POWER AMP after the stack to
+    // square the wave again, and that clipping sits inside the NFB loop, where it killed PRESENCE. A clipper after the stack does the same
+    // squaring outside the loop. POST GAIN: the stack's output into the next grid (0 = STAGE GAIN). The same stages and the same stack
+    // either way: no extra cost.
+    float  stackPos = 0.0f, postGain = 0.0f;
+    int    stackAfter() const { return stageVoice > 0.5f ? std::clamp((int)stackPos, 0, std::clamp((int)preampStages, 1, 5) - 1) : 0; }
+    float  cathHz = 250.0f, cathDb = 0.0f;    // cathode bypass: first-order low shelf at each stage's grid (centre Hz; dB, <= 0, below it)
+    float  bleedHz = 1500.0f, bleedDb = 0.0f; // treble bleed / divider cap into each grid: first-order high shelf (centre Hz; dB above it)
+    struct Sec1 { float b0 = 1.0f, b1 = 0.0f, a1 = 0.0f; };   // a first-order section (transposed direct form II)
+    Sec1 m_vCath, m_vBleed; std::array<float, 5> m_vZc{}, m_vZb{}, m_vTb{}; bool m_vCathOn = false, m_vBleedOn = false;
+    inline float vShelf(int s, float x) {
+        if (m_vCathOn)  { float& z = m_vZc[(size_t)s]; const float y = m_vCath.b0 * x + z;  z = m_vCath.b1 * x - m_vCath.a1 * y;  x = y; }
+        if (m_vBleedOn) { float& z = m_vZb[(size_t)s]; const float y = m_vBleed.b0 * x + z; z = m_vBleed.b1 * x - m_vBleed.a1 * y; x = y; }
+        return x; }
+    void voicedStages(float* y, int n, float pot, int s0 = 0, int s1 = 5);   // y: the guitar in (no GAIN applied), the last stage's output back;
+                                                                            // stages [s0, s1) only (the part before or after the tone stack)
+    float stageBias(int s) const { return preampBias + (s == (int)preampStages - 1 ? lastBias : 0.0f); }
+    Biquad m_clarPre, m_clarPost; float m_trimG = 1.0f; float m_pickF = 0.0f, m_pickS = 0.0f, m_pickAF = 0.0f, m_pickAS = 0.0f;
+    float  cabRes() const;          // the cabinet's speaker resonance (Hz), for the load
+
     // ── Negative-feedback EQ ───────────────────────────────────────────────────
     float presence = 5.0f, resonance = 5.0f;   // 0..10
     Biquad presenceFilt, resonanceFilt;
@@ -186,101 +343,43 @@ private:
     float  lowCut = 80.0f, highCut = 5200.0f;
     float  roomAmount = 0.0f;       // 0..1 how reflective the room is (the four reflections come from the distances)
     float  width = 0.25f;           // stereo spread at the cab
-    cabmic::CabMic m_cab;
+    cabmic::CabMic m_cab; float m_cabMix = 1.0f;   // the cabinet's share while AMP ON fades it
+    // (rate unit) the cabinet model at its own rate: 1x (m_cab), 2x or 4x the host's (m_cabHi[0/1] behind m_cabConv). m_cabUserHz: the
+    // player's choice (0 = the host's), m_cabUpWant: the multiple it asks for (set off the audio thread), m_cabUp: the one running
+    cabmic::CabMic m_cabHi[2]; std::unique_ptr<ratec::RateConv> m_cabConv[2]; std::vector<float> m_cabWork;
+    int m_cabUserHz = 0; std::atomic<int> m_cabUpWant{ 1 }; int m_cabUp = 1;
+    void cabModel(float* buf, size_t n);
+    int cabUpFor(int hz) const;
     void buildCab();                // knobs -> the cabinet model
+    // what the research added to the cabinet: polarity, arrival time, pans, the speaker's heat compression, LOW/HIGH SHIFT, the room's tail
+    float  mic1Flip = 0.0f, mic2Flip = 0.0f, micAlign = 0.0f, mic2DelayMs = 0.0f, pan1 = -1.0f, pan2 = 1.0f;
+    float  spkComp = 0.3f, lowShift = 0.0f, highShift = 0.0f, airAmt = 0.0f, roomSize = 0.5f;
+    float  spkDrive = 0.0f, thump = 0.0f, boxRes = 0.0f, panel = 0.0f;   // SPKR DRIVE, THUMP, BOX (cabmic::CabMic::Params): off at 0
+    // LOAD Fc: the speaker-in-box resonance the power amp sees, as a factor on cabRes()'s estimate (free-air Fs x 1.1 for a closed
+    // box, which sits low for a closed 4x12: their impedance peaks nearer 100-125 Hz). 1 = the estimate, so every older preset is unchanged
+    float  loadFc = 1.0f;
+    static void loadFittedVoicings();                      // speakers/spk1..6.txt next to the amp: fitted speaker voicings (the estimates when absent)
+    // IMPULSE RESPONSES: the player's own cabinet recordings (two, blended), instead of or with the modelled cabinet.
+    // CAB MODE 0 the model, 1 the IRs, 2 both (IR MIX between them). The convolvers are CabinetEffect's (zero latency, FFTW).
+    int    cabMode = 0; float irBlend = 0.0f, irMix = 0.5f;
+    std::string irPathA, irPathB;
+    std::atomic<bool> m_irHasA{ false }, m_irHasB{ false };
+    std::atomic<int> m_irShift{ 0 };                        // samples to delay B (> 0) or A (< 0) so the two IRs start together before they are blended
+    std::vector<float> m_irDly; int m_irDlyW = 0;           // that delay's line (stereo, 2048 frames)   // the audio thread reads these, never the path strings
+    std::unique_ptr<CabinetEffect> m_irA, m_irB; std::vector<float> m_irBufA, m_irBufB, m_irBufM;
+public:
+    bool loadCabIR(int which, const std::string& path);   // UI side: 0 = A, 1 = B ("" unloads)
+    void pickCabIR(int which);                             // UI side: a file picker, on its own thread
+    std::string cabIRPath(int which) const { return which ? irPathB : irPathA; }
+private:
 
-    // ── Wah ────────────────────────────────────────────────────────────────────
-    std::string wahMode = "lfo";    // lfo | auto
-    float  wahRate  = 2.0f;
-    float  wahDepth = 0.0f;         // 0 = OFF
-    float  wahQ     = 4.0f;
-    float  wahMin   = 400.0f, wahMax = 1800.0f;
-    float  wahPhase = 0.0f, wahEnv = 0.0f;
-    bool   wahActive = false;
-    Biquad wahFilt;
-    float  m_wahMakeup = 2.5f;
-    float  m_mixDry = 0.7071f, m_mixWet = 0.7071f;
-    float  m_tremNorm = 1.0f;
-    bool   m_presOn = false, m_resOn = false;   // presence / resonance away from 0 dB   // equal-power dry/wet of the modulation pedal
-    float  wahBypass = 0.0f;
-    float  wahAuto = 0.0f;     // 0 the sweep follows the LFO, 1 your picking   // toggle, 1=on (in addition to wahDepth==0 already disabling it)
+    bool   m_presOn = false, m_resOn = false;   // presence / resonance away from 0 dB
 
     // ── Output ────────────────────────────────────────────────────────────────
     float outputVolume = 0.7f;
 
-    // ── Compressor (feed-forward, separate attack + release) ──────────────────
-    float compThreshold = 0.5f;   // 0..1
-    float compRatio    = 3.0f;    // 1..10
-    float compAttack   = 5.0f;    // ms
-    float compRelease  = 80.0f;   // ms  (NEW — was tied to attack)
-    float compMix      = 0.5f;    // 0..1
-    float compEnv      = 0.0f;
-    float compMakeup   = 0.0f;    // dB, after the squeeze
-    float compAuto     = 0.0f;    // 1: the paper's automatic make-up, -T (1 - 1/R) dB: a full-scale input leaves at full scale, whatever THRESH and RATIO are
-    float compKnee     = 6.0f;    // dB: the width of the soft knee around the threshold (0 = a hard corner)
-    float compGr       = 0.0f;    // the smoothed gain change, dB (<= 0)
-
-    // ── Boost (clean pre-gain) ─────────────────────────────────────────────────
-    float boostGain    = 1.0f;    // 1..10 linear
-
-    // ── Modulation ──────────────────────────────────────────────────────────────
-    int   modType      = 0;       // 0:Tremolo 1:Chorus 2:Flanger 3:Phaser 4:Vibrato
-    float modRate      = 2.0f;    // Hz
-    float modDepth     = 0.5f;    // 0..1
-    float modFeedback  = 0.0f;    // 0..0.9
-    float modMix       = 0.5f;    // 0..1
-    float modPhase     = 0.0f;
-    std::vector<float> modDelayL, modDelayR;
-    int   modDelayPos = 0;
-    float modStages   = 6.0f;     // phaser: all-pass stages in series, 2..12 (each pair is one more notch)
-    float modSpread   = 0.0f;     // phaser: 0 = every stage at one frequency, 1 = the stages fanned out over ~2 octaves
-    float modVoices   = 1.0f;     // chorus/flanger: voices read from the one delay line, 1..4
-    float modShape    = 0.0f;     // LFO shape: 0 sine, 1 = the first odd harmonics added (a squarer, choppier sweep)
-    float m_lfoPeak = 1.0f, m_lfoKey = -1.0f, m_tremKey = -1.0f;   // cached normalisations of the shaped LFO
-    std::array<Allpass1, 12> phaserL, phaserR;   // real phaser stages (6 default, up to 12)
-    std::array<float, 12> m_phCs{};              // each stage's own coefficient, refreshed every 16 samples
-    float phaserZL = 0.f, phaserZR = 0.f;       // phaser feedback state
-
-    // ── Delay (Echo) ────────────────────────────────────────────────────────────
-    float delayTime    = 500.0f;  // ms
-    float delayFeedback= 0.3f;    // 0..0.9
-    float delayMix     = 0.3f;    // 0..1
-    float delayToneHz  = 4000.0f; // the repeats' tone
-    float delayTaps    = 1.0f;    // 1..4 taps read from the same line at k/N of the time: 1 = the plain echo
-    std::vector<float> delayBufL, delayBufR;
-    int   delayPosL = 0, delayPosR = 0;
-    float delaySmS = -1.0f;          // delay time in samples, glided toward the knob (< 0 = snap on first block)
-    Biquad delayToneL, delayToneR;   // gentle LP in the feedback (natural repeats)
-
-    // Fractional read `d` samples behind `pos` (the slot at `pos` is not yet written: the newest sample is 1 behind): 3rd-order Lagrange on the four samples around the point
-    // (Laakso et al. 1996; Dattorro 1997). The nearest tap is d_int - 1 behind, so a delay under 2 samples falls back to linear interpolation.
-    static inline float readFrac(const std::vector<float>& buf, int pos, float d) {
-        const int   n  = (int)buf.size();
-        const int   di = (int)d;
-        const float fr = d - (float)di;
-        int i0 = pos - di; while (i0 < 0) i0 += n;       // no division: the delay is always shorter than the ring
-        int i1 = i0 - 1;   if (i1 < 0) i1 += n;
-        if (d < 2.0f) return buf[(size_t)i0] + fr * (buf[(size_t)i1] - buf[(size_t)i0]);
-        const int ip = i0 + 1 >= n ? i0 + 1 - n : i0 + 1, i2 = i1 == 0 ? n - 1 : i1 - 1;   // the samples one nearer and one further than the pair
-        const float c0 = -fr * (fr - 1.0f) * (fr - 2.0f) * (1.0f / 6.0f), c1 = (fr + 1.0f) * (fr - 1.0f) * (fr - 2.0f) * 0.5f, c2 = -(fr + 1.0f) * fr * (fr - 2.0f) * 0.5f, c3 = (fr + 1.0f) * fr * (fr - 1.0f) * (1.0f / 6.0f);
-        return c0 * buf[(size_t)ip] + c1 * buf[(size_t)i0] + c2 * buf[(size_t)i1] + c3 * buf[(size_t)i2];
-    }
     double lastTapTime = 0.0;        // member (was a shared static)
-
-    // ── Reverb (Freeverb) ────────────────────────────────────────────────────────
-    int   reverbType   = 0;       // 0:Spring 1:Hall 2:Plate 3:Room
-    float reverbDecay  = 2.0f;    // 0.5..5
-    float reverbPreDelay= 20.0f;  // ms
-    float reverbTone = 0.5f;   // 0 darker .. 1 brighter than its type
-    float reverbMix    = 0.3f;    // 0..1
-    CombBank8 combBankL, combBankR;              // 8 Freeverb combs per side, one AVX2 lane each
-    int combSizesL[8] = {}, combSizesR[8] = {};
     uint32_t m_eqOn = 0x1Fu;                     // tone-stack bands that are not 0 dB
-    std::array<AllpassFV,4> apL,   apR;
-    std::vector<float> preL, preR;   // predelay lines
-    DattorroPlate m_plate;           // the PLATE reverb type (Dattorro 1997)
-    int   prePosL = 0, prePosR = 0;
-    float rvGain = 0.015f;           // fixed input gain into the tank
 
     // ── Bright cap / cut / tube / OD-pedal ────────────────────────────────────
     // (The 5-band graphic EQ moved out to its own effect, EqEffect "eq", so it
@@ -288,45 +387,24 @@ private:
     float brightBypass = 1.0f;    // 1=bright cap on
     float cut = 5.0f;             // 0..10 high-cut (Vox-style)
     Biquad cutFilt;
-    int   tubeType = 0;           // 0:6L6 1:EL34 2:KT88 3:6V6
-    int   boostType = 0;          // 0:Clean 1:TubeScreamer 2:BluesBreaker 3:Distortion 4:Treble booster (the OC44 circuit)
-    int   fuzzType  = 0;          // 0:Classic (two stages) 1:Muff (the four-transistor circuit) 2:Face (the germanium two-transistor circuit)
-    float boostDrive = 5.0f;      // 0..10
+    int   tubeType = 0;           // 0:6L6 1:EL34 2:KT88 3:6V6 4:EL84
+    int   powerMode = 0;          // POWER MODE: 0 class AB fixed bias, 1 class AB cathode bias, 2 class A cathode bias
+    float tubeTypeF = 0.0f, powerModeF = 0.0f, rectifierF = 0.0f;   // the same switches, continuous (whole numbers: the switch exactly)
+    float triode = 0.0f;          // TRIODE: power tubes pentode (0) -> triode-wired (1): less gain, softer knee, less power, low output impedance
+    float bassTaper = 0.0f;       // BASS TAPER: the tone stack's bass pot, linear (0) .. audio taper (1)
+    float damping = 1.0f, pwrHard = 1.0f;   // DAMPING: the power stage's damping factor x (1 = the tube's own); PWR HARD: x its knee sharpness
+    float variac = 1.0f;          // VARIAC: the mains voltage x nominal (0.5 .. 1.3): every rail of the power supply follows it
+    // BRIGHT (0..1): the bright cap's share; 1 = the cap (bit-identical to the old switch), 0 = none, between: the two mixed (smooth)
+    inline float brightMix(float q) { if (brightBypass >= 1.0f) return brightCap.process(q); const float b = brightCap.process(q); return q + brightBypass * (b - q); }
 
     // ── Tap tempo ────────────────────────────────────────────────────────────────
     std::vector<float> tapTimes;
     bool tapTempoEnabled = false;
 
-    // ── Per-effect ENABLE (1 = on). Names kept for config back-compat. ────────
-    float compBypass   = 0.0f;
-    float fuzzBypass   = 0.0f;     // FUZZ: two stacked hard-driven stages, tone tilt
-    float fuzzSustain  = 6.0f, fuzzTone = 5.0f, fuzzLevel = 0.25f, fuzzBass = 120.0f, fuzzClip = 3.0f;
-    // Each drive pedal has its own oversampler (4x at ordinary rates, 2x from 88.2 kHz, none from 176.4 kHz: the base rate already
-    // leaves room for the harmonics there, and a 4x of 192 kHz was 768 kHz of wasted work). The fuzz's two tanh stages and the
-    // overdrive are also antiderivative-antialiased (ADAA), on top of the oversampling.
-    aa::OversamplerN m_fuzzOs, m_octOs, m_odOs, m_tsOs;   // m_tsOs: the Tube Screamer circuit needs an internal rate of about 192 kHz (a stiff diode edge)
-    aa::AdaaTanh m_fuzzAdaa1, m_fuzzAdaa2;
-    int m_octFac = 4;
-    void applyBoostBlock(float* v, int n);
-    Biquad fuzzHp, fuzzLo, fuzzHi;
-    float octBypass    = 0.0f;     // OCTAVE: analog-style -1 (flip-flop divider) and +1 (rectifier)
-    float octDown = 0.6f, octUp = 0.0f, octDry = 0.7f, octTrackHz = 280.0f, octToneHz = 900.0f;
-    Biquad octTrack, octSmooth, octUpHp;
-    float octEnv = 0.0f; int octSign = 0; bool octFlip = false;
-    // -2: a second flip-flop that changes side on every second change of the first, so it runs at a quarter of the note's rate
-    float octDown2 = 0.0f; Biquad octSmooth2; bool octFlip2 = false;
-    // ASYM: a DC bias before the clipping curve. A symmetric curve makes odd harmonics only; the bias breaks the symmetry and the
-    // curve's even-order terms (the 2nd, 4th ...) appear in proportion to it, as in a real stage that sits off-centre.
-    float boostAsym = 0.0f, fuzzAsym = 0.0f;
-    struct Dc1 { float x1 = 0, y1 = 0; inline float process(float x, float R) { const float y = x - x1 + R * y1; x1 = x; y1 = std::fabs(y) < 1e-20f ? 0.0f : y; return y; } void reset() { x1 = y1 = 0; } };
-    Dc1 m_odDc, m_fuzzDc;
-    float modBypass    = 0.0f;
-    float delayBypass  = 0.0f;
-    float reverbBypass = 0.0f;
     int   fxOrder      = 0;        // 0: pre-cab (pedalboard) 1: post-cab (studio)
 
     // ── Smoothed continuous gains (zipper-free) ───────────────────────────────
-    Smooth sDrive, sMaster, sBoost, sOutVol, sSag;
+    Smooth sDrive, sMaster, sOutVol, sSag;
     float  limEnv = 0.0f;   // output soft-limiter envelope (0-latency, fast atk/slow rel)
 
     // ── Input/output metering for the panel (VU + clip) ───────────────────────
@@ -338,33 +416,55 @@ private:
     // ── Methods ───────────────────────────────────────────────────────────────
     void  applyModel();
     void  rebuildFilters();
-    void  buildReverb();
+    void  buildFlags();   // which tone-stack bands are not flat
     void  coreBlock(float* v, int n);   // the oversampled core, one base sample's worth at a time
     float gateBase(float x);        // the input gate, base rate
     float preamp(float x);          // bright → N stages → gate (core rate)
     float powerAndStack(float x);   // tone stack → GEQ/cut/OD → power → NFB (core rate)
-    inline float ampCore(float x) { return powerAndStack(preamp(x)); }
-    float applyBoost(float x);
-    void  processCompressor(float* buf, size_t n);
-    void  processModulation(float* buf, size_t n);
-    void  processDelay(float* buf, size_t n);
-    void  processReverb(float* buf, size_t n);
+    float toneStack(float x);       // the tone stack alone
+    int   m_paStep = 1, m_paCnt = 0; float m_paAcc = 0.0f, m_paHold = 0.0f;   // the physical power amp runs every m_paStep core samples
+    inline float ampCore(float x) { if (variac != 1.0f) return powerAndStack(preamp(x / variac) * variac); return powerAndStack(preamp(x)); }   // VARIAC: as in coreBlock
     void  applyCabinet(float* buf, size_t n);
     void  runSlot(int slot, float* buf, size_t n);
-    void  processWah(float* buf, size_t n);
-    void  processOd(float* buf, size_t n);
-    void  processFuzz(float* buf, size_t n);
-    void  processOctave(float* buf, size_t n);
     void  runAmp(float* buf, size_t n);
-    void  updateWah(const float* buf, size_t start, size_t len);
     std::array<int, kSlots> m_chain = defaultChain();     // audio thread
     std::array<int, kSlots> m_chainUi = defaultChain();   // UI side, under m_uiMutex
-    pedals::Gate m_gate; pedals::Boost m_boost; pedals::Tuner m_tuner; pedals::Volume m_vol;
-    pedals::Whammy m_whammy; pedals::Harmony m_harm; pedals::EnvFilter m_envf; pedals::Vibe m_vibe;
-    pedals::Rotary m_rotary; pedals::Ring m_ring; pedals::Crush m_crush; pedals::Tape m_tape; pedals::Shimmer m_shim;
-    pedals::Acoustic m_acou; pedals::TalkBox m_talk; pedals::SinhZ m_sinh; pedals::Doppler m_dop;
-    pedals::Fold m_fold; pedals::Cheb m_cheb; pedals::Fnx m_fnx; pedals::Zpl m_zpl; pedals::Lorenz m_lor; pedals::Glitch m_gli; pedals::Grain m_grn;
-    pedals::Spectra m_spc; pedals::StringR m_str; pedals::Corrupt m_cor; pedals::HarmTrem m_htr; pedals::Swell m_swl; pedals::RevDly m_rev; pedals::Drop m_drop; pedals::Dist m_dist; pedals::Chorus m_chorus; pedals::CryBaby m_cry; pedals::FdnReverb m_fdnHall, m_fdnRoom; pedals::TsCore m_ts; int m_tsFac = 0; pedals::FreqShift m_fshift; pedals::ThroughZero m_tzf; pedals::Ladder m_ladder; pedals::Room m_box; pedals::AutoPan m_apan; pedals::Looper m_loop; pedals::BbdDelay m_bbd; pedals::Opto m_opto; pedals::Phase90 m_ph90; pedals::SpringRev m_spring; pedals::CircuitFx m_cirFuzz, m_cirBoost; aa::OversamplerN m_cirOs; int m_cirFuzzKind = -1;
+    // ── The pedals: every slot but the amp is a pedal from lepp_pedals.dll (LeppPedal.h). The amp keeps each pedal's knob
+    // values (val: what the screen, presets and settings read and write, as before) and hands a changed one to the pedal
+    // at the top of its next block (sent: what the pedal has).
+    struct PedalSlot {
+        const LeppPedalInfo* info = nullptr; const LeppPedalFuncs* fn = nullptr; LeppPedal* inst = nullptr;
+        std::unique_ptr<float[]> val, sent; int n = 0;
+        int find(const char* key) const;   // a control's index by its key, -1 if it has none
+        // Its rate (the rate unit decides; the amp converts): it runs at sr * up / down. Audio thread's copy, and the next one
+        // prepared on the UI side (a new instance created at the new rate, and its converters), taken over between blocks.
+        int up = 1, down = 1; ratec::RateConv* conv = nullptr; bool resend = false, ledLast = false;
+        int needKind = 0; float needVal = 0.0f; int tUp = 1, tDown = 1;   // what it asked for; what was last arranged (UI side)
+        std::atomic<LeppPedal*> nextInst{ nullptr }; std::atomic<ratec::RateConv*> nextConv{ nullptr }; std::atomic<int> nextUp{ 1 }, nextDown{ 1 };
+        std::atomic<LeppPedal*> oldInst{ nullptr }; std::atomic<ratec::RateConv*> oldConv{ nullptr };   // handed back by the audio thread, freed on the UI side
+        std::atomic<bool> killReq{ false }; double offSince = 0.0;
+        int swapPos = 0;
+        float runMix = 0.0f;   // leading a run at its own rate: how much of the output comes through its converters (0..1, ramped at the host rate)   // a playing pedal changing rate: samples the new instance has run beside the old one (warm-up, then a crossfade)   // a pedal off (or off the board) for 2 s is freed; made again when it is wanted
+    };
+    std::array<PedalSlot, kSlots> m_ped;
+    void loadPedals();                       // once, in the constructor: the pedal DLLs next to this module
+    void pushControls(PedalSlot& p);         // audio thread: changed knobs to the pedal
+    float pedalVal(int s, const char* key, float dflt) const;
+    float* pedalPtr(int s, const char* key);
+    static bool isCoreSlot(int s);           // the eight that lived inside the amp: a missing key resets them, as before
+    void resolveRate(int s, int& up, int& down) const;   // the player's choice, else the pedal's need -> a whole ratio of the host rate
+    void retune(int s, bool now);            // UI side (or init with now = true): a pedal whose rate should change gets a new instance at it
+    void retuneAll(bool now);
+    void collectRetired();                   // UI side: free what the audio thread handed back
+    bool wanted(int s) const;                // on the pedalboard and switched on: it should exist
+    void maintain();                         // UI side: make the pedals that are wanted, free the ones off for a while, follow the rates
+    std::atomic<int> m_quality{ 0 };         // 0 HQ: every pedal at the rate it needs; 1 ECO: half of it (and the amp at half its oversampling)
+    int m_osHQDefault = 8; void ampOsFromUser();   // (rate unit) the amp row: the player's rate -> the amp core's oversampling
+    int m_osHQ = 8; bool m_osMin = true; float m_dipG = 1.0f; int m_dipDir = 0;   // the amp's dip while its oversampling changes     // the amp core's oversampling in HQ; minimum phase
+    std::vector<float> m_work, m_low, m_work2, m_low2, m_swapBuf, m_runDry;
+    std::vector<float> m_keyHost, m_keyHi; const float* m_keyBase = nullptr; size_t m_keyOff = 0;   // the side-chain: the clean guitar (the amp's input) for the pedals after it   // the second set: a pedal's new instance warming up beside the old one        // the high- (or low-) rate buffer a run of pedals works in
+    std::atomic<double> m_convBusy{ 0.0 }; double m_convBusy0 = 0.0; float m_convCpu = 0.0f; std::atomic<int> m_convNow{ 0 };
+    bool m_live = false;                     // the audio thread has started: rate changes go through the handover
     // Footswitches never click: a pedal switched on or off crossfades over 12 ms.
     std::array<float, kSlots> m_fade{};      // 0 off .. 1 on, per slot
     float ampOn = 1.0f;        // AMP ON: 0 = the whole effect passes the input through
@@ -373,16 +473,14 @@ private:
     std::vector<float> m_dryAll;
     void processOn(float* buffer, size_t frameCount);
     std::vector<float> m_dry;                // the dry copy during a crossfade
-    bool m_force = false;                    // the built-in pedals run while their switch says off
     bool slotOn(int s) const;
     void setForce(int s, bool on);
     void resetSlot(int s);
-    void runSlotSmooth(int s, float* buf, size_t n);
-    int  m_phTick = 0; float m_phC = 0.6f;
-    float shapedLfo(float phase) const;
-    float shapedLfoSC(float s, float c) const;   // the same, from the sine and cosine of the phase (the chorus gets those by angle addition, not by a call per voice)   // the LFO with the series shape knob, -1..1   // the phaser's coefficient, refreshed every 16 samples
+    void runSlotSmooth(int s, float* buf, size_t n, double rate);
     std::atomic<bool> m_chainDirty{false};
     // CPU of this module: the audio thread adds up the time spent and the audio time made; the UI tick turns the difference into a load. One writer each, no locks.
+    std::array<std::atomic<double>, kSlots> m_slotBusy{}; std::atomic<double> m_cabBusy{0.0};   // seconds spent in each part (audio thread writes, UI reads)
+    std::array<double, kSlots> m_slotBusy0{}; double m_cabBusy0 = 0.0; std::array<float, kSlots> m_slotCpu{}; float m_cabCpu = 0.0f;
     std::atomic<double> m_cpuBusy{0.0}, m_cpuWall{0.0}; std::atomic<float> m_cpuPeak{0.0f}; double m_cpuBusy0 = 0.0, m_cpuWall0 = 0.0; int m_cpuTick = 0;
 
     // ── Screen (separate raylib process, see FxUiShared.h) ──────────────────────

@@ -1,0 +1,434 @@
+{
+ "name": "EVH 5150 50W (red)",
+ "base": {
+  "amp_model": "hi_gain",
+  "tone_model": "american",
+  "tube_type": "0",
+  "power_mode": "0",
+  "rectifier": "0",
+  "drive": "6.0",
+  "bass": "5.0",
+  "mid": "5.5",
+  "treble": "6.0",
+  "presence": "5.5",
+  "resonance": "6.5",
+  "master": "5.0",
+  "sag": "0.15",
+  "negative_feedback": "0.45",
+  "preamp_stages": "4",
+  "tight": "7.5",
+  "bright_bypass": "1",
+  "power_scale": "1.0",
+  "scoop": "0",
+  "cut": "0",
+  "power_class": "AB",
+  "cf_comp": "0",
+  "bloom": "0"
+ },
+ "dir": "C:/Users/james/LEPP/data/amps/EVH_5150_50W_Red",
+ "pattern": "$^",
+ "settings": {
+  "EVH 5150 50 WATT RED - 236 pres 6 gain 1.nam": {
+   "GAIN": 1,
+   "LOW": 2,
+   "MID": 3,
+   "HIGH": 6,
+   "PRESENCE": 6,
+   "RESONANCE": 5
+  },
+  "EVH 5150 50 WATT RED - 236 pres 6 gain 2.nam": {
+   "GAIN": 2,
+   "LOW": 2,
+   "MID": 3,
+   "HIGH": 6,
+   "PRESENCE": 6,
+   "RESONANCE": 5
+  },
+  "EVH 5150 50 WATT RED - 236 pres 6 gain 3.nam": {
+   "GAIN": 3,
+   "LOW": 2,
+   "MID": 3,
+   "HIGH": 6,
+   "PRESENCE": 6,
+   "RESONANCE": 5
+  },
+  "EVH 5150 50 WATT RED - 236 pres 6 gain 4.nam": {
+   "GAIN": 4,
+   "LOW": 2,
+   "MID": 3,
+   "HIGH": 6,
+   "PRESENCE": 6,
+   "RESONANCE": 5
+  },
+  "EVH 5150 50 WATT RED - 236 pres 6 gain 5.nam": {
+   "GAIN": 5,
+   "LOW": 2,
+   "MID": 3,
+   "HIGH": 6,
+   "PRESENCE": 6,
+   "RESONANCE": 5
+  },
+  "EVH 5150 50 WATT RED - 236 pres 6 gain 6.nam": {
+   "GAIN": 6,
+   "LOW": 2,
+   "MID": 3,
+   "HIGH": 6,
+   "PRESENCE": 6,
+   "RESONANCE": 5
+  },
+  "EVH 5150 50 WATT RED - 236 pres 6 gain 7.nam": {
+   "GAIN": 7,
+   "LOW": 2,
+   "MID": 3,
+   "HIGH": 6,
+   "PRESENCE": 6,
+   "RESONANCE": 5
+  },
+  "EVH 5150 50 WATT RED - 416 pres 6 gain 1.nam": {
+   "GAIN": 1,
+   "LOW": 4,
+   "MID": 1,
+   "HIGH": 6,
+   "PRESENCE": 6,
+   "RESONANCE": 5
+  },
+  "EVH 5150 50 WATT RED - 416 pres 6 gain 2.nam": {
+   "GAIN": 2,
+   "LOW": 4,
+   "MID": 1,
+   "HIGH": 6,
+   "PRESENCE": 6,
+   "RESONANCE": 5
+  },
+  "EVH 5150 50 WATT RED - 416 pres 6 gain 3.nam": {
+   "GAIN": 3,
+   "LOW": 4,
+   "MID": 1,
+   "HIGH": 6,
+   "PRESENCE": 6,
+   "RESONANCE": 5
+  },
+  "EVH 5150 50 WATT RED - 416 pres 6 gain 4.nam": {
+   "GAIN": 4,
+   "LOW": 4,
+   "MID": 1,
+   "HIGH": 6,
+   "PRESENCE": 6,
+   "RESONANCE": 5
+  },
+  "EVH 5150 50 WATT RED - 416 pres 6 gain 5.nam": {
+   "GAIN": 5,
+   "LOW": 4,
+   "MID": 1,
+   "HIGH": 6,
+   "PRESENCE": 6,
+   "RESONANCE": 5
+  },
+  "EVH 5150 50 WATT RED - 416 pres 6 gain 6.nam": {
+   "GAIN": 6,
+   "LOW": 4,
+   "MID": 1,
+   "HIGH": 6,
+   "PRESENCE": 6,
+   "RESONANCE": 5
+  },
+  "EVH 5150 50 WATT RED - 416 pres 6 gain 7.nam": {
+   "GAIN": 7,
+   "LOW": 4,
+   "MID": 1,
+   "HIGH": 6,
+   "PRESENCE": 6,
+   "RESONANCE": 5
+  },
+  "EVH 5150 50 WATT RED - 467 gain 1.nam": {
+   "GAIN": 1,
+   "LOW": 4,
+   "MID": 6,
+   "HIGH": 7,
+   "PRESENCE": 5,
+   "RESONANCE": 5
+  },
+  "EVH 5150 50 WATT RED - 467 gain 2.nam": {
+   "GAIN": 2,
+   "LOW": 4,
+   "MID": 6,
+   "HIGH": 7,
+   "PRESENCE": 5,
+   "RESONANCE": 5
+  },
+  "EVH 5150 50 WATT RED - 467 gain 3.nam": {
+   "GAIN": 3,
+   "LOW": 4,
+   "MID": 6,
+   "HIGH": 7,
+   "PRESENCE": 5,
+   "RESONANCE": 5
+  },
+  "EVH 5150 50 WATT RED - 467 gain 4.nam": {
+   "GAIN": 4,
+   "LOW": 4,
+   "MID": 6,
+   "HIGH": 7,
+   "PRESENCE": 5,
+   "RESONANCE": 5
+  },
+  "EVH 5150 50 WATT RED - 467 gain 5.nam": {
+   "GAIN": 5,
+   "LOW": 4,
+   "MID": 6,
+   "HIGH": 7,
+   "PRESENCE": 5,
+   "RESONANCE": 5
+  },
+  "EVH 5150 50 WATT RED - 467 gain 6.nam": {
+   "GAIN": 6,
+   "LOW": 4,
+   "MID": 6,
+   "HIGH": 7,
+   "PRESENCE": 5,
+   "RESONANCE": 5
+  },
+  "EVH 5150 50 WATT RED - 467 gain 7.nam": {
+   "GAIN": 7,
+   "LOW": 4,
+   "MID": 6,
+   "HIGH": 7,
+   "PRESENCE": 5,
+   "RESONANCE": 5
+  },
+  "EVH 5150 50 WATT RED - 555 pres 6 gain 1.nam": {
+   "GAIN": 1,
+   "LOW": 5,
+   "MID": 5,
+   "HIGH": 5,
+   "PRESENCE": 6,
+   "RESONANCE": 5
+  },
+  "EVH 5150 50 WATT RED - 555 pres 6 gain 2.nam": {
+   "GAIN": 2,
+   "LOW": 5,
+   "MID": 5,
+   "HIGH": 5,
+   "PRESENCE": 6,
+   "RESONANCE": 5
+  },
+  "EVH 5150 50 WATT RED - 555 pres 6 gain 3.nam": {
+   "GAIN": 3,
+   "LOW": 5,
+   "MID": 5,
+   "HIGH": 5,
+   "PRESENCE": 6,
+   "RESONANCE": 5
+  },
+  "EVH 5150 50 WATT RED - 555 pres 6 gain 4.nam": {
+   "GAIN": 4,
+   "LOW": 5,
+   "MID": 5,
+   "HIGH": 5,
+   "PRESENCE": 6,
+   "RESONANCE": 5
+  },
+  "EVH 5150 50 WATT RED - 555 pres 6 gain 5.nam": {
+   "GAIN": 5,
+   "LOW": 5,
+   "MID": 5,
+   "HIGH": 5,
+   "PRESENCE": 6,
+   "RESONANCE": 5
+  },
+  "EVH 5150 50 WATT RED - 555 pres 6 gain 6.nam": {
+   "GAIN": 6,
+   "LOW": 5,
+   "MID": 5,
+   "HIGH": 5,
+   "PRESENCE": 6,
+   "RESONANCE": 5
+  },
+  "EVH 5150 50 WATT RED - 555 pres 6 gain 7.nam": {
+   "GAIN": 7,
+   "LOW": 5,
+   "MID": 5,
+   "HIGH": 5,
+   "PRESENCE": 6,
+   "RESONANCE": 5
+  },
+  "EVH 5150 50 WATT RED - 646 pres 7 res 8 gain 1.nam": {
+   "GAIN": 1,
+   "LOW": 6,
+   "MID": 4,
+   "HIGH": 6,
+   "PRESENCE": 7,
+   "RESONANCE": 8
+  },
+  "EVH 5150 50 WATT RED - 646 pres 7 res 8 gain 2.nam": {
+   "GAIN": 2,
+   "LOW": 6,
+   "MID": 4,
+   "HIGH": 6,
+   "PRESENCE": 7,
+   "RESONANCE": 8
+  },
+  "EVH 5150 50 WATT RED - 646 pres 7 res 8 gain 3.nam": {
+   "GAIN": 3,
+   "LOW": 6,
+   "MID": 4,
+   "HIGH": 6,
+   "PRESENCE": 7,
+   "RESONANCE": 8
+  },
+  "EVH 5150 50 WATT RED - 646 pres 7 res 8 gain 4.nam": {
+   "GAIN": 4,
+   "LOW": 6,
+   "MID": 4,
+   "HIGH": 6,
+   "PRESENCE": 7,
+   "RESONANCE": 8
+  },
+  "EVH 5150 50 WATT RED - 646 pres 7 res 8 gain 5.nam": {
+   "GAIN": 5,
+   "LOW": 6,
+   "MID": 4,
+   "HIGH": 6,
+   "PRESENCE": 7,
+   "RESONANCE": 8
+  },
+  "EVH 5150 50 WATT RED - 646 pres 7 res 8 gain 6.nam": {
+   "GAIN": 6,
+   "LOW": 6,
+   "MID": 4,
+   "HIGH": 6,
+   "PRESENCE": 7,
+   "RESONANCE": 8
+  },
+  "EVH 5150 50 WATT RED - 646 pres 7 res 8 gain 7.nam": {
+   "GAIN": 7,
+   "LOW": 6,
+   "MID": 4,
+   "HIGH": 6,
+   "PRESENCE": 7,
+   "RESONANCE": 8
+  },
+  "EVH 5150 50 WATT RED - 666 gain 1.nam": {
+   "GAIN": 1,
+   "LOW": 6,
+   "MID": 6,
+   "HIGH": 6,
+   "PRESENCE": 5,
+   "RESONANCE": 5
+  },
+  "EVH 5150 50 WATT RED - 666 gain 2.nam": {
+   "GAIN": 2,
+   "LOW": 6,
+   "MID": 6,
+   "HIGH": 6,
+   "PRESENCE": 5,
+   "RESONANCE": 5
+  },
+  "EVH 5150 50 WATT RED - 666 gain 3.nam": {
+   "GAIN": 3,
+   "LOW": 6,
+   "MID": 6,
+   "HIGH": 6,
+   "PRESENCE": 5,
+   "RESONANCE": 5
+  },
+  "EVH 5150 50 WATT RED - 666 gain 4.nam": {
+   "GAIN": 4,
+   "LOW": 6,
+   "MID": 6,
+   "HIGH": 6,
+   "PRESENCE": 5,
+   "RESONANCE": 5
+  },
+  "EVH 5150 50 WATT RED - 666 gain 5.nam": {
+   "GAIN": 5,
+   "LOW": 6,
+   "MID": 6,
+   "HIGH": 6,
+   "PRESENCE": 5,
+   "RESONANCE": 5
+  },
+  "EVH 5150 50 WATT RED - 666 gain 6.nam": {
+   "GAIN": 6,
+   "LOW": 6,
+   "MID": 6,
+   "HIGH": 6,
+   "PRESENCE": 5,
+   "RESONANCE": 5
+  },
+  "EVH 5150 50 WATT RED - 666 gain 7.nam": {
+   "GAIN": 7,
+   "LOW": 6,
+   "MID": 6,
+   "HIGH": 6,
+   "PRESENCE": 5,
+   "RESONANCE": 5
+  }
+ },
+ "knobs": {
+  "GAIN": "drive",
+  "LOW": "bass",
+  "MID": "mid",
+  "HIGH": "treble",
+  "PRESENCE": "presence",
+  "RESONANCE": "resonance"
+ },
+ "fixed": {
+  "cf_comp": 0,
+  "bloom": 0,
+  "cut": 0.0
+ },
+ "train": [
+  "EVH 5150 50 WATT RED - 236 pres 6 gain 1.nam",
+  "EVH 5150 50 WATT RED - 236 pres 6 gain 3.nam",
+  "EVH 5150 50 WATT RED - 236 pres 6 gain 5.nam",
+  "EVH 5150 50 WATT RED - 236 pres 6 gain 7.nam",
+  "EVH 5150 50 WATT RED - 416 pres 6 gain 1.nam",
+  "EVH 5150 50 WATT RED - 416 pres 6 gain 3.nam",
+  "EVH 5150 50 WATT RED - 416 pres 6 gain 5.nam",
+  "EVH 5150 50 WATT RED - 416 pres 6 gain 7.nam",
+  "EVH 5150 50 WATT RED - 467 gain 1.nam",
+  "EVH 5150 50 WATT RED - 467 gain 5.nam",
+  "EVH 5150 50 WATT RED - 467 gain 7.nam",
+  "EVH 5150 50 WATT RED - 555 pres 6 gain 1.nam",
+  "EVH 5150 50 WATT RED - 555 pres 6 gain 3.nam",
+  "EVH 5150 50 WATT RED - 555 pres 6 gain 5.nam",
+  "EVH 5150 50 WATT RED - 555 pres 6 gain 7.nam",
+  "EVH 5150 50 WATT RED - 646 pres 7 res 8 gain 1.nam",
+  "EVH 5150 50 WATT RED - 646 pres 7 res 8 gain 3.nam",
+  "EVH 5150 50 WATT RED - 646 pres 7 res 8 gain 5.nam",
+  "EVH 5150 50 WATT RED - 666 gain 1.nam",
+  "EVH 5150 50 WATT RED - 666 gain 3.nam",
+  "EVH 5150 50 WATT RED - 666 gain 7.nam"
+ ],
+ "holdout": [
+  "EVH 5150 50 WATT RED - 236 pres 6 gain 2.nam",
+  "EVH 5150 50 WATT RED - 416 pres 6 gain 6.nam",
+  "EVH 5150 50 WATT RED - 467 gain 3.nam",
+  "EVH 5150 50 WATT RED - 555 pres 6 gain 4.nam",
+  "EVH 5150 50 WATT RED - 646 pres 7 res 8 gain 7.nam",
+  "EVH 5150 50 WATT RED - 666 gain 5.nam"
+ ],
+ "start": {
+  "GAIN": 3,
+  "LOW": 5,
+  "MID": 5,
+  "HIGH": 5,
+  "PRESENCE": 5,
+  "RESONANCE": 5
+ },
+ "panel": [
+  "GAIN",
+  "LOW",
+  "MID",
+  "HIGH",
+  "PRESENCE",
+  "RESONANCE"
+ ],
+ "wide": [
+  "HIGH",
+  "MID",
+  "RESONANCE",
+  "LOW"
+ ]
+}

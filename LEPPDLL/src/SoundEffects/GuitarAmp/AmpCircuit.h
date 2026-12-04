@@ -19,7 +19,7 @@
 #include <cmath>
 #include <cstring>
 #include <vector>
-#include <immintrin.h>
+#include "../SimdCompat.h"   // AVX2 intrinsics; a plain lane-by-lane stand-in when built without AVX2
 
 namespace pedals {
 
@@ -53,6 +53,10 @@ struct NlDk {
     std::vector<Res> res; std::vector<Cap> cap; std::vector<Bjt> bjt; std::vector<Dio> dio;
     int nU = 0, out = 1; double Vcc = 9.0, Vt = 25.5e-3, T = 1.0 / 48000.0;
     int nS = 0, nP = 0; int iters = 16; double tol = 3e-5, pred = 1.0;
+    // Newton converges quadratically: a step of d volts leaves an error of about d^2 / Vt (the junction's own curvature). So once a step
+    // is under sqrt(tol Vt), the step after it would be under tol anyway: stop there instead of taking it only to confirm. quadStop = false
+    // keeps the old rule (step until a step itself is under tol), for the audit.
+    bool quadStop = true; double quadK = 1.0 / 25.5e-3;
 
     void clear() { res.clear(); cap.clear(); bjt.clear(); dio.clear(); }
     void resistor(int a, int b, double R) { res.push_back({ a, b, 1.0 / std::max(R, 1e-3) }); }
@@ -174,20 +178,48 @@ struct NlDk {
 
     // ---- one sample: u in volts, the output node's voltage in volts
     inline double tick(double u) {
-        double p[NP], v[NP] = {}, i[NP] = {}, di[NP] = {};
-        for (int j = 0; j < NP; ++j) p[j] = Pu[j] * u + Pc[j];
-        for (int e = 0; e < NS; ++e) { const double he = h[e]; for (int j = 0; j < NP; ++j) p[j] += PhT[e][j] * he; }
+        // Loops run over the circuit's own sizes (nP ports, nS capacitors), not the compile-time maxima: the padding rows are
+        // exactly zero, so skipping them leaves every used value bit-identical (pedal_audit circhash) and saves the zero work.
+        // the products run four lanes at a time over the padded rows (the padding is exactly zero: the same sums, element by element, in the same order)
+        alignas(32) double p[NP], v[NP] = {}, i[NP] = {}, di[NP] = {};
+        const int nP4 = (nP + 3) & ~3, nS4 = (nS + 3) & ~3;
+        { const __m256d uu = _mm256_set1_pd(u);
+          for (int j = 0; j < nP4; j += 4) _mm256_store_pd(p + j, _mm256_fmadd_pd(_mm256_loadu_pd(Pu + j), uu, _mm256_loadu_pd(Pc + j)));
+          if (nP4 <= 8) {   // the sums stay in registers (two chains, even and odd capacitors, so each multiply-add need not wait for the one before)
+              __m256d a0 = _mm256_load_pd(p), a1 = _mm256_load_pd(p + 4), b0 = _mm256_setzero_pd(), b1 = b0; int e = 0;
+              for (; e + 1 < nS; e += 2) { const __m256d h0 = _mm256_set1_pd(h[e]), h1 = _mm256_set1_pd(h[e + 1]);
+                  a0 = _mm256_fmadd_pd(_mm256_loadu_pd(&PhT[e][0]), h0, a0); a1 = _mm256_fmadd_pd(_mm256_loadu_pd(&PhT[e][4]), h0, a1);
+                  b0 = _mm256_fmadd_pd(_mm256_loadu_pd(&PhT[e + 1][0]), h1, b0); b1 = _mm256_fmadd_pd(_mm256_loadu_pd(&PhT[e + 1][4]), h1, b1); }
+              if (e < nS) { const __m256d h0 = _mm256_set1_pd(h[e]); a0 = _mm256_fmadd_pd(_mm256_loadu_pd(&PhT[e][0]), h0, a0); a1 = _mm256_fmadd_pd(_mm256_loadu_pd(&PhT[e][4]), h0, a1); }
+              _mm256_store_pd(p, _mm256_add_pd(a0, b0)); _mm256_store_pd(p + 4, _mm256_add_pd(a1, b1));
+          } else for (int e = 0; e < nS; ++e) { const __m256d he = _mm256_set1_pd(h[e]); for (int j = 0; j < nP4; j += 4) _mm256_store_pd(p + j, _mm256_fmadd_pd(_mm256_loadu_pd(&PhT[e][j]), he, _mm256_load_pd(p + j))); } }
         for (int j = 0; j < nP; ++j) v[j] = limit(j, vPrev[j] + pred * (vPrev[j] - vPrev2[j]), vPrev[j]);   // start: linear extrapolation (limited the same way)
-        double last = 1.0; int used = 0; for (; used < iters && last >= tol; ++used) { ++nIter; last = newton(v, p, i, di); }
+        double last = 1.0; int used = 0;
+        for (; used < iters && last >= tol; ++used) { ++nIter; last = newton(v, p, i, di); if (quadStop && last * last * quadK < tol) { last = 0.5 * tol; ++used; break; } }
         ++hist[used > 64 ? 64 : used];
         ++nTick;
         if (last < 1e-4) { for (int j = 0; j < nP; ++j) i[j] += di[j] * (v[j] - vOld[j]); }   // converged: the current at the final voltage by the slope (the error is second order in a step under 1e-4 V)
         else evalPorts(v, i, di);
-        double xv[NS]; for (int k = 0; k < NS; ++k) xv[k] = Xu[k] * u + Xc[k];
-        for (int e = 0; e < NS; ++e) { const double he = h[e]; for (int k = 0; k < NS; ++k) xv[k] += XhT[e][k] * he; }
-        for (int j = 0; j < nP; ++j) { const double ij = i[j]; for (int k = 0; k < NS; ++k) xv[k] += XiT[j][k] * ij; }
-        double vo = Ou * u + Oc; for (int e = 0; e < NS; ++e) vo += Oh[e] * h[e]; for (int j = 0; j < nP; ++j) vo += Oi[j] * i[j];
-        for (int k = 0; k < NS; ++k) { const double nh = -h[k] - 2.0 * G[k] * xv[k]; h[k] = std::fabs(nh) < 1e-30 ? 0.0 : nh; }
+        alignas(32) double xv[NS];
+        { const __m256d uu = _mm256_set1_pd(u);
+          for (int k = 0; k < NS; k += 4) _mm256_store_pd(xv + k, _mm256_fmadd_pd(_mm256_loadu_pd(Xu + k), uu, _mm256_loadu_pd(Xc + k)));
+          // all 16 lanes in four registers (the rows are padded with zeros to NS), two chains: the capacitors' terms and the ports' terms
+          __m256d a0 = _mm256_load_pd(xv), a1 = _mm256_load_pd(xv + 4), a2 = _mm256_load_pd(xv + 8), a3 = _mm256_load_pd(xv + 12);
+          __m256d b0 = _mm256_setzero_pd(), b1 = b0, b2 = b0, b3 = b0;
+          for (int e = 0; e < nS; ++e) { const __m256d he = _mm256_set1_pd(h[e]); const double* r = XhT[e];
+              a0 = _mm256_fmadd_pd(_mm256_loadu_pd(r), he, a0); a1 = _mm256_fmadd_pd(_mm256_loadu_pd(r + 4), he, a1); a2 = _mm256_fmadd_pd(_mm256_loadu_pd(r + 8), he, a2); a3 = _mm256_fmadd_pd(_mm256_loadu_pd(r + 12), he, a3); }
+          for (int j = 0; j < nP; ++j) { const __m256d ij = _mm256_set1_pd(i[j]); const double* r = XiT[j];
+              b0 = _mm256_fmadd_pd(_mm256_loadu_pd(r), ij, b0); b1 = _mm256_fmadd_pd(_mm256_loadu_pd(r + 4), ij, b1); b2 = _mm256_fmadd_pd(_mm256_loadu_pd(r + 8), ij, b2); b3 = _mm256_fmadd_pd(_mm256_loadu_pd(r + 12), ij, b3); }
+          _mm256_store_pd(xv, _mm256_add_pd(a0, b0)); _mm256_store_pd(xv + 4, _mm256_add_pd(a1, b1)); _mm256_store_pd(xv + 8, _mm256_add_pd(a2, b2)); _mm256_store_pd(xv + 12, _mm256_add_pd(a3, b3)); }
+        double vo;
+        {   __m256d acc = _mm256_setzero_pd();
+            for (int e = 0; e < nS4; e += 4) acc = _mm256_fmadd_pd(_mm256_loadu_pd(Oh + e), _mm256_loadu_pd(h + e), acc);
+            for (int j = 0; j < nP4; j += 4) acc = _mm256_fmadd_pd(_mm256_loadu_pd(Oi + j), _mm256_loadu_pd(i + j), acc);
+            const __m128d s2 = _mm_add_pd(_mm256_castpd256_pd128(acc), _mm256_extractf128_pd(acc, 1)); vo = Ou * u + Oc + _mm_cvtsd_f64(_mm_add_sd(s2, _mm_unpackhi_pd(s2, s2)));
+            const __m256d two = _mm256_set1_pd(2.0), tiny = _mm256_set1_pd(1e-30), sgn = _mm256_set1_pd(-0.0);
+            for (int k = 0; k < nS4; k += 4) {   // the capacitors' history: h' = -h - 2 G x (a denormal-sized value flushed to 0)
+                const __m256d nh = _mm256_fnmadd_pd(_mm256_mul_pd(two, _mm256_loadu_pd(G + k)), _mm256_load_pd(xv + k), _mm256_xor_pd(_mm256_loadu_pd(h + k), sgn));
+                _mm256_storeu_pd(h + k, _mm256_and_pd(nh, _mm256_cmp_pd(_mm256_andnot_pd(sgn, nh), tiny, _CMP_GE_OQ))); } }
         for (int j = 0; j < nP; ++j) { vPrev2[j] = vPrev[j]; vPrev[j] = v[j]; }
         return vo;
     }
@@ -195,8 +227,24 @@ struct NlDk {
     inline double newton(double* v, const double* p, double* i, double* di) {
         for (int j = 0; j < nP; ++j) vOld[j] = v[j];
         evalPorts(v, i, di);
-        double A[NP][NP + 1]; for (int r = 0; r < nP; ++r) { double f = v[r] - p[r]; for (int c = 0; c < nP; ++c) { f += K[r][c] * i[c]; A[r][c] = K[r][c] * di[c] + (r == c ? 1.0 : 0.0); } A[r][nP] = -f; }
         double rd[NP];   // A = I + K D is diagonally dominant for these circuits (K D has a small norm against the junction conductances): no row exchange, the pivots are checked
+        if (nP <= 7) {   // up to 7 ports: a row and its right-hand side are two AVX vectors (8 lanes); built and eliminated a row at a time
+            alignas(32) double A[8][8]; const __m256d i0 = _mm256_loadu_pd(i), i1 = _mm256_loadu_pd(i + 4), d0 = _mm256_loadu_pd(di), d1 = _mm256_loadu_pd(di + 4);
+            for (int r = 0; r < nP; ++r) {   // K is padded with zeros past nP, so lane nP..7 start at 0
+                const __m256d k0 = _mm256_loadu_pd(&K[r][0]), k1 = _mm256_loadu_pd(&K[r][4]);
+                __m256d a0 = _mm256_mul_pd(k0, d0), a1 = _mm256_mul_pd(k1, d1);
+                const __m256d s = _mm256_fmadd_pd(k0, i0, _mm256_mul_pd(k1, i1)); const __m128d s2 = _mm_add_pd(_mm256_castpd256_pd128(s), _mm256_extractf128_pd(s, 1));
+                const double f = v[r] - p[r] + _mm_cvtsd_f64(_mm_add_sd(s2, _mm_unpackhi_pd(s2, s2)));
+                _mm256_store_pd(&A[r][0], a0); _mm256_store_pd(&A[r][4], a1); A[r][r] += 1.0; A[r][nP] = -f; }
+            for (int c = 0; c < nP; ++c) { if (std::fabs(A[c][c]) < 1e-14) A[c][c] = 1e-14; const double d = 1.0 / A[c][c]; rd[c] = d;
+                const __m256d c0 = _mm256_load_pd(&A[c][0]), c1 = _mm256_load_pd(&A[c][4]);
+                for (int r = c + 1; r < nP; ++r) { const __m256d m = _mm256_set1_pd(A[r][c] * d);   // (the columns up to c are not read again)
+                    _mm256_store_pd(&A[r][0], _mm256_fnmadd_pd(m, c0, _mm256_load_pd(&A[r][0]))); _mm256_store_pd(&A[r][4], _mm256_fnmadd_pd(m, c1, _mm256_load_pd(&A[r][4]))); } }
+            double dv[NP]; for (int r = nP - 1; r >= 0; --r) { double s = A[r][nP]; for (int c = r + 1; c < nP; ++c) s -= A[r][c] * dv[c]; dv[r] = s * rd[r]; }
+            double mx = 0; for (int j = 0; j < nP; ++j) { const double vn = limit(j, v[j] + dv[j], v[j]); mx = std::max(mx, std::fabs(vn - v[j])); v[j] = vn; }
+            return mx;
+        }
+        double A[NP][NP + 1]; for (int r = 0; r < nP; ++r) { double f = v[r] - p[r]; for (int c = 0; c < nP; ++c) { f += K[r][c] * i[c]; A[r][c] = K[r][c] * di[c] + (r == c ? 1.0 : 0.0); } A[r][nP] = -f; }
         for (int c = 0; c < nP; ++c) { if (std::fabs(A[c][c]) < 1e-14) A[c][c] = 1e-14; const double d = 1.0 / A[c][c]; rd[c] = d; for (int r = c + 1; r < nP; ++r) { const double m = A[r][c] * d; for (int k = c + 1; k <= nP; ++k) A[r][k] -= m * A[c][k]; } }
         double dv[NP]; for (int r = nP - 1; r >= 0; --r) { double s = A[r][nP]; for (int c = r + 1; c < nP; ++c) s -= A[r][c] * dv[c]; dv[r] = s * rd[r]; }
         double mx = 0; for (int j = 0; j < nP; ++j) { const double vn = limit(j, v[j] + dv[j], v[j]); mx = std::max(mx, std::fabs(vn - v[j])); v[j] = vn; }

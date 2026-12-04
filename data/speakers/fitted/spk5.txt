@@ -1,0 +1,30 @@
+# fitted by amp_bench fitspeaker from C:/Users/james/LEPP/data/speakers/curves/G12H_150_REDBACK.csv: error 0.32 dB RMS (50 Hz - 10 kHz)
+fs 112.17
+res -3.000 0.529
+lp 5613.8
+peak 6562.6 -14.968 4.272
+peak 2416.8 9.783 0.775
+peak 1337.8 -8.631 2.803
+peak 2526.5 -3.525 4.529
+peak 9336.3 -2.485 11.337
+peak 4471.8 -2.864 3.374
+peak 1103.8 -3.516 5.313
+peak 657.5 1.788 0.920
+peak 6522.9 2.686 14.905
+peak 1524.3 1.502 8.262
+peak 5565.3 1.817 8.300
+peak 2230.8 1.822 7.620
+peak 213.9 2.301 1.427
+peak 9978.9 4.167 3.114
+peak 363.4 -1.007 5.755
+peak 872.8 -0.689 7.205
+peak 1676.6 -0.657 16.000
+peak 8930.5 -2.167 13.602
+peak 6320.2 -1.044 13.508
+peak 745.4 0.981 5.249
+peak 3142.5 0.883 4.674
+peak 7983.9 1.002 9.412
+peak 3430.7 -0.850 15.651
+peak 827.7 0.821 16.000
+zfs 75   # the published Fs (Celestion guitar brochure 2024)
+# source curve: Celestion G12H-150 Redback, digitised by tests/tools/digitize_celestion.py

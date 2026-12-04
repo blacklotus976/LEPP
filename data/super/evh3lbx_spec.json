@@ -1,0 +1,439 @@
+{
+ "name": "EVH 5150 III LBX-S (red)",
+ "base": {
+  "amp_model": "hi_gain",
+  "tone_model": "modern",
+  "tube_type": "0",
+  "power_mode": "0",
+  "rectifier": "0",
+  "drive": "6.0",
+  "bass": "5.0",
+  "mid": "5.5",
+  "treble": "6.0",
+  "presence": "5.5",
+  "resonance": "6.5",
+  "master": "5.0",
+  "sag": "0.15",
+  "negative_feedback": "0.45",
+  "preamp_stages": "4",
+  "tight": "7.5",
+  "bright_bypass": "1",
+  "power_scale": "1.0",
+  "scoop": "0",
+  "cut": "0",
+  "power_class": "AB",
+  "cf_comp": "0",
+  "bloom": "0"
+ },
+ "dir": "C:/Users/james/LEPP/data/amps/EVH_5150III_LBX-S",
+ "pattern": "$^",
+ "settings": {
+  "EVH 5150 III LBX-S - Red - Gain 4 BMT 486 Pres 5 Reso 4.nam": {
+   "GAIN": 4.0,
+   "LOW": 4.0,
+   "MID": 8.0,
+   "HIGH": 6.0,
+   "PRESENCE": 5.0,
+   "RESONANCE": 4.0
+  },
+  "EVH 5150 III LBX-S - Red - Gain 4 BMT 486 Pres 6 Reso 4.nam": {
+   "GAIN": 4.0,
+   "LOW": 4.0,
+   "MID": 8.0,
+   "HIGH": 6.0,
+   "PRESENCE": 6.0,
+   "RESONANCE": 4.0
+  },
+  "EVH 5150 III LBX-S - Red - Gain 4 BMT 486 Pres 6 Reso 5.nam": {
+   "GAIN": 4.0,
+   "LOW": 4.0,
+   "MID": 8.0,
+   "HIGH": 6.0,
+   "PRESENCE": 6.0,
+   "RESONANCE": 5.0
+  },
+  "EVH 5150 III LBX-S - Red - Gain 4 BMT 486 Pres 7 Reso 4.nam": {
+   "GAIN": 4.0,
+   "LOW": 4.0,
+   "MID": 8.0,
+   "HIGH": 6.0,
+   "PRESENCE": 7.0,
+   "RESONANCE": 4.0
+  },
+  "EVH 5150 III LBX-S - Red - Gain 4 BMT 487 Pres 5 Reso 4.nam": {
+   "GAIN": 4.0,
+   "LOW": 4.0,
+   "MID": 8.0,
+   "HIGH": 7.0,
+   "PRESENCE": 5.0,
+   "RESONANCE": 4.0
+  },
+  "EVH 5150 III LBX-S - Red - Gain 4 BMT 487 Pres 6 Reso 4.nam": {
+   "GAIN": 4.0,
+   "LOW": 4.0,
+   "MID": 8.0,
+   "HIGH": 7.0,
+   "PRESENCE": 6.0,
+   "RESONANCE": 4.0
+  },
+  "EVH 5150 III LBX-S - Red - Gain 4 BMT 487 Pres 7 Reso 4.nam": {
+   "GAIN": 4.0,
+   "LOW": 4.0,
+   "MID": 8.0,
+   "HIGH": 7.0,
+   "PRESENCE": 7.0,
+   "RESONANCE": 4.0
+  },
+  "EVH 5150 III LBX-S - Red - Gain 4 BMT 488 Pres 5 Reso 4.nam": {
+   "GAIN": 4.0,
+   "LOW": 4.0,
+   "MID": 8.0,
+   "HIGH": 8.0,
+   "PRESENCE": 5.0,
+   "RESONANCE": 4.0
+  },
+  "EVH 5150 III LBX-S - Red - Gain 4 BMT 488 Pres 6 Reso 4.nam": {
+   "GAIN": 4.0,
+   "LOW": 4.0,
+   "MID": 8.0,
+   "HIGH": 8.0,
+   "PRESENCE": 6.0,
+   "RESONANCE": 4.0
+  },
+  "EVH 5150 III LBX-S - Red - Gain 4 BMT 488 Pres 7 Reso 4.nam": {
+   "GAIN": 4.0,
+   "LOW": 4.0,
+   "MID": 8.0,
+   "HIGH": 8.0,
+   "PRESENCE": 7.0,
+   "RESONANCE": 4.0
+  },
+  "EVH 5150 III LBX-S - Red - Gain 4 BMT 496 Pres 5 Reso 4.nam": {
+   "GAIN": 4.0,
+   "LOW": 4.0,
+   "MID": 9.0,
+   "HIGH": 6.0,
+   "PRESENCE": 5.0,
+   "RESONANCE": 4.0
+  },
+  "EVH 5150 III LBX-S - Red - Gain 4 BMT 496 Pres 6 Reso 4.nam": {
+   "GAIN": 4.0,
+   "LOW": 4.0,
+   "MID": 9.0,
+   "HIGH": 6.0,
+   "PRESENCE": 6.0,
+   "RESONANCE": 4.0
+  },
+  "EVH 5150 III LBX-S - Red - Gain 4 BMT 496 Pres 7 Reso 4.nam": {
+   "GAIN": 4.0,
+   "LOW": 4.0,
+   "MID": 9.0,
+   "HIGH": 6.0,
+   "PRESENCE": 7.0,
+   "RESONANCE": 4.0
+  },
+  "EVH 5150 III LBX-S - Red - Gain 4 BMT 497 Pres 5 Reso 4.nam": {
+   "GAIN": 4.0,
+   "LOW": 4.0,
+   "MID": 9.0,
+   "HIGH": 7.0,
+   "PRESENCE": 5.0,
+   "RESONANCE": 4.0
+  },
+  "EVH 5150 III LBX-S - Red - Gain 4 BMT 497 Pres 6 Reso 4.nam": {
+   "GAIN": 4.0,
+   "LOW": 4.0,
+   "MID": 9.0,
+   "HIGH": 7.0,
+   "PRESENCE": 6.0,
+   "RESONANCE": 4.0
+  },
+  "EVH 5150 III LBX-S - Red - Gain 4 BMT 497 Pres 7 Reso 4.nam": {
+   "GAIN": 4.0,
+   "LOW": 4.0,
+   "MID": 9.0,
+   "HIGH": 7.0,
+   "PRESENCE": 7.0,
+   "RESONANCE": 4.0
+  },
+  "EVH 5150 III LBX-S - Red - Gain 4 BMT 498 Pres 5 Reso 4.nam": {
+   "GAIN": 4.0,
+   "LOW": 4.0,
+   "MID": 9.0,
+   "HIGH": 8.0,
+   "PRESENCE": 5.0,
+   "RESONANCE": 4.0
+  },
+  "EVH 5150 III LBX-S - Red - Gain 4 BMT 498 Pres 6 Reso 4.nam": {
+   "GAIN": 4.0,
+   "LOW": 4.0,
+   "MID": 9.0,
+   "HIGH": 8.0,
+   "PRESENCE": 6.0,
+   "RESONANCE": 4.0
+  },
+  "EVH 5150 III LBX-S - Red - Gain 4 BMT 498 Pres 7 Reso 4.nam": {
+   "GAIN": 4.0,
+   "LOW": 4.0,
+   "MID": 9.0,
+   "HIGH": 8.0,
+   "PRESENCE": 7.0,
+   "RESONANCE": 4.0
+  },
+  "EVH 5150 III LBX-S - Red - Gain 4 BMT 586 Pres 5 Reso 4.nam": {
+   "GAIN": 4.0,
+   "LOW": 5.0,
+   "MID": 8.0,
+   "HIGH": 6.0,
+   "PRESENCE": 5.0,
+   "RESONANCE": 4.0
+  },
+  "EVH 5150 III LBX-S - Red - Gain 4 BMT 586 Pres 6 Reso 4.nam": {
+   "GAIN": 4.0,
+   "LOW": 5.0,
+   "MID": 8.0,
+   "HIGH": 6.0,
+   "PRESENCE": 6.0,
+   "RESONANCE": 4.0
+  },
+  "EVH 5150 III LBX-S - Red - Gain 4 BMT 586 Pres 6 Reso 5.nam": {
+   "GAIN": 4.0,
+   "LOW": 5.0,
+   "MID": 8.0,
+   "HIGH": 6.0,
+   "PRESENCE": 6.0,
+   "RESONANCE": 5.0
+  },
+  "EVH 5150 III LBX-S - Red - Gain 4 BMT 586 Pres 7 Reso 4.nam": {
+   "GAIN": 4.0,
+   "LOW": 5.0,
+   "MID": 8.0,
+   "HIGH": 6.0,
+   "PRESENCE": 7.0,
+   "RESONANCE": 4.0
+  },
+  "EVH 5150 III LBX-S - Red - Gain 4 BMT 587 Pres 5 Reso 4.nam": {
+   "GAIN": 4.0,
+   "LOW": 5.0,
+   "MID": 8.0,
+   "HIGH": 7.0,
+   "PRESENCE": 5.0,
+   "RESONANCE": 4.0
+  },
+  "EVH 5150 III LBX-S - Red - Gain 4 BMT 587 Pres 6 Reso 4.nam": {
+   "GAIN": 4.0,
+   "LOW": 5.0,
+   "MID": 8.0,
+   "HIGH": 7.0,
+   "PRESENCE": 6.0,
+   "RESONANCE": 4.0
+  },
+  "EVH 5150 III LBX-S - Red - Gain 4 BMT 587 Pres 7 Reso 4.nam": {
+   "GAIN": 4.0,
+   "LOW": 5.0,
+   "MID": 8.0,
+   "HIGH": 7.0,
+   "PRESENCE": 7.0,
+   "RESONANCE": 4.0
+  },
+  "EVH 5150 III LBX-S - Red - Gain 4 BMT 588 Pres 5 Reso 4.nam": {
+   "GAIN": 4.0,
+   "LOW": 5.0,
+   "MID": 8.0,
+   "HIGH": 8.0,
+   "PRESENCE": 5.0,
+   "RESONANCE": 4.0
+  },
+  "EVH 5150 III LBX-S - Red - Gain 4 BMT 588 Pres 6 Reso 4.nam": {
+   "GAIN": 4.0,
+   "LOW": 5.0,
+   "MID": 8.0,
+   "HIGH": 8.0,
+   "PRESENCE": 6.0,
+   "RESONANCE": 4.0
+  },
+  "EVH 5150 III LBX-S - Red - Gain 4 BMT 588 Pres 7 Reso 4.nam": {
+   "GAIN": 4.0,
+   "LOW": 5.0,
+   "MID": 8.0,
+   "HIGH": 8.0,
+   "PRESENCE": 7.0,
+   "RESONANCE": 4.0
+  },
+  "EVH 5150 III LBX-S - Red - Gain 4 BMT 596 Pres 5 Reso 4.nam": {
+   "GAIN": 4.0,
+   "LOW": 5.0,
+   "MID": 9.0,
+   "HIGH": 6.0,
+   "PRESENCE": 5.0,
+   "RESONANCE": 4.0
+  },
+  "EVH 5150 III LBX-S - Red - Gain 4 BMT 596 Pres 6 Reso 4.nam": {
+   "GAIN": 4.0,
+   "LOW": 5.0,
+   "MID": 9.0,
+   "HIGH": 6.0,
+   "PRESENCE": 6.0,
+   "RESONANCE": 4.0
+  },
+  "EVH 5150 III LBX-S - Red - Gain 4 BMT 596 Pres 7 Reso 4.nam": {
+   "GAIN": 4.0,
+   "LOW": 5.0,
+   "MID": 9.0,
+   "HIGH": 6.0,
+   "PRESENCE": 7.0,
+   "RESONANCE": 4.0
+  },
+  "EVH 5150 III LBX-S - Red - Gain 4 BMT 597 Pres 5 Reso 4.nam": {
+   "GAIN": 4.0,
+   "LOW": 5.0,
+   "MID": 9.0,
+   "HIGH": 7.0,
+   "PRESENCE": 5.0,
+   "RESONANCE": 4.0
+  },
+  "EVH 5150 III LBX-S - Red - Gain 4 BMT 597 Pres 6 Reso 4.nam": {
+   "GAIN": 4.0,
+   "LOW": 5.0,
+   "MID": 9.0,
+   "HIGH": 7.0,
+   "PRESENCE": 6.0,
+   "RESONANCE": 4.0
+  },
+  "EVH 5150 III LBX-S - Red - Gain 4 BMT 597 Pres 7 Reso 4.nam": {
+   "GAIN": 4.0,
+   "LOW": 5.0,
+   "MID": 9.0,
+   "HIGH": 7.0,
+   "PRESENCE": 7.0,
+   "RESONANCE": 4.0
+  },
+  "EVH 5150 III LBX-S - Red - Gain 4 BMT 598 Pres 5 Reso 4.nam": {
+   "GAIN": 4.0,
+   "LOW": 5.0,
+   "MID": 9.0,
+   "HIGH": 8.0,
+   "PRESENCE": 5.0,
+   "RESONANCE": 4.0
+  },
+  "EVH 5150 III LBX-S - Red - Gain 4 BMT 598 Pres 6 Reso 4.nam": {
+   "GAIN": 4.0,
+   "LOW": 5.0,
+   "MID": 9.0,
+   "HIGH": 8.0,
+   "PRESENCE": 6.0,
+   "RESONANCE": 4.0
+  },
+  "EVH 5150 III LBX-S - Red - Gain 4 BMT 598 Pres 7 Reso 4.nam": {
+   "GAIN": 4.0,
+   "LOW": 5.0,
+   "MID": 9.0,
+   "HIGH": 8.0,
+   "PRESENCE": 7.0,
+   "RESONANCE": 4.0
+  },
+  "EVH 5150 III LBX-S - Red - Gain 5 BMT 486 Pres 6 Reso 5.nam": {
+   "GAIN": 5.0,
+   "LOW": 4.0,
+   "MID": 8.0,
+   "HIGH": 6.0,
+   "PRESENCE": 6.0,
+   "RESONANCE": 5.0
+  },
+  "EVH 5150 III LBX-S - Red - Gain 5 BMT 586 Pres 5 Reso 6.nam": {
+   "GAIN": 5.0,
+   "LOW": 5.0,
+   "MID": 8.0,
+   "HIGH": 6.0,
+   "PRESENCE": 5.0,
+   "RESONANCE": 6.0
+  },
+  "EVH 5150 III LBX-S - Red - Gain 5 BMT 586 Pres 6 Reso 5.nam": {
+   "GAIN": 5.0,
+   "LOW": 5.0,
+   "MID": 8.0,
+   "HIGH": 6.0,
+   "PRESENCE": 6.0,
+   "RESONANCE": 5.0
+  }
+ },
+ "knobs": {
+  "GAIN": "drive",
+  "LOW": "bass",
+  "MID": "mid",
+  "HIGH": "treble",
+  "PRESENCE": "presence",
+  "RESONANCE": "resonance"
+ },
+ "fixed": {
+  "cf_comp": 0,
+  "bloom": 0,
+  "cut": 0.0
+ },
+ "train": [
+  "EVH 5150 III LBX-S - Red - Gain 4 BMT 486 Pres 5 Reso 4.nam",
+  "EVH 5150 III LBX-S - Red - Gain 4 BMT 486 Pres 6 Reso 4.nam",
+  "EVH 5150 III LBX-S - Red - Gain 4 BMT 486 Pres 7 Reso 4.nam",
+  "EVH 5150 III LBX-S - Red - Gain 4 BMT 487 Pres 5 Reso 4.nam",
+  "EVH 5150 III LBX-S - Red - Gain 4 BMT 487 Pres 6 Reso 4.nam",
+  "EVH 5150 III LBX-S - Red - Gain 4 BMT 487 Pres 7 Reso 4.nam",
+  "EVH 5150 III LBX-S - Red - Gain 4 BMT 488 Pres 6 Reso 4.nam",
+  "EVH 5150 III LBX-S - Red - Gain 4 BMT 488 Pres 7 Reso 4.nam",
+  "EVH 5150 III LBX-S - Red - Gain 4 BMT 496 Pres 5 Reso 4.nam",
+  "EVH 5150 III LBX-S - Red - Gain 4 BMT 496 Pres 6 Reso 4.nam",
+  "EVH 5150 III LBX-S - Red - Gain 4 BMT 497 Pres 5 Reso 4.nam",
+  "EVH 5150 III LBX-S - Red - Gain 4 BMT 497 Pres 6 Reso 4.nam",
+  "EVH 5150 III LBX-S - Red - Gain 4 BMT 497 Pres 7 Reso 4.nam",
+  "EVH 5150 III LBX-S - Red - Gain 4 BMT 498 Pres 5 Reso 4.nam",
+  "EVH 5150 III LBX-S - Red - Gain 4 BMT 498 Pres 7 Reso 4.nam",
+  "EVH 5150 III LBX-S - Red - Gain 4 BMT 586 Pres 5 Reso 4.nam",
+  "EVH 5150 III LBX-S - Red - Gain 4 BMT 586 Pres 6 Reso 4.nam",
+  "EVH 5150 III LBX-S - Red - Gain 4 BMT 586 Pres 6 Reso 5.nam",
+  "EVH 5150 III LBX-S - Red - Gain 4 BMT 587 Pres 5 Reso 4.nam",
+  "EVH 5150 III LBX-S - Red - Gain 4 BMT 587 Pres 6 Reso 4.nam",
+  "EVH 5150 III LBX-S - Red - Gain 4 BMT 587 Pres 7 Reso 4.nam",
+  "EVH 5150 III LBX-S - Red - Gain 4 BMT 588 Pres 5 Reso 4.nam",
+  "EVH 5150 III LBX-S - Red - Gain 4 BMT 588 Pres 7 Reso 4.nam",
+  "EVH 5150 III LBX-S - Red - Gain 4 BMT 596 Pres 5 Reso 4.nam",
+  "EVH 5150 III LBX-S - Red - Gain 4 BMT 596 Pres 6 Reso 4.nam",
+  "EVH 5150 III LBX-S - Red - Gain 4 BMT 596 Pres 7 Reso 4.nam",
+  "EVH 5150 III LBX-S - Red - Gain 4 BMT 597 Pres 6 Reso 4.nam",
+  "EVH 5150 III LBX-S - Red - Gain 4 BMT 597 Pres 7 Reso 4.nam",
+  "EVH 5150 III LBX-S - Red - Gain 4 BMT 598 Pres 5 Reso 4.nam",
+  "EVH 5150 III LBX-S - Red - Gain 4 BMT 598 Pres 6 Reso 4.nam",
+  "EVH 5150 III LBX-S - Red - Gain 5 BMT 486 Pres 6 Reso 5.nam",
+  "EVH 5150 III LBX-S - Red - Gain 5 BMT 586 Pres 5 Reso 6.nam",
+  "EVH 5150 III LBX-S - Red - Gain 5 BMT 586 Pres 6 Reso 5.nam"
+ ],
+ "holdout": [
+  "EVH 5150 III LBX-S - Red - Gain 4 BMT 486 Pres 6 Reso 5.nam",
+  "EVH 5150 III LBX-S - Red - Gain 4 BMT 488 Pres 5 Reso 4.nam",
+  "EVH 5150 III LBX-S - Red - Gain 4 BMT 496 Pres 7 Reso 4.nam",
+  "EVH 5150 III LBX-S - Red - Gain 4 BMT 498 Pres 6 Reso 4.nam",
+  "EVH 5150 III LBX-S - Red - Gain 4 BMT 586 Pres 7 Reso 4.nam",
+  "EVH 5150 III LBX-S - Red - Gain 4 BMT 588 Pres 6 Reso 4.nam",
+  "EVH 5150 III LBX-S - Red - Gain 4 BMT 597 Pres 5 Reso 4.nam",
+  "EVH 5150 III LBX-S - Red - Gain 4 BMT 598 Pres 7 Reso 4.nam"
+ ],
+ "start": {
+  "GAIN": 4,
+  "LOW": 5,
+  "MID": 8,
+  "HIGH": 7,
+  "PRESENCE": 6,
+  "RESONANCE": 4
+ },
+ "panel": [
+  "GAIN",
+  "LOW",
+  "MID",
+  "HIGH",
+  "PRESENCE",
+  "RESONANCE"
+ ],
+ "wide": [
+  "MID",
+  "HIGH",
+  "RESONANCE"
+ ]
+}

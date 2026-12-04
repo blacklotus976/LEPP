@@ -1,0 +1,93 @@
+{
+ "name": "Mesa Dual Rectifier (red modern)",
+ "base": {
+  "amp_model": "hi_gain",
+  "tone_model": "modern",
+  "tube_type": "0",
+  "power_mode": "0",
+  "rectifier": "1",
+  "drive": "2.32",
+  "bass": "6.28",
+  "mid": "2.67",
+  "treble": "5.99",
+  "presence": "5.35",
+  "resonance": "6.0",
+  "master": "7.67",
+  "sag": "0.79",
+  "negative_feedback": "0.67",
+  "preamp_stages": "4",
+  "tight": "3.47",
+  "bright_bypass": "1",
+  "power_scale": "1.0",
+  "scoop": "0",
+  "cut": "0",
+  "power_class": "AB",
+  "cf_comp": "0",
+  "bloom": "0"
+ },
+ "dir": "C:/Users/james/LEPP/data/amps/Mesa_Dual_Rectifier_RevG",
+ "pattern": "$^",
+ "settings": {
+  "MESADUAL - RED - MODERN - GAIN 1.nam": {
+   "GAIN": 1.0
+  },
+  "MESADUAL - RED - MODERN - GAIN 2.nam": {
+   "GAIN": 2.0
+  },
+  "MESADUAL - RED - MODERN - GAIN 3.nam": {
+   "GAIN": 3.0
+  },
+  "MESADUAL - RED - MODERN - GAIN 4.nam": {
+   "GAIN": 4.0
+  },
+  "MESADUAL - RED - MODERN - GAIN 5.nam": {
+   "GAIN": 5.0
+  },
+  "MESADUAL - RED - MODERN - GAIN 6.nam": {
+   "GAIN": 6.0
+  },
+  "MESADUAL - RED - MODERN - GAIN 7.nam": {
+   "GAIN": 7.0
+  },
+  "MESADUAL - RED - MODERN - GAIN 8.nam": {
+   "GAIN": 8.0
+  },
+  "MESADUAL - RED - MODERN - GAIN 9.nam": {
+   "GAIN": 9.0
+  },
+  "MESADUAL - RED - MODERN - GAIN MAX.nam": {
+   "GAIN": 10.0
+  }
+ },
+ "knobs": {
+  "GAIN": [
+   "drive",
+   "master"
+  ]
+ },
+ "fixed": {
+  "cf_comp": 0,
+  "bloom": 0,
+  "cut": 0.0
+ },
+ "train": [
+  "MESADUAL - RED - MODERN - GAIN 1.nam",
+  "MESADUAL - RED - MODERN - GAIN 2.nam",
+  "MESADUAL - RED - MODERN - GAIN 4.nam",
+  "MESADUAL - RED - MODERN - GAIN 5.nam",
+  "MESADUAL - RED - MODERN - GAIN 7.nam",
+  "MESADUAL - RED - MODERN - GAIN 8.nam",
+  "MESADUAL - RED - MODERN - GAIN MAX.nam"
+ ],
+ "holdout": [
+  "MESADUAL - RED - MODERN - GAIN 3.nam",
+  "MESADUAL - RED - MODERN - GAIN 6.nam",
+  "MESADUAL - RED - MODERN - GAIN 9.nam"
+ ],
+ "start": {
+  "GAIN": 5
+ },
+ "panel": [
+  "GAIN"
+ ]
+}

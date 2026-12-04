@@ -1,0 +1,109 @@
+{
+  "name": "EVH 5150 III LBX-S (red)",
+  "status": "FITTED",
+  "base": {
+    "amp_model": "hi_gain",
+    "tone_model": "modern",
+    "tube_type": "0",
+    "power_mode": "0",
+    "rectifier": "0",
+    "drive": "6.0",
+    "bass": "5.0",
+    "mid": "5.5",
+    "treble": "6.0",
+    "presence": "5.5",
+    "resonance": "6.5",
+    "master": "5.0",
+    "sag": "0.15",
+    "negative_feedback": "0.45",
+    "preamp_stages": "4",
+    "tight": "7.5",
+    "bright_bypass": "1",
+    "power_scale": "1.0",
+    "scoop": "0",
+    "cut": "0",
+    "power_class": "AB",
+    "cf_comp": "0",
+    "bloom": "0"
+  },
+  "build": {
+    "master": 9.753,
+    "tight": 1.423,
+    "negative_feedback": 0.961,
+    "sag": 0.999,
+    "scoop": 0.057
+  },
+  "knobs": {
+    "GAIN>drive": {
+      "drives": "drive",
+      "scale": "log",
+      "at0": 2.252,
+      "at10": 9.532,
+      "taper": 0.882
+    },
+    "LOW>bass": {
+      "drives": "bass",
+      "scale": "linear",
+      "at0": 0.237,
+      "at10": 7.337,
+      "taper": 1.401
+    },
+    "MID>mid": {
+      "drives": "mid",
+      "scale": "linear",
+      "at0": 4.042,
+      "at10": 8.541,
+      "taper": 0.854
+    },
+    "HIGH>treble": {
+      "drives": "treble",
+      "scale": "linear",
+      "at0": 9.952,
+      "at10": 9.952,
+      "taper": 1.993
+    },
+    "PRESENCE>presence": {
+      "drives": "presence",
+      "scale": "linear",
+      "at0": 0.849,
+      "at10": 6.147,
+      "taper": 1.406
+    },
+    "RESONANCE>resonance": {
+      "drives": "resonance",
+      "scale": "linear",
+      "at0": 2.405,
+      "at10": 0.567,
+      "taper": 1.646
+    }
+  },
+  "fit": {
+    "train_start": 18.494666242309147,
+    "train": 6.269258770579145,
+    "holdout_start": 18.671768610439216,
+    "holdout": 6.1946653452212885,
+    "captures_train": 33,
+    "captures_holdout": 8
+  },
+  "start": {
+    "GAIN": 4,
+    "LOW": 5,
+    "MID": 8,
+    "HIGH": 7,
+    "PRESENCE": 6,
+    "RESONANCE": 4
+  },
+  "fixed": {
+    "cf_comp": 0,
+    "bloom": 0,
+    "cut": 0.0
+  },
+  "panel": [
+    "GAIN",
+    "LOW",
+    "MID",
+    "HIGH",
+    "PRESENCE",
+    "RESONANCE"
+  ]
+}

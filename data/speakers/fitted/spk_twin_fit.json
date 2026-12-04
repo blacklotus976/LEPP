@@ -1,0 +1,10 @@
+{
+  "name": "Fender Twin 2x12 open back",
+  "enclosure": 3,
+  "baseline_speaker": 5,
+  "holdout_before": 5.581014139991967,
+  "holdout_after": 2.9649531467771064,
+  "train_after": 1.9910621507453714,
+  "places_train": 4,
+  "places_holdout": 4
+}

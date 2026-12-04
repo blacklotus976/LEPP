@@ -1,0 +1,109 @@
+{
+  "name": "EVH 5150 50W (red)",
+  "status": "FITTED",
+  "base": {
+    "amp_model": "hi_gain",
+    "tone_model": "modern",
+    "tube_type": "0",
+    "power_mode": "0",
+    "rectifier": "0",
+    "drive": "6.0",
+    "bass": "5.0",
+    "mid": "5.5",
+    "treble": "6.0",
+    "presence": "5.5",
+    "resonance": "6.5",
+    "master": "5.0",
+    "sag": "0.15",
+    "negative_feedback": "0.45",
+    "preamp_stages": "4",
+    "tight": "7.5",
+    "bright_bypass": "1",
+    "power_scale": "1.0",
+    "scoop": "0",
+    "cut": "0",
+    "power_class": "AB",
+    "cf_comp": "0",
+    "bloom": "0"
+  },
+  "build": {
+    "master": 7.005,
+    "tight": 4.742,
+    "negative_feedback": 0.856,
+    "sag": 0.988
+  },
+  "knobs": {
+    "GAIN>drive": {
+      "drives": "drive",
+      "scale": "log",
+      "at0": 0.826,
+      "at10": 1.883,
+      "taper": 0.508
+    },
+    "LOW>bass": {
+      "drives": "bass",
+      "scale": "linear",
+      "at0": 0.244,
+      "at10": 3.431,
+      "taper": 1.437
+    },
+    "MID>mid": {
+      "drives": "mid",
+      "scale": "linear",
+      "at0": 0.145,
+      "at10": 0.283,
+      "taper": 1.427
+    },
+    "HIGH>treble": {
+      "drives": "treble",
+      "scale": "linear",
+      "at0": 9.963,
+      "at10": 9.968,
+      "taper": 0.638
+    },
+    "PRESENCE>presence": {
+      "drives": "presence",
+      "scale": "linear",
+      "at0": 1.558,
+      "at10": 2.463,
+      "taper": 1.209
+    },
+    "RESONANCE>resonance": {
+      "drives": "resonance",
+      "scale": "linear",
+      "at0": 0.514,
+      "at10": 0.184,
+      "taper": 1.353
+    }
+  },
+  "fit": {
+    "train_start": 17.317138112825198,
+    "train": 6.781334961046921,
+    "holdout_start": 15.737577938733942,
+    "holdout": 6.4722622496906475,
+    "captures_train": 36,
+    "captures_holdout": 6
+  },
+  "start": {
+    "GAIN": 3,
+    "LOW": 5,
+    "MID": 5,
+    "HIGH": 5,
+    "PRESENCE": 5,
+    "RESONANCE": 5
+  },
+  "fixed": {
+    "cf_comp": 0,
+    "bloom": 0,
+    "cut": 0.0
+  },
+  "panel": [
+    "GAIN",
+    "LOW",
+    "MID",
+    "HIGH",
+    "PRESENCE",
+    "RESONANCE"
+  ],
+  "why": "Held-out 15.7 -> 6.5 (all 6 improved, best fit so far). GAIN, LOW, PRESENCE fitted with real ranges; HIGH and MID came out nearly flat and RESONANCE reversed, so those 3 knobs barely act yet."
+}

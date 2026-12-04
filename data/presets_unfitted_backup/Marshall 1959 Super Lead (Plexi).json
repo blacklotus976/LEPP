@@ -1,0 +1,23 @@
+{
+  "amp_model": "crunch",
+  "tone_model": "british",
+  "tube_type": "1",
+  "power_mode": "0",
+  "rectifier": "0",
+  "drive": "7.5",
+  "bass": "4.0",
+  "mid": "7.0",
+  "treble": "6.5",
+  "presence": "6.0",
+  "resonance": "5.0",
+  "master": "7.5",
+  "sag": "0.3",
+  "negative_feedback": "0.4",
+  "preamp_stages": "2",
+  "tight": "3.0",
+  "bright_bypass": "1",
+  "power_scale": "1.0",
+  "scoop": "0",
+  "cut": "0",
+  "power_class": "AB"
+}

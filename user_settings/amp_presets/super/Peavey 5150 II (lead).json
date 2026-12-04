@@ -1,0 +1,369 @@
+{
+  "name": "Peavey 5150 II (lead)",
+  "status": "FITTED",
+  "base": {
+    "amp_model": "hi_gain",
+    "tone_model": "modern",
+    "tube_type": "0",
+    "power_mode": "0",
+    "rectifier": "0",
+    "drive": "6.0",
+    "bass": "5.0",
+    "mid": "5.5",
+    "treble": "6.0",
+    "presence": "5.5",
+    "resonance": "6.5",
+    "master": "5.0",
+    "sag": "0.15",
+    "negative_feedback": "0.45",
+    "preamp_stages": "4",
+    "tight": "7.5",
+    "bright_bypass": "1",
+    "power_scale": "1.0",
+    "scoop": "0",
+    "cut": "0",
+    "power_class": "AB",
+    "cf_comp": "0",
+    "bloom": "0"
+  },
+  "build": {
+    "mid": 3.1618,
+    "master": 8.9591,
+    "presence": 3.7447,
+    "resonance": 3.9897,
+    "tight": 2.2008,
+    "negative_feedback": 0.7599,
+    "sag": 0.6711,
+    "bass": 4.3947,
+    "treble": 2.8671,
+    "scoop": 2.382,
+    "spk_imp": 0.3995,
+    "xfmr_low": 42.5819,
+    "xfmr_drive": 0.076,
+    "pi_balance": 1.0,
+    "power_bias": 0.3636,
+    "bias_x": 0.0,
+    "preamp_bias": 0.0835,
+    "bloom": 0.0053,
+    "cf_comp": 0.675,
+    "last_bias": 0.2369,
+    "miller_hz": 20000.0,
+    "cath_hz": 277.0021,
+    "cath_db": -8.563,
+    "bleed_hz": 4645.6528,
+    "bleed_db": -6.0,
+    "last_miller_hz": 6358.8941,
+    "xfmr_high": 29512.5045,
+    "xfmr_q": 0.4674,
+    "pi_hz": 12325.6266,
+    "pres_hz": 5252.6761,
+    "pres_post": 6.5395,
+    "res_post": 1.4696,
+    "pot_bright_hz": 11512.7283,
+    "pot_lp_hz": 21961.4663
+  },
+  "knobs": {
+    "GAIN>drive": {
+      "drives": "drive",
+      "scale": "log",
+      "at0": 3.8456,
+      "at10": 10.0,
+      "taper": 1.693
+    },
+    "GAIN>in_gain": {
+      "drives": "in_gain",
+      "scale": "log",
+      "at0": 1.989,
+      "at10": 4.9717,
+      "taper": 0.779
+    },
+    "GAIN>stage_gain": {
+      "drives": "stage_gain",
+      "scale": "log",
+      "at0": 77.2577,
+      "at10": 14.4642,
+      "taper": 1.499
+    }
+  },
+  "fixed": {
+    "cut": 0.0,
+    "gain_pos": 1,
+    "tube_model": 0,
+    "stage_voice": 1,
+    "stage_invert": 1
+  },
+  "start": {
+    "GAIN": 6
+  },
+  "panel": [
+    "GAIN"
+  ],
+  "fitter": "fit_super2 (voiced preamp, CMA-ES, audible loss)",
+  "fit": {
+    "loss": "audible",
+    "train_start": 5.009263634924078,
+    "train": 4.7605568725965925,
+    "holdout_start": 5.227139750933997,
+    "holdout": 5.02077748625977,
+    "old_loss_train": 4.9526363794795945,
+    "old_loss_holdout": 5.036015500193497,
+    "captures_train": 17,
+    "captures_holdout": 2,
+    "mode": "amp"
+  },
+  "ranges": {
+    "bass": [
+      4.221,
+      4.5684
+    ],
+    "mid": [
+      3.0164,
+      3.3072
+    ],
+    "treble": [
+      2.6855,
+      3.0487
+    ],
+    "scoop": [
+      2.2237,
+      2.5403
+    ],
+    "master": [
+      8.7257,
+      9.1988
+    ],
+    "presence": [
+      3.583,
+      3.9064
+    ],
+    "resonance": [
+      3.2475,
+      4.7319
+    ],
+    "sag": [
+      0.5983,
+      0.7439
+    ],
+    "negative_feedback": [
+      0.6857,
+      0.8341
+    ],
+    "power_scale": [
+      0.9851,
+      1.0
+    ],
+    "cut": [
+      0.0,
+      0.7422
+    ],
+    "bass_taper": [
+      0.0,
+      0.0742
+    ],
+    "noise_gate": [
+      0.0,
+      0.0742
+    ],
+    "tight": [
+      2.1733,
+      2.2283
+    ],
+    "gate_release": [
+      112.2008,
+      200.5334
+    ],
+    "gate_hold": [
+      25.1563,
+      54.8438
+    ],
+    "preamp_bias": [
+      0.0795,
+      0.0875
+    ],
+    "power_bias": [
+      0.34,
+      0.3872
+    ],
+    "bplus_time": [
+      7.4801,
+      13.3689
+    ],
+    "bias_x": [
+      0.0,
+      0.0017
+    ],
+    "ripple": [
+      0.0,
+      0.0742
+    ],
+    "variac": [
+      0.9868,
+      1.0132
+    ],
+    "triode": [
+      0.0,
+      0.0275
+    ],
+    "pi_balance": [
+      0.9258,
+      1.0
+    ],
+    "xfmr_drive": [
+      0.0018,
+      0.1502
+    ],
+    "xfmr_low": [
+      39.5227,
+      45.8779
+    ],
+    "xfmr_high": [
+      26827.2865,
+      32466.4935
+    ],
+    "xfmr_q": [
+      0.4158,
+      0.5254
+    ],
+    "pi_hz": [
+      11495.9071,
+      13215.2313
+    ],
+    "pres_hz": [
+      4658.348,
+      5922.8306
+    ],
+    "pres_post": [
+      5.6387,
+      7.4403
+    ],
+    "res_post": [
+      0.3563,
+      2.5829
+    ],
+    "spk_load": [
+      0.9258,
+      1.0
+    ],
+    "spk_imp": [
+      0.3808,
+      0.4182
+    ],
+    "damping": [
+      0.814,
+      1.2285
+    ],
+    "pwr_hard": [
+      0.857,
+      1.1669
+    ],
+    "bloom": [
+      0.0,
+      0.0167
+    ],
+    "cf_comp": [
+      0.662,
+      0.688
+    ],
+    "input_trim": [
+      -1.7812,
+      1.7812
+    ],
+    "pick": [
+      -0.0502,
+      0.0502
+    ],
+    "clarity": [
+      0.0,
+      0.0742
+    ],
+    "last_bias": [
+      0.2146,
+      0.2592
+    ],
+    "miller_hz": [
+      16012.8699,
+      20000.0
+    ],
+    "last_miller_hz": [
+      5876.3375,
+      6881.0776
+    ],
+    "gain_split": [
+      0.0,
+      0.0317
+    ],
+    "cable_pf": [
+      0.0,
+      34.6213
+    ],
+    "pickup_h": [
+      2.0016,
+      3.1225
+    ],
+    "load_k": [
+      149.601,
+      267.3778
+    ],
+    "stack_c1": [
+      0.9607,
+      1.0409
+    ],
+    "stack_c2": [
+      0.959,
+      1.0427
+    ],
+    "stack_c3": [
+      0.9814,
+      1.019
+    ],
+    "stack_r4": [
+      0.9761,
+      1.0245
+    ],
+    "pot_bright_hz": [
+      7769.6004,
+      17059.1672
+    ],
+    "pot_lp_hz": [
+      16701.614,
+      28877.8079
+    ],
+    "clean_headroom": [
+      1.1407,
+      1.9724
+    ],
+    "cath_hz": [
+      272.0731,
+      282.0204
+    ],
+    "cath_db": [
+      -8.7427,
+      -8.3833
+    ],
+    "bleed_hz": [
+      4509.3573,
+      4786.0678
+    ],
+    "bleed_db": [
+      -6.1772,
+      -5.8228
+    ],
+    "rectifier": [
+      0.0,
+      0.0187
+    ],
+    "tube_type": [
+      0.0,
+      0.0449
+    ],
+    "power_mode": [
+      0.0,
+      0.1484
+    ],
+    "bright_bypass": [
+      0.9844,
+      1.0
+    ]
+  },
+  "ranges_from": "p5150ii_super_box.json"
+}

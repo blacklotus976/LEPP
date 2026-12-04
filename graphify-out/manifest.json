@@ -1,0 +1,2216 @@
+{
+  "HotStuff/core/include/hotstuff/Analysis.h": {
+    "mtime": 1792252163.0000544,
+    "seen": 1795515892.7827108,
+    "ast_hash": "7ffc61af229c43084bbb34e1b7a990e2",
+    "semantic_hash": "7ffc61af229c43084bbb34e1b7a990e2"
+  },
+  "HotStuff/core/include/hotstuff/Engine.h": {
+    "mtime": 1793885112.0756922,
+    "seen": 1795515892.7827108,
+    "ast_hash": "988865d65b91cd7f9f75ee8d9c804c23",
+    "semantic_hash": "988865d65b91cd7f9f75ee8d9c804c23"
+  },
+  "HotStuff/core/include/hotstuff/Geometry.h": {
+    "mtime": 1793559533.561845,
+    "seen": 1795515892.7827108,
+    "ast_hash": "62852b14891b4b45682bf11aa74840d6",
+    "semantic_hash": "62852b14891b4b45682bf11aa74840d6"
+  },
+  "HotStuff/core/include/hotstuff/Phonemes.h": {
+    "mtime": 1792252163.0022,
+    "seen": 1795515892.7827108,
+    "ast_hash": "9aafd6816c8b3c74f1dc9b841a0ab172",
+    "semantic_hash": "9aafd6816c8b3c74f1dc9b841a0ab172"
+  },
+  "HotStuff/core/include/hotstuff/Script.h": {
+    "mtime": 1793879792.2332125,
+    "seen": 1795515892.7827108,
+    "ast_hash": "52312438e0b356a1d460e18ad7d10ce6",
+    "semantic_hash": "52312438e0b356a1d460e18ad7d10ce6"
+  },
+  "HotStuff/core/include/hotstuff/Tract.h": {
+    "mtime": 1793843999.5282083,
+    "seen": 1795515892.7827108,
+    "ast_hash": "bae6cdc789a5820e0d8a5cd05530062c",
+    "semantic_hash": "bae6cdc789a5820e0d8a5cd05530062c"
+  },
+  "HotStuff/core/include/hotstuff/VoiceProfile.h": {
+    "mtime": 1793884567.1148875,
+    "seen": 1795515892.7827108,
+    "ast_hash": "f212dce16c9e5408c51a47e75f18e0cc",
+    "semantic_hash": "f212dce16c9e5408c51a47e75f18e0cc"
+  },
+  "HotStuff/core/include/hotstuff/WordTube.h": {
+    "mtime": 1793879791.8665805,
+    "seen": 1795515892.7827108,
+    "ast_hash": "5926fff9086023a343e1e7244feccf2a",
+    "semantic_hash": "5926fff9086023a343e1e7244feccf2a"
+  },
+  "HotStuff/core/src/Analysis.cpp": {
+    "mtime": 1792252163.0032048,
+    "seen": 1795515892.7827108,
+    "ast_hash": "4eae5cfa3e90152cac2c27ad14f4a7cc",
+    "semantic_hash": "4eae5cfa3e90152cac2c27ad14f4a7cc"
+  },
+  "HotStuff/core/src/Engine.cpp": {
+    "mtime": 1793886517.0392945,
+    "seen": 1795515892.7827108,
+    "ast_hash": "c95aaa69d9ccf5c5284517105466e04a",
+    "semantic_hash": "c95aaa69d9ccf5c5284517105466e04a"
+  },
+  "HotStuff/core/src/Geometry.cpp": {
+    "mtime": 1793559533.5628612,
+    "seen": 1795515892.7827108,
+    "ast_hash": "c13c7520db897bd1b9b987ccf4f677cd",
+    "semantic_hash": "c13c7520db897bd1b9b987ccf4f677cd"
+  },
+  "HotStuff/core/src/Phonemes.cpp": {
+    "mtime": 1793829648.3376515,
+    "seen": 1795515892.7827108,
+    "ast_hash": "e3fcd6595dcfcd7387576478d690d4e6",
+    "semantic_hash": "e3fcd6595dcfcd7387576478d690d4e6"
+  },
+  "HotStuff/core/src/Script.cpp": {
+    "mtime": 1793886193.8108027,
+    "seen": 1795515892.7827108,
+    "ast_hash": "c8640caea2a9c031f26abefb7fe2fa7e",
+    "semantic_hash": "c8640caea2a9c031f26abefb7fe2fa7e"
+  },
+  "HotStuff/core/src/Tract.cpp": {
+    "mtime": 1793843999.5573606,
+    "seen": 1795515892.7827108,
+    "ast_hash": "7e4d0003d822aed61316b5df05faf521",
+    "semantic_hash": "7e4d0003d822aed61316b5df05faf521"
+  },
+  "HotStuff/core/src/VoiceProfile.cpp": {
+    "mtime": 1793883288.1719956,
+    "seen": 1795515892.7827108,
+    "ast_hash": "21ee2c8cd78ff8c85b932a1fc5fb280f",
+    "semantic_hash": "21ee2c8cd78ff8c85b932a1fc5fb280f"
+  },
+  "HotStuff/plugin/HotStuffPlugin.cpp": {
+    "mtime": 1793883288.1992707,
+    "seen": 1795515892.7827108,
+    "ast_hash": "cbb652486b1ccf3897817136431149a3",
+    "semantic_hash": "cbb652486b1ccf3897817136431149a3"
+  },
+  "HotStuff/plugin/Mouth3D.cpp": {
+    "mtime": 1793844867.574084,
+    "seen": 1795515892.7827108,
+    "ast_hash": "feb9975d4893c83872e21516485f4c8c",
+    "semantic_hash": "feb9975d4893c83872e21516485f4c8c"
+  },
+  "HotStuff/plugin/Mouth3D.h": {
+    "mtime": 1793837200.8066044,
+    "seen": 1795515892.7827108,
+    "ast_hash": "0a06612b7ecb483ed9c235b8c328a92c",
+    "semantic_hash": "0a06612b7ecb483ed9c235b8c328a92c"
+  },
+  "HotStuff/plugin/MouthAsset.cpp": {
+    "mtime": 1792252163.0032048,
+    "seen": 1795515892.7827108,
+    "ast_hash": "af8d9bda06c4202bdf26688a498c84be",
+    "semantic_hash": "af8d9bda06c4202bdf26688a498c84be"
+  },
+  "HotStuff/plugin/MouthAsset.h": {
+    "mtime": 1792252163.0032048,
+    "seen": 1795515892.7827108,
+    "ast_hash": "fef330b0845c7c9bd8fe4581392d64a6",
+    "semantic_hash": "fef330b0845c7c9bd8fe4581392d64a6"
+  },
+  "HotStuff/plugin/MouthBody.cpp": {
+    "mtime": 1793839651.8005428,
+    "seen": 1795515892.7827108,
+    "ast_hash": "dbf8178b929ac3e7f404eb88aed84fd2",
+    "semantic_hash": "dbf8178b929ac3e7f404eb88aed84fd2"
+  },
+  "HotStuff/plugin/MouthBody.h": {
+    "mtime": 1793841391.0802422,
+    "seen": 1795515892.7827108,
+    "ast_hash": "adeb320dd061b2a32aa012a4da9db839",
+    "semantic_hash": "adeb320dd061b2a32aa012a4da9db839"
+  },
+  "HotStuff/plugin/MouthView.cpp": {
+    "mtime": 1792252163.0032048,
+    "seen": 1795515892.7827108,
+    "ast_hash": "5e4eb35a88f23ac26f1b723f02e6c6ba",
+    "semantic_hash": "5e4eb35a88f23ac26f1b723f02e6c6ba"
+  },
+  "HotStuff/plugin/MouthView.h": {
+    "mtime": 1792252163.0032048,
+    "seen": 1795515892.7827108,
+    "ast_hash": "cb941edda85d49be9125d9fb4ed54e96",
+    "semantic_hash": "cb941edda85d49be9125d9fb4ed54e96"
+  },
+  "HotStuff/tests/test_main.cpp": {
+    "mtime": 1793885112.1158662,
+    "seen": 1795515892.7827108,
+    "ast_hash": "544b9625d232e52835a44db3da555cca",
+    "semantic_hash": "544b9625d232e52835a44db3da555cca"
+  },
+  "HotStuff/tools/Reel.h": {
+    "mtime": 1793835191.0148835,
+    "seen": 1795515892.7827108,
+    "ast_hash": "ae8d05b614f2d87bba42d94abc471195",
+    "semantic_hash": "ae8d05b614f2d87bba42d94abc471195"
+  },
+  "HotStuff/tools/VoiceFit.h": {
+    "mtime": 1793834588.5382817,
+    "seen": 1795515892.7827108,
+    "ast_hash": "60743dea86f2c402b3a82feeb9cfc824",
+    "semantic_hash": "60743dea86f2c402b3a82feeb9cfc824"
+  },
+  "HotStuff/tools/bake_poses.cpp": {
+    "mtime": 1793841632.574646,
+    "seen": 1795515892.7827108,
+    "ast_hash": "c65163ea257b35038d66fa5d3f3c54a0",
+    "semantic_hash": "c65163ea257b35038d66fa5d3f3c54a0"
+  },
+  "HotStuff/tools/body_check.cpp": {
+    "mtime": 1793559534.7909102,
+    "seen": 1795515892.7827108,
+    "ast_hash": "2ffe1282732a03f8033d4505ec5fd53a",
+    "semantic_hash": "2ffe1282732a03f8033d4505ec5fd53a"
+  },
+  "HotStuff/tools/calibrate.cpp": {
+    "mtime": 1793559534.7929106,
+    "seen": 1795515892.7827108,
+    "ast_hash": "f706ebf98d4069ef132148ac6bd89465",
+    "semantic_hash": "f706ebf98d4069ef132148ac6bd89465"
+  },
+  "HotStuff/tools/coverage.cpp": {
+    "mtime": 1793559534.793913,
+    "seen": 1795515892.7827108,
+    "ast_hash": "c5a8327929f10f1482f5ed34db0456ed",
+    "semantic_hash": "c5a8327929f10f1482f5ed34db0456ed"
+  },
+  "HotStuff/tools/dbg_aaa.cpp": {
+    "mtime": 1793826012.198087,
+    "seen": 1795515892.7827108,
+    "ast_hash": "52ff0f74d86869e7f998c4aab3a3bee5",
+    "semantic_hash": "52ff0f74d86869e7f998c4aab3a3bee5"
+  },
+  "HotStuff/tools/dbg_cons.cpp": {
+    "mtime": 1793835191.0150464,
+    "seen": 1795515892.7827108,
+    "ast_hash": "26de321a717d0f629df07dcd54388927",
+    "semantic_hash": "26de321a717d0f629df07dcd54388927"
+  },
+  "HotStuff/tools/dbg_fric.cpp": {
+    "mtime": 1793559534.7947137,
+    "seen": 1795515892.7827108,
+    "ast_hash": "d46fac5546add3a4a2dd84a50abd4f5b",
+    "semantic_hash": "d46fac5546add3a4a2dd84a50abd4f5b"
+  },
+  "HotStuff/tools/dbg_modea.cpp": {
+    "mtime": 1792252163.6329484,
+    "seen": 1795515892.7827108,
+    "ast_hash": "14b0d9b65adc6e63aa153abb486e78bc",
+    "semantic_hash": "14b0d9b65adc6e63aa153abb486e78bc"
+  },
+  "HotStuff/tools/dbg_overlap.cpp": {
+    "mtime": 1793844688.8058054,
+    "seen": 1795515892.7827108,
+    "ast_hash": "cd54e6dd9d7abf4d793435c422587cc4",
+    "semantic_hash": "cd54e6dd9d7abf4d793435c422587cc4"
+  },
+  "HotStuff/tools/dbg_teeth.cpp": {
+    "mtime": 1793559534.7947137,
+    "seen": 1795515892.7827108,
+    "ast_hash": "3f26ce4f8ba99a212772041a7f63c33a",
+    "semantic_hash": "3f26ce4f8ba99a212772041a7f63c33a"
+  },
+  "HotStuff/tools/dbg_whistle.cpp": {
+    "mtime": 1793559534.7947137,
+    "seen": 1795515892.7827108,
+    "ast_hash": "61b51edfe029fbda0e4f9aa2b645f6e7",
+    "semantic_hash": "61b51edfe029fbda0e4f9aa2b645f6e7"
+  },
+  "HotStuff/tools/experiments.cpp": {
+    "mtime": 1793559534.7947137,
+    "seen": 1795515892.7827108,
+    "ast_hash": "b35730b66bae313f00773acf97e71c28",
+    "semantic_hash": "b35730b66bae313f00773acf97e71c28"
+  },
+  "HotStuff/tools/plugin_smoke.cpp": {
+    "mtime": 1792252163.6329484,
+    "seen": 1795515892.7827108,
+    "ast_hash": "e61b1b11bd6e3e5b0dd735f15545739a",
+    "semantic_hash": "e61b1b11bd6e3e5b0dd735f15545739a"
+  },
+  "HotStuff/tools/probe.cpp": {
+    "mtime": 1793559534.7947137,
+    "seen": 1795515892.7827108,
+    "ast_hash": "4c8acd39e0e27996e6f76adea188fc6b",
+    "semantic_hash": "4c8acd39e0e27996e6f76adea188fc6b"
+  },
+  "HotStuff/tools/render.cpp": {
+    "mtime": 1793889015.702483,
+    "seen": 1795515892.7827108,
+    "ast_hash": "8bbe764fac7e5ec5e399e903f9daedb8",
+    "semantic_hash": "8bbe764fac7e5ec5e399e903f9daedb8"
+  },
+  "HotStuff/tools/tubecopy.cpp": {
+    "mtime": 1793839994.4073925,
+    "seen": 1795515892.7827108,
+    "ast_hash": "38bc2a316a18dd2759c1755e0c82a11e",
+    "semantic_hash": "38bc2a316a18dd2759c1755e0c82a11e"
+  },
+  "HotStuff/tools/ui_preview.cpp": {
+    "mtime": 1793826898.4409904,
+    "seen": 1795515892.7827108,
+    "ast_hash": "37b8e064c72c03aa11be6bfcd7d071b5",
+    "semantic_hash": "37b8e064c72c03aa11be6bfcd7d071b5"
+  },
+  "HotStuff/tools/voicefit.cpp": {
+    "mtime": 1793841554.134216,
+    "seen": 1795515892.7827108,
+    "ast_hash": "05b9ab0845950ad9adc2d81fe67bd675",
+    "semantic_hash": "05b9ab0845950ad9adc2d81fe67bd675"
+  },
+  "LEPPDLL/examples/sine_plugin/SinePlugin.cpp": {
+    "mtime": 1792252163.6329484,
+    "seen": 1795515892.7827108,
+    "ast_hash": "eb15457c27f120e5d6d380c0abb1c841",
+    "semantic_hash": "eb15457c27f120e5d6d380c0abb1c841"
+  },
+  "LEPPDLL/src/AudioAPIs/Asio/ASIO/common/asio.cpp": {
+    "mtime": 1792252163.6329484,
+    "seen": 1795515892.7827108,
+    "ast_hash": "1b1eb374ba527f986cb64675fd23db5c",
+    "semantic_hash": "1b1eb374ba527f986cb64675fd23db5c"
+  },
+  "LEPPDLL/src/AudioAPIs/Asio/ASIO/common/asio.h": {
+    "mtime": 1792252163.6329484,
+    "seen": 1795515892.7827108,
+    "ast_hash": "a2fafcb6050c7b1ac7bb348f61df4906",
+    "semantic_hash": "a2fafcb6050c7b1ac7bb348f61df4906"
+  },
+  "LEPPDLL/src/AudioAPIs/Asio/ASIO/common/asiodrvr.cpp": {
+    "mtime": 1792252163.6485755,
+    "seen": 1795515892.7827108,
+    "ast_hash": "d3382974ac25763ad7f80a2efda561de",
+    "semantic_hash": "d3382974ac25763ad7f80a2efda561de"
+  },
+  "LEPPDLL/src/AudioAPIs/Asio/ASIO/common/asiodrvr.h": {
+    "mtime": 1792252163.6485755,
+    "seen": 1795515892.7827108,
+    "ast_hash": "49f111919a15c3d5bc07d4750b9ca188",
+    "semantic_hash": "49f111919a15c3d5bc07d4750b9ca188"
+  },
+  "LEPPDLL/src/AudioAPIs/Asio/ASIO/common/asiosys.h": {
+    "mtime": 1792252163.6485755,
+    "seen": 1795515892.7827108,
+    "ast_hash": "c508c44d1aca5807ce86c34d57a7d6d7",
+    "semantic_hash": "c508c44d1aca5807ce86c34d57a7d6d7"
+  },
+  "LEPPDLL/src/AudioAPIs/Asio/ASIO/common/combase.cpp": {
+    "mtime": 1792252163.6485755,
+    "seen": 1795515892.7827108,
+    "ast_hash": "9259e1fd51c7756b4ea8a0e81b997d14",
+    "semantic_hash": "9259e1fd51c7756b4ea8a0e81b997d14"
+  },
+  "LEPPDLL/src/AudioAPIs/Asio/ASIO/common/combase.h": {
+    "mtime": 1792252163.6485755,
+    "seen": 1795515892.7827108,
+    "ast_hash": "c92e8763d6a90cf9176c36f5f852dda9",
+    "semantic_hash": "c92e8763d6a90cf9176c36f5f852dda9"
+  },
+  "LEPPDLL/src/AudioAPIs/Asio/ASIO/common/debugmessage.cpp": {
+    "mtime": 1792252163.6485755,
+    "seen": 1795515892.7827108,
+    "ast_hash": "7c21ca55b86d21864630efe5fa7426bb",
+    "semantic_hash": "7c21ca55b86d21864630efe5fa7426bb"
+  },
+  "LEPPDLL/src/AudioAPIs/Asio/ASIO/common/dllentry.cpp": {
+    "mtime": 1792252163.6485755,
+    "seen": 1795515892.7827108,
+    "ast_hash": "faef57285b97cf6def098eb14cd4f85d",
+    "semantic_hash": "faef57285b97cf6def098eb14cd4f85d"
+  },
+  "LEPPDLL/src/AudioAPIs/Asio/ASIO/common/iasiodrv.h": {
+    "mtime": 1792252163.6485755,
+    "seen": 1795515892.7827108,
+    "ast_hash": "3e26378b5093af7bf3fb201687fd9b94",
+    "semantic_hash": "3e26378b5093af7bf3fb201687fd9b94"
+  },
+  "LEPPDLL/src/AudioAPIs/Asio/ASIO/common/register.cpp": {
+    "mtime": 1792252163.6485755,
+    "seen": 1795515892.7827108,
+    "ast_hash": "e6a00cae24387a1557e5bca30b94aedf",
+    "semantic_hash": "e6a00cae24387a1557e5bca30b94aedf"
+  },
+  "LEPPDLL/src/AudioAPIs/Asio/ASIO/common/wxdebug.h": {
+    "mtime": 1792252163.6485755,
+    "seen": 1795515892.7827108,
+    "ast_hash": "8eace256e4f3b131a8a9f105199d69a9",
+    "semantic_hash": "8eace256e4f3b131a8a9f105199d69a9"
+  },
+  "LEPPDLL/src/AudioAPIs/Asio/ASIO/host/ASIOConvertSamples.cpp": {
+    "mtime": 1792252163.6485755,
+    "seen": 1795515892.7827108,
+    "ast_hash": "091610028245050394bfd49e8f527217",
+    "semantic_hash": "091610028245050394bfd49e8f527217"
+  },
+  "LEPPDLL/src/AudioAPIs/Asio/ASIO/host/ASIOConvertSamples.h": {
+    "mtime": 1792252163.6485755,
+    "seen": 1795515892.7827108,
+    "ast_hash": "419b2cb44a9f2fa3322fee7ebd7f4fe1",
+    "semantic_hash": "419b2cb44a9f2fa3322fee7ebd7f4fe1"
+  },
+  "LEPPDLL/src/AudioAPIs/Asio/ASIO/host/asiodrivers.cpp": {
+    "mtime": 1792252163.6485755,
+    "seen": 1795515892.7827108,
+    "ast_hash": "3dc1685b942f7702e8e5cd4bce6a1fd4",
+    "semantic_hash": "3dc1685b942f7702e8e5cd4bce6a1fd4"
+  },
+  "LEPPDLL/src/AudioAPIs/Asio/ASIO/host/asiodrivers.h": {
+    "mtime": 1792252163.6485755,
+    "seen": 1795515892.7827108,
+    "ast_hash": "4e0071974d233e06753dd7ca9e0d345e",
+    "semantic_hash": "4e0071974d233e06753dd7ca9e0d345e"
+  },
+  "LEPPDLL/src/AudioAPIs/Asio/ASIO/host/ginclude.h": {
+    "mtime": 1792252163.6485755,
+    "seen": 1795515892.7827108,
+    "ast_hash": "c91dc6601dbe9b91b7f570846c04e38d",
+    "semantic_hash": "c91dc6601dbe9b91b7f570846c04e38d"
+  },
+  "LEPPDLL/src/AudioAPIs/Asio/ASIO/host/pc/asiolist.cpp": {
+    "mtime": 1792252163.6485755,
+    "seen": 1795515892.7827108,
+    "ast_hash": "2a0b9e96fcb721581d53410fa27234ce",
+    "semantic_hash": "2a0b9e96fcb721581d53410fa27234ce"
+  },
+  "LEPPDLL/src/AudioAPIs/Asio/ASIO/host/pc/asiolist.h": {
+    "mtime": 1792252163.6485755,
+    "seen": 1795515892.7827108,
+    "ast_hash": "0f7185242877c29696c346f7a3766ed6",
+    "semantic_hash": "0f7185242877c29696c346f7a3766ed6"
+  },
+  "LEPPDLL/src/AudioAPIs/Asio/ASIO/host/sample/hostsample.cpp": {
+    "mtime": 1792252163.6485755,
+    "seen": 1795515892.7827108,
+    "ast_hash": "fce63e14a5e7fec0772ae8561abee9de",
+    "semantic_hash": "fce63e14a5e7fec0772ae8561abee9de"
+  },
+  "LEPPDLL/src/AudioAPIs/Asio/AsioAPI.cpp": {
+    "mtime": 1792252163.6485755,
+    "seen": 1795515892.7827108,
+    "ast_hash": "a0135d23b58d62ebcdb94a3b4b7d31a9",
+    "semantic_hash": "a0135d23b58d62ebcdb94a3b4b7d31a9"
+  },
+  "LEPPDLL/src/AudioAPIs/Asio/AsioAPI.h": {
+    "mtime": 1792252163.6485755,
+    "seen": 1795515892.7827108,
+    "ast_hash": "c51ed07bc2e67da955398ade50746c9f",
+    "semantic_hash": "c51ed07bc2e67da955398ade50746c9f"
+  },
+  "LEPPDLL/src/AudioAPIs/Asio/AsioShared.h": {
+    "mtime": 1792252163.6485755,
+    "seen": 1795515892.7827108,
+    "ast_hash": "8eb184807bb09301026de5604702024b",
+    "semantic_hash": "8eb184807bb09301026de5604702024b"
+  },
+  "LEPPDLL/src/AudioAPIs/AudioApiSettingsPanel.h": {
+    "mtime": 1794593569.5264509,
+    "seen": 1795515892.7827108,
+    "ast_hash": "1f49daad0cde236aca8b749f68f53201",
+    "semantic_hash": "1f49daad0cde236aca8b749f68f53201"
+  },
+  "LEPPDLL/src/AudioAPIs/ComScope.h": {
+    "mtime": 1792252163.6485755,
+    "seen": 1795515892.7827108,
+    "ast_hash": "5a879d0bf7f4bb4010c7fb9d157b0a64",
+    "semantic_hash": "5a879d0bf7f4bb4010c7fb9d157b0a64"
+  },
+  "LEPPDLL/src/AudioAPIs/PortAudio/PortAudioAPI.cpp": {
+    "mtime": 1792252163.6485755,
+    "seen": 1795515892.7827108,
+    "ast_hash": "13e60c6122a6923ad3d43eaca0161c51",
+    "semantic_hash": "13e60c6122a6923ad3d43eaca0161c51"
+  },
+  "LEPPDLL/src/AudioAPIs/PortAudio/PortAudioAPI.h": {
+    "mtime": 1792252163.6485755,
+    "seen": 1795515892.7827108,
+    "ast_hash": "51d9a50836dd21d7d3f2adac876f3206",
+    "semantic_hash": "51d9a50836dd21d7d3f2adac876f3206"
+  },
+  "LEPPDLL/src/AudioAPIs/PortAudio/PortAudioAPI_Legacy.cpp": {
+    "mtime": 1792252163.6485755,
+    "seen": 1795515892.7827108,
+    "ast_hash": "2d5e4b7c64c0400479a550fdff108e7d",
+    "semantic_hash": "2d5e4b7c64c0400479a550fdff108e7d"
+  },
+  "LEPPDLL/src/AudioAPIs/PortAudio/PortAudioAPI_Legacy.h": {
+    "mtime": 1792252163.6485755,
+    "seen": 1795515892.7827108,
+    "ast_hash": "1340188cf39232b2b9473d467f16ade4",
+    "semantic_hash": "1340188cf39232b2b9473d467f16ade4"
+  },
+  "LEPPDLL/src/AudioAPIs/Wasapi/WasapiAPI.cpp": {
+    "mtime": 1794669858.839188,
+    "seen": 1795515892.7827108,
+    "ast_hash": "9e2eeff6fef312d5cc21aa4cd1a10243",
+    "semantic_hash": "9e2eeff6fef312d5cc21aa4cd1a10243"
+  },
+  "LEPPDLL/src/AudioAPIs/Wasapi/WasapiAPI.h": {
+    "mtime": 1794669858.839188,
+    "seen": 1795515892.7827108,
+    "ast_hash": "7dc0935262d46047fd5638bc4abea040",
+    "semantic_hash": "7dc0935262d46047fd5638bc4abea040"
+  },
+  "LEPPDLL/src/AudioAnalysis.cpp": {
+    "mtime": 1792252163.6642,
+    "seen": 1795515892.7827108,
+    "ast_hash": "b9d9b47e7a97cb88517554849616216e",
+    "semantic_hash": "b9d9b47e7a97cb88517554849616216e"
+  },
+  "LEPPDLL/src/AudioApiSettingsStore.h": {
+    "mtime": 1792252163.6642,
+    "seen": 1795515892.7827108,
+    "ast_hash": "b6f892c95c0a270929e96bb1ce3bcc8d",
+    "semantic_hash": "b6f892c95c0a270929e96bb1ce3bcc8d"
+  },
+  "LEPPDLL/src/ComponentLifetime.cpp": {
+    "mtime": 1792252163.6642,
+    "seen": 1795515892.7827108,
+    "ast_hash": "984a01a34131e283b61235f2f7460954",
+    "semantic_hash": "984a01a34131e283b61235f2f7460954"
+  },
+  "LEPPDLL/src/ComponentLifetime.h": {
+    "mtime": 1792252163.6642,
+    "seen": 1795515892.7827108,
+    "ast_hash": "785163751465d3337d57b0b99cacedcb",
+    "semantic_hash": "785163751465d3337d57b0b99cacedcb"
+  },
+  "LEPPDLL/src/Config.h": {
+    "mtime": 1792252163.6642,
+    "seen": 1795515892.7827108,
+    "ast_hash": "6057e32bd761e885a0e57f663a093323",
+    "semantic_hash": "6057e32bd761e885a0e57f663a093323"
+  },
+  "LEPPDLL/src/ConfigLoader.cpp": {
+    "mtime": 1795470675.0891697,
+    "seen": 1795515892.7827108,
+    "ast_hash": "83e027a4e7750783a5090fb3bddfb89e",
+    "semantic_hash": "83e027a4e7750783a5090fb3bddfb89e"
+  },
+  "LEPPDLL/src/ConfigLoader.h": {
+    "mtime": 1792252163.6642,
+    "seen": 1795515892.7827108,
+    "ast_hash": "2257066eff12b4d9b4ad377959ef4e9a",
+    "semantic_hash": "2257066eff12b4d9b4ad377959ef4e9a"
+  },
+  "LEPPDLL/src/CoreSynthesisBridge.cpp": {
+    "mtime": 1794670244.2144117,
+    "seen": 1795515892.7827108,
+    "ast_hash": "4d96bd59cf0277703f17e855d0662352",
+    "semantic_hash": "4d96bd59cf0277703f17e855d0662352"
+  },
+  "LEPPDLL/src/CoreSynthesisBridge.h": {
+    "mtime": 1794593569.5294507,
+    "seen": 1795515892.7827108,
+    "ast_hash": "3ede2f930eceacb66715bc083baef3b9",
+    "semantic_hash": "3ede2f930eceacb66715bc083baef3b9"
+  },
+  "LEPPDLL/src/DiagLog.h": {
+    "mtime": 1792252163.6642,
+    "seen": 1795515892.7827108,
+    "ast_hash": "868042ff2203f57cedbe2aad2638094f",
+    "semantic_hash": "868042ff2203f57cedbe2aad2638094f"
+  },
+  "LEPPDLL/src/ENGINES_PARAMS.h": {
+    "mtime": 1792252163.6642,
+    "seen": 1795515892.7827108,
+    "ast_hash": "f9dec5a2f3f4cf75297e051a99856065",
+    "semantic_hash": "f9dec5a2f3f4cf75297e051a99856065"
+  },
+  "LEPPDLL/src/EngineConfigDefines.cpp": {
+    "mtime": 1792252163.6642,
+    "seen": 1795515892.7827108,
+    "ast_hash": "adb93580b487d60ee1baa9ffb0384950",
+    "semantic_hash": "adb93580b487d60ee1baa9ffb0384950"
+  },
+  "LEPPDLL/src/Engines/DrumEngine/DrumEngine.cpp": {
+    "mtime": 1793618874.638209,
+    "seen": 1795515892.7827108,
+    "ast_hash": "c2b075f7ce7140fb657ef43a8d1a7b97",
+    "semantic_hash": "c2b075f7ce7140fb657ef43a8d1a7b97"
+  },
+  "LEPPDLL/src/Engines/DrumEngine/DrumEngine.h": {
+    "mtime": 1793827485.735786,
+    "seen": 1795515892.7827108,
+    "ast_hash": "0c360bd4dadfb2dd1b3cb74bf4c9195d",
+    "semantic_hash": "0c360bd4dadfb2dd1b3cb74bf4c9195d"
+  },
+  "LEPPDLL/src/Engines/GuitarSimulation/GuitarStringEngine.cpp": {
+    "mtime": 1794593569.780145,
+    "seen": 1795515892.7827108,
+    "ast_hash": "7ed507996f2741488b3cc2ccc4305ebe",
+    "semantic_hash": "7ed507996f2741488b3cc2ccc4305ebe"
+  },
+  "LEPPDLL/src/Engines/GuitarSimulation/GuitarStringEngine.h": {
+    "mtime": 1794593569.780145,
+    "seen": 1795515892.7827108,
+    "ast_hash": "2454d01a16e12d3e77773526f701f68d",
+    "semantic_hash": "2454d01a16e12d3e77773526f701f68d"
+  },
+  "LEPPDLL/src/Engines/GuitarSimulation/HeadlessFloydModel.cpp": {
+    "mtime": 1794345482.8829458,
+    "seen": 1795515892.7827108,
+    "ast_hash": "a0018abff328e18c451c1e5cee14312d",
+    "semantic_hash": "a0018abff328e18c451c1e5cee14312d"
+  },
+  "LEPPDLL/src/Engines/GuitarSimulation/HeadlessFloydModel.h": {
+    "mtime": 1794344870.2775486,
+    "seen": 1795515892.7827108,
+    "ast_hash": "cdfb83f169324b61721a81b582c79ed4",
+    "semantic_hash": "cdfb83f169324b61721a81b582c79ed4"
+  },
+  "LEPPDLL/src/Engines/Identity/IdentityForwardEngine.cpp": {
+    "mtime": 1794593569.5314784,
+    "seen": 1795515892.7827108,
+    "ast_hash": "d2c8e13385f51ea4ca78bf9eac7d70e0",
+    "semantic_hash": "d2c8e13385f51ea4ca78bf9eac7d70e0"
+  },
+  "LEPPDLL/src/Engines/Identity/IdentityForwardEngine.h": {
+    "mtime": 1793618874.638209,
+    "seen": 1795515892.7827108,
+    "ast_hash": "34b641fb0198f578582370ccca50172d",
+    "semantic_hash": "34b641fb0198f578582370ccca50172d"
+  },
+  "LEPPDLL/src/Engines/LEPPEW/LEPPEW_Legacy.h": {
+    "mtime": 1792252163.6642,
+    "seen": 1795515892.7827108,
+    "ast_hash": "4414c74092f4b11e2f4e6890ca596e40",
+    "semantic_hash": "4414c74092f4b11e2f4e6890ca596e40"
+  },
+  "LEPPDLL/src/Engines/LEPPEW/VoiceManager.h": {
+    "mtime": 1794673791.831451,
+    "seen": 1795515892.7827108,
+    "ast_hash": "d34a15c4b2e8bc6236c5df8237fb31a6",
+    "semantic_hash": "d34a15c4b2e8bc6236c5df8237fb31a6"
+  },
+  "LEPPDLL/src/Engines/LEPPEW/VoiceManagerrBroken.h": {
+    "mtime": 1792252163.6642,
+    "seen": 1795515892.7827108,
+    "ast_hash": "88a57d12c86013de9792df7498c32680",
+    "semantic_hash": "88a57d12c86013de9792df7498c32680"
+  },
+  "LEPPDLL/src/Engines/LeppewThroughFT/Note.h": {
+    "mtime": 1792252163.6798222,
+    "seen": 1795515892.7827108,
+    "ast_hash": "4aa9879089201be59b4e5f84fc17b940",
+    "semantic_hash": "4aa9879089201be59b4e5f84fc17b940"
+  },
+  "LEPPDLL/src/Engines/LeppewThroughFT/NoteInstanceConfig.h": {
+    "mtime": 1792252163.6798222,
+    "seen": 1795515892.7827108,
+    "ast_hash": "e132b2ba873ade545ffcf9935bd188d8",
+    "semantic_hash": "e132b2ba873ade545ffcf9935bd188d8"
+  },
+  "LEPPDLL/src/Engines/LeppewThroughFT/SynthesizableNote.h": {
+    "mtime": 1792252163.6798222,
+    "seen": 1795515892.7827108,
+    "ast_hash": "958afe8140e53bda8fdc68ac66566d93",
+    "semantic_hash": "958afe8140e53bda8fdc68ac66566d93"
+  },
+  "LEPPDLL/src/Engines/Maxi/MaxiEngine.h": {
+    "mtime": 1793827339.614265,
+    "seen": 1795515892.7827108,
+    "ast_hash": "e202e3e1ce06f6a8cfa6929b27f2cc1f",
+    "semantic_hash": "e202e3e1ce06f6a8cfa6929b27f2cc1f"
+  },
+  "LEPPDLL/src/Engines/Maxi/maximilian.cpp": {
+    "mtime": 1792252163.6798222,
+    "seen": 1795515892.7827108,
+    "ast_hash": "4fe13ab734fe2ed6888ffa3971273140",
+    "semantic_hash": "4fe13ab734fe2ed6888ffa3971273140"
+  },
+  "LEPPDLL/src/Engines/Maxi/maximilian.h": {
+    "mtime": 1792252163.6798222,
+    "seen": 1795515892.7827108,
+    "ast_hash": "8366af9da25f779ea7bb5906b5a5a8f5",
+    "semantic_hash": "8366af9da25f779ea7bb5906b5a5a8f5"
+  },
+  "LEPPDLL/src/Engines/SoundFont/SoundFontEngine.h": {
+    "mtime": 1795470675.643659,
+    "seen": 1795515892.7827108,
+    "ast_hash": "741b86a65046d8ab43b6baff17a4cbfc",
+    "semantic_hash": "741b86a65046d8ab43b6baff17a4cbfc"
+  },
+  "LEPPDLL/src/Engines/SoundFont/tsf.h": {
+    "mtime": 1793559534.8116138,
+    "seen": 1795515892.7827108,
+    "ast_hash": "bbc4c3bf7b8215040be3499c7c5e6864",
+    "semantic_hash": "bbc4c3bf7b8215040be3499c7c5e6864"
+  },
+  "LEPPDLL/src/Engines/SoundFont/tsf_impl.cpp": {
+    "mtime": 1794673366.535544,
+    "seen": 1795515892.7827108,
+    "ast_hash": "b734d737528ba21fbd0b019369c11e5e",
+    "semantic_hash": "b734d737528ba21fbd0b019369c11e5e"
+  },
+  "LEPPDLL/src/Engines/TestTone/TestToneEngine.cpp": {
+    "mtime": 1793618874.669488,
+    "seen": 1795515892.7827108,
+    "ast_hash": "37133a95451e34fd903123e536af2a5c",
+    "semantic_hash": "37133a95451e34fd903123e536af2a5c"
+  },
+  "LEPPDLL/src/Engines/TestTone/TestToneEngine.h": {
+    "mtime": 1793618874.669488,
+    "seen": 1795515892.7827108,
+    "ast_hash": "b888ebabc53ae15d5e5fac3639399a77",
+    "semantic_hash": "b888ebabc53ae15d5e5fac3639399a77"
+  },
+  "LEPPDLL/src/GraphicsInformations/GraphicsCache.h": {
+    "mtime": 1792252163.6875007,
+    "seen": 1795515892.7827108,
+    "ast_hash": "25fdcff2be43e7a3b02d3b5deb3d79d6",
+    "semantic_hash": "25fdcff2be43e7a3b02d3b5deb3d79d6"
+  },
+  "LEPPDLL/src/GraphicsInformations/GraphicsInformations.cpp": {
+    "mtime": 1792252163.6875007,
+    "seen": 1795515892.7827108,
+    "ast_hash": "e5fc35a430165ed39acdab9f4ad45267",
+    "semantic_hash": "e5fc35a430165ed39acdab9f4ad45267"
+  },
+  "LEPPDLL/src/GraphicsInformations/GraphicsInformations.h": {
+    "mtime": 1792252163.6875007,
+    "seen": 1795515892.7827108,
+    "ast_hash": "6ad9bb335117b2737f0aa13ae2643736",
+    "semantic_hash": "6ad9bb335117b2737f0aa13ae2643736"
+  },
+  "LEPPDLL/src/GraphicsInformations/GraphicsPayloads.h": {
+    "mtime": 1792252163.6875007,
+    "seen": 1795515892.7827108,
+    "ast_hash": "33a1d16e63132bf9ad3a5bef1afcf5ef",
+    "semantic_hash": "33a1d16e63132bf9ad3a5bef1afcf5ef"
+  },
+  "LEPPDLL/src/GraphicsInformations/GraphicsWireTap.h": {
+    "mtime": 1793559534.8132582,
+    "seen": 1795515892.7827108,
+    "ast_hash": "d9076cfddeb14316368e97134cf8b074",
+    "semantic_hash": "d9076cfddeb14316368e97134cf8b074"
+  },
+  "LEPPDLL/src/GraphicsInformations/GuitarStringsTap.h": {
+    "mtime": 1792252163.6875007,
+    "seen": 1795515892.7827108,
+    "ast_hash": "24530faadf8d7925b0241f2e4d608baf",
+    "semantic_hash": "24530faadf8d7925b0241f2e4d608baf"
+  },
+  "LEPPDLL/src/GraphicsInformations/IGraphicsInfo.h": {
+    "mtime": 1792252163.6875007,
+    "seen": 1795515892.7827108,
+    "ast_hash": "60618d2535bc874ca4fb1a15b5d7ba65",
+    "semantic_hash": "60618d2535bc874ca4fb1a15b5d7ba65"
+  },
+  "LEPPDLL/src/GraphicsInformations/NoteEventsTap.h": {
+    "mtime": 1792252163.6875007,
+    "seen": 1795515892.7827108,
+    "ast_hash": "afcf79b818f7328c023dba0585a4ed09",
+    "semantic_hash": "afcf79b818f7328c023dba0585a4ed09"
+  },
+  "LEPPDLL/src/GraphicsInformations/SpscQueue.h": {
+    "mtime": 1792252163.6875007,
+    "seen": 1795515892.7827108,
+    "ast_hash": "435b44538567c62e0cebe240d0778851",
+    "semantic_hash": "435b44538567c62e0cebe240d0778851"
+  },
+  "LEPPDLL/src/GraphicsInformations/TapRecord.h": {
+    "mtime": 1792252163.6875007,
+    "seen": 1795515892.7827108,
+    "ast_hash": "7a3c8abd4289ada20c04838b46bdcd0f",
+    "semantic_hash": "7a3c8abd4289ada20c04838b46bdcd0f"
+  },
+  "LEPPDLL/src/GraphicsInformations/WaveformTap.h": {
+    "mtime": 1792252163.6875007,
+    "seen": 1795515892.7827108,
+    "ast_hash": "533ecdb0298a3836f2d4d6b33a49a4dc",
+    "semantic_hash": "533ecdb0298a3836f2d4d6b33a49a4dc"
+  },
+  "LEPPDLL/src/GraphicsWireTap.h": {
+    "mtime": 1792252163.6875007,
+    "seen": 1795515892.7827108,
+    "ast_hash": "84b448c36cef90c8dd8df853d30b5cc9",
+    "semantic_hash": "84b448c36cef90c8dd8df853d30b5cc9"
+  },
+  "LEPPDLL/src/GuitarProtocol.h": {
+    "mtime": 1794593569.780145,
+    "seen": 1795515892.7827108,
+    "ast_hash": "8780de4ca1ade76e44f9bb658af2f77f",
+    "semantic_hash": "8780de4ca1ade76e44f9bb658af2f77f"
+  },
+  "LEPPDLL/src/GuitarScopePanel.h": {
+    "mtime": 1792252163.6875007,
+    "seen": 1795515892.7827108,
+    "ast_hash": "e405aa4783a16823e60b96ee34b4f781",
+    "semantic_hash": "e405aa4783a16823e60b96ee34b4f781"
+  },
+  "LEPPDLL/src/IGames/DJMode/DJModeGame.cpp": {
+    "mtime": 1792252163.6875007,
+    "seen": 1795515892.7827108,
+    "ast_hash": "8dbf0221700b31f206d36ade97a1dc11",
+    "semantic_hash": "8dbf0221700b31f206d36ade97a1dc11"
+  },
+  "LEPPDLL/src/IGames/DJMode/DJModeGame.h": {
+    "mtime": 1792252163.6875007,
+    "seen": 1795515892.7827108,
+    "ast_hash": "84c0f8ac530669686e78904f7456acf6",
+    "semantic_hash": "84c0f8ac530669686e78904f7456acf6"
+  },
+  "LEPPDLL/src/IGames/DJMode/SystemAudioCapture.cpp": {
+    "mtime": 1792252163.6875007,
+    "seen": 1795515892.7827108,
+    "ast_hash": "1a62c6da09e307ca1019370fe6f9544e",
+    "semantic_hash": "1a62c6da09e307ca1019370fe6f9544e"
+  },
+  "LEPPDLL/src/IGames/DJMode/SystemAudioCapture.h": {
+    "mtime": 1792252163.6875007,
+    "seen": 1795515892.7827108,
+    "ast_hash": "97185d85b2f861f1dba05635ea537075",
+    "semantic_hash": "97185d85b2f861f1dba05635ea537075"
+  },
+  "LEPPDLL/src/IGames/GMInstrumentNames.h": {
+    "mtime": 1792252163.6875007,
+    "seen": 1795515892.7827108,
+    "ast_hash": "4325631160cf9413b899847a97a94bd6",
+    "semantic_hash": "4325631160cf9413b899847a97a94bd6"
+  },
+  "LEPPDLL/src/IGames/GuitarVisualizer/GuitarVisualizerGame.cpp": {
+    "mtime": 1792252163.6875007,
+    "seen": 1795515892.7827108,
+    "ast_hash": "2703ab6188b915a927655a24b8d1cb0c",
+    "semantic_hash": "2703ab6188b915a927655a24b8d1cb0c"
+  },
+  "LEPPDLL/src/IGames/GuitarVisualizer/GuitarVisualizerGame.h": {
+    "mtime": 1792252163.6875007,
+    "seen": 1795515892.7827108,
+    "ast_hash": "3d06ce73b39a9544dde8ac36c34e2045",
+    "semantic_hash": "3d06ce73b39a9544dde8ac36c34e2045"
+  },
+  "LEPPDLL/src/IGames/MidiEditor/MidiEdShared.h": {
+    "mtime": 1793827339.6164846,
+    "seen": 1795515892.7827108,
+    "ast_hash": "722592f8e96631ecf0fd4ba46ba91cad",
+    "semantic_hash": "722592f8e96631ecf0fd4ba46ba91cad"
+  },
+  "LEPPDLL/src/IGames/MidiEditor/MidiEditorGame.cpp": {
+    "mtime": 1794593569.533456,
+    "seen": 1795515892.7827108,
+    "ast_hash": "2b3fd87cd2e2b0ea3d9e1dacdb0e3127",
+    "semantic_hash": "2b3fd87cd2e2b0ea3d9e1dacdb0e3127"
+  },
+  "LEPPDLL/src/IGames/MidiEditor/MidiEditorGame.h": {
+    "mtime": 1793644856.2444904,
+    "seen": 1795515892.7827108,
+    "ast_hash": "4fcd3c09325114408f9d2cb832326db1",
+    "semantic_hash": "4fcd3c09325114408f9d2cb832326db1"
+  },
+  "LEPPDLL/src/IGames/MidiUtilizationGame.cpp": {
+    "mtime": 1792252163.7033017,
+    "seen": 1795515892.7827108,
+    "ast_hash": "2368b9bc5e262b540db6b8f777245c91",
+    "semantic_hash": "2368b9bc5e262b540db6b8f777245c91"
+  },
+  "LEPPDLL/src/IGames/MidiUtilizationGame.h": {
+    "mtime": 1792252163.7033017,
+    "seen": 1795515892.7827108,
+    "ast_hash": "e238e1474157177f3ae1948314a53a82",
+    "semantic_hash": "e238e1474157177f3ae1948314a53a82"
+  },
+  "LEPPDLL/src/ImGuiAmpWidgets.h": {
+    "mtime": 1792252163.7033017,
+    "seen": 1795515892.7827108,
+    "ast_hash": "030c9ecc8566e41a89670d25a8f34e70",
+    "semantic_hash": "030c9ecc8566e41a89670d25a8f34e70"
+  },
+  "LEPPDLL/src/ImGuiPanel.h": {
+    "mtime": 1793826540.3012235,
+    "seen": 1795515892.7827108,
+    "ast_hash": "8b338fba675047c2fd8a52cea1c407e8",
+    "semantic_hash": "8b338fba675047c2fd8a52cea1c407e8"
+  },
+  "LEPPDLL/src/Inputs/FRETBOARD/GuitarFretboardInputHandler.cpp": {
+    "mtime": 1794593569.7957702,
+    "seen": 1795515892.7827108,
+    "ast_hash": "9f26badb6da7a75a1e36194da2cff340",
+    "semantic_hash": "9f26badb6da7a75a1e36194da2cff340"
+  },
+  "LEPPDLL/src/Inputs/FRETBOARD/GuitarFretboardInputHandler.h": {
+    "mtime": 1794593569.7978046,
+    "seen": 1795515892.7827108,
+    "ast_hash": "855e70a9b1fc2d029db968fc2c93a77f",
+    "semantic_hash": "855e70a9b1fc2d029db968fc2c93a77f"
+  },
+  "LEPPDLL/src/Inputs/FRETBOARD/GuitarLivePlay.cpp": {
+    "mtime": 1794345060.745248,
+    "seen": 1795515892.7827108,
+    "ast_hash": "317c13a3244b1fc4e2a3ca29b20af5dd",
+    "semantic_hash": "317c13a3244b1fc4e2a3ca29b20af5dd"
+  },
+  "LEPPDLL/src/Inputs/FRETBOARD/GuitarLivePlay.h": {
+    "mtime": 1794345044.4749,
+    "seen": 1795515892.7827108,
+    "ast_hash": "5c2ea0c8e7f5d781ed0e2dbc336612ae",
+    "semantic_hash": "5c2ea0c8e7f5d781ed0e2dbc336612ae"
+  },
+  "LEPPDLL/src/Inputs/KEYBOARD/NativeKeyboardInputHandler.cpp": {
+    "mtime": 1793619964.9673214,
+    "seen": 1795515892.7827108,
+    "ast_hash": "0970be1b1f5227f4bfeec4d7244bfe46",
+    "semantic_hash": "0970be1b1f5227f4bfeec4d7244bfe46"
+  },
+  "LEPPDLL/src/Inputs/KEYBOARD/NativeKeyboardInputHandler.h": {
+    "mtime": 1793618874.5713065,
+    "seen": 1795515892.7827108,
+    "ast_hash": "badfc4508e0542172c794a1efc725aeb",
+    "semantic_hash": "badfc4508e0542172c794a1efc725aeb"
+  },
+  "LEPPDLL/src/Inputs/MIDI/MidiInputHandlerLight.cpp": {
+    "mtime": 1793620268.653363,
+    "seen": 1795515892.7827108,
+    "ast_hash": "8e7e142791de161571a0f171ffc539ba",
+    "semantic_hash": "8e7e142791de161571a0f171ffc539ba"
+  },
+  "LEPPDLL/src/Inputs/MIDI/MidiInputHandlerLight.h": {
+    "mtime": 1793618874.6025116,
+    "seen": 1795515892.7827108,
+    "ast_hash": "6c319a8ba77e2199103a3a6d79eb7e09",
+    "semantic_hash": "6c319a8ba77e2199103a3a6d79eb7e09"
+  },
+  "LEPPDLL/src/Inputs/MIDI/RtMidi.cpp": {
+    "mtime": 1792252163.7033017,
+    "seen": 1795515892.7827108,
+    "ast_hash": "dd370813a22b7431f53c924eaf3fc392",
+    "semantic_hash": "dd370813a22b7431f53c924eaf3fc392"
+  },
+  "LEPPDLL/src/Inputs/MIDI/RtMidi.h": {
+    "mtime": 1792252163.7033017,
+    "seen": 1795515892.7827108,
+    "ast_hash": "45d82195f91c9507aa80d12ee8ee2e9c",
+    "semantic_hash": "45d82195f91c9507aa80d12ee8ee2e9c"
+  },
+  "LEPPDLL/src/Inputs/SOUNDCARD/AsioGuitarInput.cpp": {
+    "mtime": 1794593569.5344512,
+    "seen": 1795515892.7827108,
+    "ast_hash": "b49c8d9c79f7cb8434d4e9a4aabe1b8e",
+    "semantic_hash": "b49c8d9c79f7cb8434d4e9a4aabe1b8e"
+  },
+  "LEPPDLL/src/Inputs/SOUNDCARD/AsioGuitarInput.h": {
+    "mtime": 1794593569.5354514,
+    "seen": 1795515892.7827108,
+    "ast_hash": "78461083fe49a2f86558f113a7cb2d7b",
+    "semantic_hash": "78461083fe49a2f86558f113a7cb2d7b"
+  },
+  "LEPPDLL/src/Inputs/SOUNDCARD/GuitarInputCaptureMode.cpp": {
+    "mtime": 1795470676.188675,
+    "seen": 1795515892.7827108,
+    "ast_hash": "094c158fb1d8acfa4e01d8b37a8a6ce7",
+    "semantic_hash": "094c158fb1d8acfa4e01d8b37a8a6ce7"
+  },
+  "LEPPDLL/src/Inputs/SOUNDCARD/GuitarInputCaptureMode.h": {
+    "mtime": 1795470674.1150203,
+    "seen": 1795515892.7827108,
+    "ast_hash": "873692f7a6b6980afe60a31bf56abc73",
+    "semantic_hash": "873692f7a6b6980afe60a31bf56abc73"
+  },
+  "LEPPDLL/src/Inputs/SYSCAPTURE/WasapiInputCaptureMode.cpp": {
+    "mtime": 1792252163.7033017,
+    "seen": 1795515892.7827108,
+    "ast_hash": "b6810ef0ec27892755169fceeb8c1dde",
+    "semantic_hash": "b6810ef0ec27892755169fceeb8c1dde"
+  },
+  "LEPPDLL/src/Inputs/SYSCAPTURE/WasapiInputCaptureMode.h": {
+    "mtime": 1792252163.7033017,
+    "seen": 1795515892.7827108,
+    "ast_hash": "20aa3b7ae96ad2eb1b98e49f2e4bba14",
+    "semantic_hash": "20aa3b7ae96ad2eb1b98e49f2e4bba14"
+  },
+  "LEPPDLL/src/Interfaces/IAudioAPI.h": {
+    "mtime": 1794669838.4116714,
+    "seen": 1795515892.7827108,
+    "ast_hash": "bcab2cf74299c0d482a91a97aa0a83d4",
+    "semantic_hash": "bcab2cf74299c0d482a91a97aa0a83d4"
+  },
+  "LEPPDLL/src/Interfaces/IChannel.h": {
+    "mtime": 1792252163.718752,
+    "seen": 1795515892.7827108,
+    "ast_hash": "f7cf6f5dafb67a11092d83b0735a9909",
+    "semantic_hash": "f7cf6f5dafb67a11092d83b0735a9909"
+  },
+  "LEPPDLL/src/Interfaces/IGame.h": {
+    "mtime": 1793827339.6164846,
+    "seen": 1795515892.7827108,
+    "ast_hash": "561a9861e0e7b785864de5a864b5b73d",
+    "semantic_hash": "561a9861e0e7b785864de5a864b5b73d"
+  },
+  "LEPPDLL/src/Interfaces/IInputHandler.h": {
+    "mtime": 1792252163.718752,
+    "seen": 1795515892.7827108,
+    "ast_hash": "afea8023534d3002750fe345b96f0fc8",
+    "semantic_hash": "afea8023534d3002750fe345b96f0fc8"
+  },
+  "LEPPDLL/src/Interfaces/IMusicEngine.h": {
+    "mtime": 1793883285.8786838,
+    "seen": 1795515892.7827108,
+    "ast_hash": "a67bd470097dced092030afc0eebf548",
+    "semantic_hash": "a67bd470097dced092030afc0eebf548"
+  },
+  "LEPPDLL/src/Interfaces/IResourceReporter.h": {
+    "mtime": 1792252163.718752,
+    "seen": 1795515892.7827108,
+    "ast_hash": "3c1848bc78cd151c12102ccc11f695c7",
+    "semantic_hash": "3c1848bc78cd151c12102ccc11f695c7"
+  },
+  "LEPPDLL/src/Interfaces/ISoundEffect.h": {
+    "mtime": 1792252163.718752,
+    "seen": 1795515892.7827108,
+    "ast_hash": "d8fa8d759333580537753bd6b3822afc",
+    "semantic_hash": "d8fa8d759333580537753bd6b3822afc"
+  },
+  "LEPPDLL/src/Interfaces/ITranslationLayer.h": {
+    "mtime": 1792252163.718752,
+    "seen": 1795515892.7827108,
+    "ast_hash": "9ed86ad14a752b75e956d68b47ce11c2",
+    "semantic_hash": "9ed86ad14a752b75e956d68b47ce11c2"
+  },
+  "LEPPDLL/src/Interfaces/IVisualizable.h": {
+    "mtime": 1793644856.238063,
+    "seen": 1795515892.7827108,
+    "ast_hash": "d8c4f21d2d4e535ba803bad8d5d87ec3",
+    "semantic_hash": "d8c4f21d2d4e535ba803bad8d5d87ec3"
+  },
+  "LEPPDLL/src/LiveAudioBus.h": {
+    "mtime": 1795470676.795598,
+    "seen": 1795515892.7827108,
+    "ast_hash": "d6160cc055c86bac970ffe596db70c2d",
+    "semantic_hash": "d6160cc055c86bac970ffe596db70c2d"
+  },
+  "LEPPDLL/src/LiveClockBridge.h": {
+    "mtime": 1794593569.5384514,
+    "seen": 1795515892.7827108,
+    "ast_hash": "e8267cfa5385675b12c39051f27a1b6f",
+    "semantic_hash": "e8267cfa5385675b12c39051f27a1b6f"
+  },
+  "LEPPDLL/src/MaxiFactory.cpp": {
+    "mtime": 1792252163.718752,
+    "seen": 1795515892.7827108,
+    "ast_hash": "c962fee5bcfb896047a91f3e517bd8ff",
+    "semantic_hash": "c962fee5bcfb896047a91f3e517bd8ff"
+  },
+  "LEPPDLL/src/MaxiFactory.h": {
+    "mtime": 1792252163.718752,
+    "seen": 1795515892.7827108,
+    "ast_hash": "1f3c870b302501a867decd994fb8a629",
+    "semantic_hash": "1f3c870b302501a867decd994fb8a629"
+  },
+  "LEPPDLL/src/PanelSwitch.h": {
+    "mtime": 1793618761.3504322,
+    "seen": 1795515892.7827108,
+    "ast_hash": "7a48d356d29d80841240e9d3ecfb56e1",
+    "semantic_hash": "7a48d356d29d80841240e9d3ecfb56e1"
+  },
+  "LEPPDLL/src/PickupModel.h": {
+    "mtime": 1792252163.718752,
+    "seen": 1795515892.7827108,
+    "ast_hash": "bcc11afa212d7a36fcdb331c71b98b67",
+    "semantic_hash": "bcc11afa212d7a36fcdb331c71b98b67"
+  },
+  "LEPPDLL/src/PitchDetector.h": {
+    "mtime": 1792252163.718752,
+    "seen": 1795515892.7827108,
+    "ast_hash": "3a2f7ef9b2d4cb6f1f64cc7f6033c724",
+    "semantic_hash": "3a2f7ef9b2d4cb6f1f64cc7f6033c724"
+  },
+  "LEPPDLL/src/RESEARCH PART/EMA.cpp": {
+    "mtime": 1792252163.718752,
+    "seen": 1795515892.7827108,
+    "ast_hash": "df62f0412ad74c1d96f3acf1e5b5384e",
+    "semantic_hash": "df62f0412ad74c1d96f3acf1e5b5384e"
+  },
+  "LEPPDLL/src/RESEARCH PART/EMA.h": {
+    "mtime": 1792252163.718752,
+    "seen": 1795515892.7827108,
+    "ast_hash": "e6bfa9fef589dc3d084c24aabccd929f",
+    "semantic_hash": "e6bfa9fef589dc3d084c24aabccd929f"
+  },
+  "LEPPDLL/src/RESEARCH PART/ExperimentalMathEngine.cpp": {
+    "mtime": 1792252163.7499993,
+    "seen": 1795515892.7827108,
+    "ast_hash": "dfb72b6c43bcc2d3f4ef34971efc4b41",
+    "semantic_hash": "dfb72b6c43bcc2d3f4ef34971efc4b41"
+  },
+  "LEPPDLL/src/RESEARCH PART/ExperimentalMathEngine.h": {
+    "mtime": 1792252163.7499993,
+    "seen": 1795515892.7827108,
+    "ast_hash": "6b4daeb68147f49c83e072574b2baa92",
+    "semantic_hash": "6b4daeb68147f49c83e072574b2baa92"
+  },
+  "LEPPDLL/src/RESEARCH PART/midifile/include/Binasc.h": {
+    "mtime": 1792252163.781245,
+    "seen": 1795515892.7827108,
+    "ast_hash": "a7d1efc4978989bd67364e526a40d84b",
+    "semantic_hash": "a7d1efc4978989bd67364e526a40d84b"
+  },
+  "LEPPDLL/src/RESEARCH PART/midifile/include/MidiEvent.h": {
+    "mtime": 1792252163.781245,
+    "seen": 1795515892.7827108,
+    "ast_hash": "c0809562d779d3be5e7223536f7cb235",
+    "semantic_hash": "c0809562d779d3be5e7223536f7cb235"
+  },
+  "LEPPDLL/src/RESEARCH PART/midifile/include/MidiEventList.h": {
+    "mtime": 1792252163.781245,
+    "seen": 1795515892.7827108,
+    "ast_hash": "9c1ecf5ae9f4eed3f9d43f4e379182c8",
+    "semantic_hash": "9c1ecf5ae9f4eed3f9d43f4e379182c8"
+  },
+  "LEPPDLL/src/RESEARCH PART/midifile/include/MidiFile.h": {
+    "mtime": 1792252163.781245,
+    "seen": 1795515892.7827108,
+    "ast_hash": "ea94f9a93e3004c1a1a99872e46344d3",
+    "semantic_hash": "ea94f9a93e3004c1a1a99872e46344d3"
+  },
+  "LEPPDLL/src/RESEARCH PART/midifile/include/MidiMessage.h": {
+    "mtime": 1792252163.781245,
+    "seen": 1795515892.7827108,
+    "ast_hash": "d0c45393b8a1a5f6b7a74fcf1270d3f4",
+    "semantic_hash": "d0c45393b8a1a5f6b7a74fcf1270d3f4"
+  },
+  "LEPPDLL/src/RESEARCH PART/midifile/include/Options.h": {
+    "mtime": 1792252163.781245,
+    "seen": 1795515892.7827108,
+    "ast_hash": "21605db95c889d594103d5e406ac5e07",
+    "semantic_hash": "21605db95c889d594103d5e406ac5e07"
+  },
+  "LEPPDLL/src/RESEARCH PART/midifile/src/Binasc.cpp": {
+    "mtime": 1792252163.781245,
+    "seen": 1795515892.7827108,
+    "ast_hash": "024f1e064b176b67c6c1edd01426a32e",
+    "semantic_hash": "024f1e064b176b67c6c1edd01426a32e"
+  },
+  "LEPPDLL/src/RESEARCH PART/midifile/src/MidiEvent.cpp": {
+    "mtime": 1792252163.781245,
+    "seen": 1795515892.7827108,
+    "ast_hash": "73ae8ef37a292e2913f61e81d7112470",
+    "semantic_hash": "73ae8ef37a292e2913f61e81d7112470"
+  },
+  "LEPPDLL/src/RESEARCH PART/midifile/src/MidiEventList.cpp": {
+    "mtime": 1792252163.781245,
+    "seen": 1795515892.7827108,
+    "ast_hash": "2f3e3a08b16027def59b1b70fc1e74dd",
+    "semantic_hash": "2f3e3a08b16027def59b1b70fc1e74dd"
+  },
+  "LEPPDLL/src/RESEARCH PART/midifile/src/MidiFile.cpp": {
+    "mtime": 1792252163.781245,
+    "seen": 1795515892.7827108,
+    "ast_hash": "8212cd9e83214b781fcf3f1976a17c88",
+    "semantic_hash": "8212cd9e83214b781fcf3f1976a17c88"
+  },
+  "LEPPDLL/src/RESEARCH PART/midifile/src/MidiMessage.cpp": {
+    "mtime": 1792252163.796868,
+    "seen": 1795515892.7827108,
+    "ast_hash": "483512bc1313c382fc59cb54f820d736",
+    "semantic_hash": "483512bc1313c382fc59cb54f820d736"
+  },
+  "LEPPDLL/src/RESEARCH PART/midifile/src/Options.cpp": {
+    "mtime": 1792252163.796868,
+    "seen": 1795515892.7827108,
+    "ast_hash": "35e80708d36a24f9bda69138ceebd91c",
+    "semantic_hash": "35e80708d36a24f9bda69138ceebd91c"
+  },
+  "LEPPDLL/src/Recording/AudioFile.cpp": {
+    "mtime": 1794593569.5394504,
+    "seen": 1795515892.7827108,
+    "ast_hash": "e39c8e374f9cb19c30305f329d7021a7",
+    "semantic_hash": "e39c8e374f9cb19c30305f329d7021a7"
+  },
+  "LEPPDLL/src/Recording/AudioFile.h": {
+    "mtime": 1793885203.790937,
+    "seen": 1795515892.7827108,
+    "ast_hash": "cf3e917e58edbdb919e61f7e22a599a9",
+    "semantic_hash": "cf3e917e58edbdb919e61f7e22a599a9"
+  },
+  "LEPPDLL/src/Recording/CardInput.cpp": {
+    "mtime": 1794593569.5424514,
+    "seen": 1795515892.7827108,
+    "ast_hash": "49905c60130a58e28c0723b236461bc4",
+    "semantic_hash": "49905c60130a58e28c0723b236461bc4"
+  },
+  "LEPPDLL/src/Recording/CardInput.h": {
+    "mtime": 1794593569.5435088,
+    "seen": 1795515892.7827108,
+    "ast_hash": "a5bf29c5b39d9db154bd9919eb4c5fd1",
+    "semantic_hash": "a5bf29c5b39d9db154bd9919eb4c5fd1"
+  },
+  "LEPPDLL/src/Recording/CardJitter.h": {
+    "mtime": 1794593569.5444312,
+    "seen": 1795515892.7827108,
+    "ast_hash": "b6808b7736e9f2a086733d2eff005efb",
+    "semantic_hash": "b6808b7736e9f2a086733d2eff005efb"
+  },
+  "LEPPDLL/src/Recording/InputClock.h": {
+    "mtime": 1794593569.5451922,
+    "seen": 1795515892.7827108,
+    "ast_hash": "11816a47644b4a055c5f7551f24da5b9",
+    "semantic_hash": "11816a47644b4a055c5f7551f24da5b9"
+  },
+  "LEPPDLL/src/Recording/LookaheadLimiter.h": {
+    "mtime": 1794669900.742307,
+    "seen": 1795515892.7827108,
+    "ast_hash": "c9043e20be133cf32d062006dfed472b",
+    "semantic_hash": "c9043e20be133cf32d062006dfed472b"
+  },
+  "LEPPDLL/src/Recording/Looper.cpp": {
+    "mtime": 1793559534.820459,
+    "seen": 1795515892.7827108,
+    "ast_hash": "0fbd610b354d124a2eba365c163ffa73",
+    "semantic_hash": "0fbd610b354d124a2eba365c163ffa73"
+  },
+  "LEPPDLL/src/Recording/Looper.h": {
+    "mtime": 1793559534.820459,
+    "seen": 1795515892.7827108,
+    "ast_hash": "98ae5250f5e4436bf20beb2fde8884b3",
+    "semantic_hash": "98ae5250f5e4436bf20beb2fde8884b3"
+  },
+  "LEPPDLL/src/Recording/MidiDeck.cpp": {
+    "mtime": 1794672496.9413457,
+    "seen": 1795515892.7827108,
+    "ast_hash": "851149b5bad9476da3f55493dea0dac0",
+    "semantic_hash": "851149b5bad9476da3f55493dea0dac0"
+  },
+  "LEPPDLL/src/Recording/MidiDeck.h": {
+    "mtime": 1794672496.9100835,
+    "seen": 1795515892.7827108,
+    "ast_hash": "1e8026ce491add37ca55b3a12482ee60",
+    "semantic_hash": "1e8026ce491add37ca55b3a12482ee60"
+  },
+  "LEPPDLL/src/Recording/PedalCaptureDevice.cpp": {
+    "mtime": 1793559534.8242395,
+    "seen": 1795515892.7827108,
+    "ast_hash": "517d07dbdb83f0ca0a10f6792d06b137",
+    "semantic_hash": "517d07dbdb83f0ca0a10f6792d06b137"
+  },
+  "LEPPDLL/src/Recording/PedalCaptureDevice.h": {
+    "mtime": 1793559534.8262408,
+    "seen": 1795515892.7827108,
+    "ast_hash": "bcfd3d126fed79ac396a5071ce9b8c4a",
+    "semantic_hash": "bcfd3d126fed79ac396a5071ce9b8c4a"
+  },
+  "LEPPDLL/src/Recording/RateIsland.h": {
+    "mtime": 1795470674.1160173,
+    "seen": 1795515892.7827108,
+    "ast_hash": "62ecdd4866be256777f7e72fb5479bd3",
+    "semantic_hash": "62ecdd4866be256777f7e72fb5479bd3"
+  },
+  "LEPPDLL/src/Recording/Studio.h": {
+    "mtime": 1794593569.7988813,
+    "seen": 1795515892.7827108,
+    "ast_hash": "32eb960f0dd3fc8e7877f72c3094629e",
+    "semantic_hash": "32eb960f0dd3fc8e7877f72c3094629e"
+  },
+  "LEPPDLL/src/Recording/WavFormat.h": {
+    "mtime": 1793559534.8272398,
+    "seen": 1795515892.7827108,
+    "ast_hash": "e38e9109bb8fc45f2d8ebf28e45adf91",
+    "semantic_hash": "e38e9109bb8fc45f2d8ebf28e45adf91"
+  },
+  "LEPPDLL/src/RtLog.h": {
+    "mtime": 1793618162.769951,
+    "seen": 1795515892.7827108,
+    "ast_hash": "bd833e325cb1e9b62ab9e7c74c403cc2",
+    "semantic_hash": "bd833e325cb1e9b62ab9e7c74c403cc2"
+  },
+  "LEPPDLL/src/SoundEffects/AmpDsp.h": {
+    "mtime": 1795470674.1170135,
+    "seen": 1795515892.7827108,
+    "ast_hash": "94f4fd7f21ad60081a19ec5e8e381800",
+    "semantic_hash": "94f4fd7f21ad60081a19ec5e8e381800"
+  },
+  "LEPPDLL/src/SoundEffects/AntiAlias.h": {
+    "mtime": 1795470677.34117,
+    "seen": 1795515892.7827108,
+    "ast_hash": "c2514e08cae1f7b3a428d8715755cfb7",
+    "semantic_hash": "c2514e08cae1f7b3a428d8715755cfb7"
+  },
+  "LEPPDLL/src/SoundEffects/CabinetEffect.cpp": {
+    "mtime": 1793559534.8291376,
+    "seen": 1795515892.7827108,
+    "ast_hash": "f40653f9b096827949fb23540d6720e4",
+    "semantic_hash": "f40653f9b096827949fb23540d6720e4"
+  },
+  "LEPPDLL/src/SoundEffects/CabinetEffect.h": {
+    "mtime": 1793559534.8291376,
+    "seen": 1795515892.7827108,
+    "ast_hash": "eb57c577aee05ef2e0623783fde11179",
+    "semantic_hash": "eb57c577aee05ef2e0623783fde11179"
+  },
+  "LEPPDLL/src/SoundEffects/Eq/EqEffect.cpp": {
+    "mtime": 1794683518.0183742,
+    "seen": 1795515892.7827108,
+    "ast_hash": "33d2f55417b41adcb46de345b3af1802",
+    "semantic_hash": "33d2f55417b41adcb46de345b3af1802"
+  },
+  "LEPPDLL/src/SoundEffects/Eq/EqEffect.h": {
+    "mtime": 1794683517.9829757,
+    "seen": 1795515892.7827108,
+    "ast_hash": "df343617f03bf3b9d2dbb4f05105ecfe",
+    "semantic_hash": "df343617f03bf3b9d2dbb4f05105ecfe"
+  },
+  "LEPPDLL/src/SoundEffects/FxUi/FxPanel.h": {
+    "mtime": 1794672497.054413,
+    "seen": 1795515892.7827108,
+    "ast_hash": "a7267fb1160225782471240f3f32bedf",
+    "semantic_hash": "a7267fb1160225782471240f3f32bedf"
+  },
+  "LEPPDLL/src/SoundEffects/FxUi/FxPresets.h": {
+    "mtime": 1794683517.9114356,
+    "seen": 1795515892.7827108,
+    "ast_hash": "7b0bd477120f2b521421b53547ddd36d",
+    "semantic_hash": "7b0bd477120f2b521421b53547ddd36d"
+  },
+  "LEPPDLL/src/SoundEffects/FxUi/FxUiHost.cpp": {
+    "mtime": 1793618761.020319,
+    "seen": 1795515892.7827108,
+    "ast_hash": "a6ec4086f17faa88aa43cc65703dedeb",
+    "semantic_hash": "a6ec4086f17faa88aa43cc65703dedeb"
+  },
+  "LEPPDLL/src/SoundEffects/FxUi/FxUiHost.h": {
+    "mtime": 1793618761.00396,
+    "seen": 1795515892.7827108,
+    "ast_hash": "dd63c1c784abea5fc7bcafd015a4da63",
+    "semantic_hash": "dd63c1c784abea5fc7bcafd015a4da63"
+  },
+  "LEPPDLL/src/SoundEffects/FxUi/FxUiShared.h": {
+    "mtime": 1795470677.873258,
+    "seen": 1795515892.7827108,
+    "ast_hash": "40d49963e20dc993c6c6d440f81676cb",
+    "semantic_hash": "40d49963e20dc993c6c6d440f81676cb"
+  },
+  "LEPPDLL/src/SoundEffects/FxUi/GuitarLiveKeys.h": {
+    "mtime": 1794345566.9168878,
+    "seen": 1795515892.7827108,
+    "ast_hash": "fd2b207ecb216aded04334da5730f6a9",
+    "semantic_hash": "fd2b207ecb216aded04334da5730f6a9"
+  },
+  "LEPPDLL/src/SoundEffects/GuitarAmp/AmpCircuit.h": {
+    "mtime": 1795470674.1188374,
+    "seen": 1795515892.7827108,
+    "ast_hash": "5526d4e348a16b30e2ced96de6ada5c5",
+    "semantic_hash": "5526d4e348a16b30e2ced96de6ada5c5"
+  },
+  "LEPPDLL/src/SoundEffects/GuitarAmp/AmpEffect.cpp": {
+    "mtime": 1795470678.4158332,
+    "seen": 1795515892.7827108,
+    "ast_hash": "2e8ab0c0c72990e534c33801e54a5a16",
+    "semantic_hash": "2e8ab0c0c72990e534c33801e54a5a16"
+  },
+  "LEPPDLL/src/SoundEffects/GuitarAmp/AmpEffect.h": {
+    "mtime": 1795470678.9814618,
+    "seen": 1795515892.7827108,
+    "ast_hash": "954d342a073b402f23cb0c09c20271f7",
+    "semantic_hash": "954d342a073b402f23cb0c09c20271f7"
+  },
+  "LEPPDLL/src/SoundEffects/GuitarAmp/AmpPedals.h": {
+    "mtime": 1795470679.557037,
+    "seen": 1795515892.7827108,
+    "ast_hash": "e62e63b7506eca15fa1b4191d06974f6",
+    "semantic_hash": "e62e63b7506eca15fa1b4191d06974f6"
+  },
+  "LEPPDLL/src/SoundEffects/GuitarAmp/AmpPedals2.h": {
+    "mtime": 1795470674.1249146,
+    "seen": 1795515892.7827108,
+    "ast_hash": "df92a5e297be9e0f6ea33056f38acf3c",
+    "semantic_hash": "df92a5e297be9e0f6ea33056f38acf3c"
+  },
+  "LEPPDLL/src/SoundEffects/GuitarAmp/AmpPedals3.h": {
+    "mtime": 1795470674.1256108,
+    "seen": 1795515892.7827108,
+    "ast_hash": "72d9db524d93fd185518c45b0dce0833",
+    "semantic_hash": "72d9db524d93fd185518c45b0dce0833"
+  },
+  "LEPPDLL/src/SoundEffects/GuitarAmp/AmpPlate.h": {
+    "mtime": 1795470674.1256108,
+    "seen": 1795515892.7827108,
+    "ast_hash": "998f5a48f7e3c606881cf9e7c5786d45",
+    "semantic_hash": "998f5a48f7e3c606881cf9e7c5786d45"
+  },
+  "LEPPDLL/src/SoundEffects/GuitarAmp/AmpStack.h": {
+    "mtime": 1795470674.1265504,
+    "seen": 1795515892.7827108,
+    "ast_hash": "005dd4981517c6733dbf39faf7f5b763",
+    "semantic_hash": "005dd4981517c6733dbf39faf7f5b763"
+  },
+  "LEPPDLL/src/SoundEffects/GuitarAmp/AmpTube.h": {
+    "mtime": 1795470674.1265504,
+    "seen": 1795515892.7827108,
+    "ast_hash": "608904f621e69e4bd6c5bec23bb3dd2d",
+    "semantic_hash": "608904f621e69e4bd6c5bec23bb3dd2d"
+  },
+  "LEPPDLL/src/SoundEffects/GuitarAmp/CabMic.h": {
+    "mtime": 1795470674.1275885,
+    "seen": 1795515892.7827108,
+    "ast_hash": "8e00da83a29d28f2e54a0a489ffd6cd2",
+    "semantic_hash": "8e00da83a29d28f2e54a0a489ffd6cd2"
+  },
+  "LEPPDLL/src/SoundEffects/Water/WaterEffect.cpp": {
+    "mtime": 1793559534.8291376,
+    "seen": 1795515892.7827108,
+    "ast_hash": "8696e32e9f568a6dc19f2424f610acc3",
+    "semantic_hash": "8696e32e9f568a6dc19f2424f610acc3"
+  },
+  "LEPPDLL/src/SoundEffects/Water/WaterEffect.h": {
+    "mtime": 1793559534.8291376,
+    "seen": 1795515892.7827108,
+    "ast_hash": "cbf53b5022903546eee201993b03fb15",
+    "semantic_hash": "cbf53b5022903546eee201993b03fb15"
+  },
+  "LEPPDLL/src/TranslationLayers/MidiEventToSoundFontLayer.h": {
+    "mtime": 1792252163.8331275,
+    "seen": 1795515892.7827108,
+    "ast_hash": "961a0304f521ed1474fb5dc703ede080",
+    "semantic_hash": "961a0304f521ed1474fb5dc703ede080"
+  },
+  "LEPPDLL/src/TranslationLayers/MidiEventToVoiceManagerLayer.h": {
+    "mtime": 1792252163.8331275,
+    "seen": 1795515892.7827108,
+    "ast_hash": "3193540c471f01825cddec2463f86383",
+    "semantic_hash": "3193540c471f01825cddec2463f86383"
+  },
+  "LEPPDLL/src/TranslationLayers/NoteLayer.h": {
+    "mtime": 1792252163.8331275,
+    "seen": 1795515892.7827108,
+    "ast_hash": "4e35d7b93279f129a52e454be5b3735e",
+    "semantic_hash": "4e35d7b93279f129a52e454be5b3735e"
+  },
+  "LEPPDLL/src/TranslationLayers/VST3NoteTranslationLayer.h": {
+    "mtime": 1792252163.8331275,
+    "seen": 1795515892.7827108,
+    "ast_hash": "60db4f58a107edcc64528abf48a474ba",
+    "semantic_hash": "60db4f58a107edcc64528abf48a474ba"
+  },
+  "LEPPDLL/src/VST3Host/VST3Browse.cpp": {
+    "mtime": 1792252163.8331275,
+    "seen": 1795515892.7827108,
+    "ast_hash": "ae9078847f319f277a06017338c15050",
+    "semantic_hash": "ae9078847f319f277a06017338c15050"
+  },
+  "LEPPDLL/src/VST3Host/VST3Browse.h": {
+    "mtime": 1792252163.8331275,
+    "seen": 1795515892.7827108,
+    "ast_hash": "2069758b02b2ac9d1753e0dd78aec84d",
+    "semantic_hash": "2069758b02b2ac9d1753e0dd78aec84d"
+  },
+  "LEPPDLL/src/VST3Host/VST3Common.h": {
+    "mtime": 1792252163.8331275,
+    "seen": 1795515892.7827108,
+    "ast_hash": "7fc1681df40f86da1d8cfb68f48db2f4",
+    "semantic_hash": "7fc1681df40f86da1d8cfb68f48db2f4"
+  },
+  "LEPPDLL/src/VST3Host/VST3EditorWindow.h": {
+    "mtime": 1792252163.8331275,
+    "seen": 1795515892.7827108,
+    "ast_hash": "1e11202b4914bd7561f26f252b5880f2",
+    "semantic_hash": "1e11202b4914bd7561f26f252b5880f2"
+  },
+  "LEPPDLL/src/VST3Host/VST3EffectAdapter.cpp": {
+    "mtime": 1795470674.1300292,
+    "seen": 1795515892.7827108,
+    "ast_hash": "edd3a05c6ae046f85f89ba003127f12b",
+    "semantic_hash": "edd3a05c6ae046f85f89ba003127f12b"
+  },
+  "LEPPDLL/src/VST3Host/VST3EffectAdapter.h": {
+    "mtime": 1795470674.1300292,
+    "seen": 1795515892.7827108,
+    "ast_hash": "a6fd21b271b8fbba883ab8d35e63992e",
+    "semantic_hash": "a6fd21b271b8fbba883ab8d35e63992e"
+  },
+  "LEPPDLL/src/VST3Host/VST3InstrumentEngine.cpp": {
+    "mtime": 1792252163.8331275,
+    "seen": 1795515892.7827108,
+    "ast_hash": "5dbcd9b664c727470745cabed738e455",
+    "semantic_hash": "5dbcd9b664c727470745cabed738e455"
+  },
+  "LEPPDLL/src/VST3Host/VST3InstrumentEngine.h": {
+    "mtime": 1792252163.8331275,
+    "seen": 1795515892.7827108,
+    "ast_hash": "74ade8ad11ed84f64490c278a7fe0b55",
+    "semantic_hash": "74ade8ad11ed84f64490c278a7fe0b55"
+  },
+  "LEPPDLL/src/VST3Host/VST3Loader.cpp": {
+    "mtime": 1792252163.8331275,
+    "seen": 1795515892.7827108,
+    "ast_hash": "bbfd62cd8dff6f040d12ca2d417588e7",
+    "semantic_hash": "bbfd62cd8dff6f040d12ca2d417588e7"
+  },
+  "LEPPDLL/src/VST3Host/VST3Loader.h": {
+    "mtime": 1792252163.8331275,
+    "seen": 1795515892.7827108,
+    "ast_hash": "f3784b584f27772a033bb18267119bd9",
+    "semantic_hash": "f3784b584f27772a033bb18267119bd9"
+  },
+  "LEPPDLL/src/VST3Host/VST3NoteTranslationLayer.h": {
+    "mtime": 1792252163.8331275,
+    "seen": 1795515892.7827108,
+    "ast_hash": "992fbf0159a9e2d86f1388db91b41ecd",
+    "semantic_hash": "992fbf0159a9e2d86f1388db91b41ecd"
+  },
+  "LEPPDLL/src/VST3Host/VST3Plugin.cpp": {
+    "mtime": 1792252163.8331275,
+    "seen": 1795515892.7827108,
+    "ast_hash": "05af603d6a2d006f43930a76977e8b4e",
+    "semantic_hash": "05af603d6a2d006f43930a76977e8b4e"
+  },
+  "LEPPDLL/src/VST3Host/VST3Plugin.h": {
+    "mtime": 1792252163.8331275,
+    "seen": 1795515892.7827108,
+    "ast_hash": "5a0cb3be0dc6d36285b6e656225dd303",
+    "semantic_hash": "5a0cb3be0dc6d36285b6e656225dd303"
+  },
+  "LEPPDLL/src/VST3Host/vendor/module_win32.cpp": {
+    "mtime": 1792252163.8331275,
+    "seen": 1795515892.7827108,
+    "ast_hash": "d4d5f3f42e6f875df3fd664a37d73b5e",
+    "semantic_hash": "d4d5f3f42e6f875df3fd664a37d73b5e"
+  },
+  "LEPPDLL/src/Win32Panel.h": {
+    "mtime": 1793618761.073172,
+    "seen": 1795515892.7827108,
+    "ast_hash": "1aedbf300edb2d9890a06b1bbe5aa7c5",
+    "semantic_hash": "1aedbf300edb2d9890a06b1bbe5aa7c5"
+  },
+  "LEPPDLL/src/dr_wav.h": {
+    "mtime": 1792252163.849334,
+    "seen": 1795515892.7827108,
+    "ast_hash": "f8ae1edbed045c49e0298f6b32eff497",
+    "semantic_hash": "f8ae1edbed045c49e0298f6b32eff497"
+  },
+  "LEPPDLL/src/sdk/ComponentRegistry.cpp": {
+    "mtime": 1794670236.8295054,
+    "seen": 1795515892.7827108,
+    "ast_hash": "4307168d9a2cf12651bf562bff7c3f39",
+    "semantic_hash": "4307168d9a2cf12651bf562bff7c3f39"
+  },
+  "LEPPDLL/src/sdk/ComponentRegistry.h": {
+    "mtime": 1794670236.843567,
+    "seen": 1795515892.7827108,
+    "ast_hash": "ab07d35b2864d6b478266da9cee1f878",
+    "semantic_hash": "ab07d35b2864d6b478266da9cee1f878"
+  },
+  "LEPPDLL/src/sdk/PluginLoader.cpp": {
+    "mtime": 1792252163.864374,
+    "seen": 1795515892.7827108,
+    "ast_hash": "94c6f16981295cf6799d2e139ceaca35",
+    "semantic_hash": "94c6f16981295cf6799d2e139ceaca35"
+  },
+  "LEPPDLL/src/sdk/PluginLoader.h": {
+    "mtime": 1792252163.864374,
+    "seen": 1795515892.7827108,
+    "ast_hash": "a0c6875f1c622c6f2f08889fbe287ca3",
+    "semantic_hash": "a0c6875f1c622c6f2f08889fbe287ca3"
+  },
+  "LEPPDLL/src/sdk/RegisterComponents.cpp": {
+    "mtime": 1794670236.8491325,
+    "seen": 1795515892.7827108,
+    "ast_hash": "cbc5a3ebba4344178cbb88ae055beeba",
+    "semantic_hash": "cbc5a3ebba4344178cbb88ae055beeba"
+  },
+  "LEPPDLL/src/sdk/Runtime.cpp": {
+    "mtime": 1795470680.0706456,
+    "seen": 1795515892.7827108,
+    "ast_hash": "b40ccd5880619006e57bb2354dbe58e6",
+    "semantic_hash": "b40ccd5880619006e57bb2354dbe58e6"
+  },
+  "LEPPDLL/src/sdk/Runtime.h": {
+    "mtime": 1795470680.6158197,
+    "seen": 1795515892.7827108,
+    "ast_hash": "86528eddd025f2e42c2fadafc5242033",
+    "semantic_hash": "86528eddd025f2e42c2fadafc5242033"
+  },
+  "LEPPDLL/src/sdk/lepp_plugin.h": {
+    "mtime": 1792252163.880114,
+    "seen": 1795515892.7827108,
+    "ast_hash": "53f66bf01a84b58b937f28446e12ec15",
+    "semantic_hash": "53f66bf01a84b58b937f28446e12ec15"
+  },
+  "LEPPDLL/src/sdk/lepp_sdk.cpp": {
+    "mtime": 1794669876.1332543,
+    "seen": 1795515892.7827108,
+    "ast_hash": "a5d3b7124e26a2a2ad1d8275cb49f311",
+    "semantic_hash": "a5d3b7124e26a2a2ad1d8275cb49f311"
+  },
+  "LEPPDLL/src/sdk/lepp_sdk.h": {
+    "mtime": 1794669871.716264,
+    "seen": 1795515892.7827108,
+    "ast_hash": "63efa8ce4a0e8605218e522e74df4d19",
+    "semantic_hash": "63efa8ce4a0e8605218e522e74df4d19"
+  },
+  "LEPPDLL/src/sdk/lepp_sdk_devices.cpp": {
+    "mtime": 1793559534.8454154,
+    "seen": 1795515892.7827108,
+    "ast_hash": "b6e44ae1dfa4a15c0ce8fb9fb72d7eef",
+    "semantic_hash": "b6e44ae1dfa4a15c0ce8fb9fb72d7eef"
+  },
+  "LEPPDLL/src/sdk/lepp_sdk_ext.cpp": {
+    "mtime": 1792252163.880114,
+    "seen": 1795515892.7827108,
+    "ast_hash": "1c50c2736735f95511bd8d6cf2587930",
+    "semantic_hash": "1c50c2736735f95511bd8d6cf2587930"
+  },
+  "LEPPDLL/src/sdk/lepp_sdk_internal.h": {
+    "mtime": 1793559534.8454154,
+    "seen": 1795515892.7827108,
+    "ast_hash": "ec045cb1cf7d3ed9eeaadc31aefb7083",
+    "semantic_hash": "ec045cb1cf7d3ed9eeaadc31aefb7083"
+  },
+  "LEPPDLL/src/sdk/lepp_sdk_studio.cpp": {
+    "mtime": 1794593569.5483425,
+    "seen": 1795515892.7827108,
+    "ast_hash": "4a052d743aa1e7238f4e337bc87a7f57",
+    "semantic_hash": "4a052d743aa1e7238f4e337bc87a7f57"
+  },
+  "LEPPDLL/tools/fxui/FxUiMain.cpp": {
+    "mtime": 1795470681.736433,
+    "seen": 1795515892.7827108,
+    "ast_hash": "28db69a758395319637e83a4be89c0a7",
+    "semantic_hash": "28db69a758395319637e83a4be89c0a7"
+  },
+  "LEPPDLL/tools/fxui/FxUiShm.cpp": {
+    "mtime": 1793559534.8454154,
+    "seen": 1795515892.7827108,
+    "ast_hash": "612d27c24d25a696a59b0c49d6341dea",
+    "semantic_hash": "612d27c24d25a696a59b0c49d6341dea"
+  },
+  "LEPPDLL/tools/fxui/RaylibCompat.h": {
+    "mtime": 1793559764.837808,
+    "seen": 1795515892.7827108,
+    "ast_hash": "7401ea10689c1005d26b21598b43e067",
+    "semantic_hash": "7401ea10689c1005d26b21598b43e067"
+  },
+  "LEPPDLL/tools/midieditor/Analysis.cpp": {
+    "mtime": 1793826598.7569983,
+    "seen": 1795515892.7827108,
+    "ast_hash": "89f7a7a3be09b98919bbb4b15cde6a81",
+    "semantic_hash": "89f7a7a3be09b98919bbb4b15cde6a81"
+  },
+  "LEPPDLL/tools/midieditor/App.h": {
+    "mtime": 1793978754.3129559,
+    "seen": 1795515892.7827108,
+    "ast_hash": "6cb0afe5a458af4e8a0a6281308af5b6",
+    "semantic_hash": "6cb0afe5a458af4e8a0a6281308af5b6"
+  },
+  "LEPPDLL/tools/midieditor/Channels.cpp": {
+    "mtime": 1793647233.87342,
+    "seen": 1795515892.7827108,
+    "ast_hash": "c5f90063dd93c353997e6de176c11210",
+    "semantic_hash": "c5f90063dd93c353997e6de176c11210"
+  },
+  "LEPPDLL/tools/midieditor/CoreTest.cpp": {
+    "mtime": 1793828305.0713444,
+    "seen": 1795515892.7827108,
+    "ast_hash": "1b3afe55d566686a4f78c5308db5b331",
+    "semantic_hash": "1b3afe55d566686a4f78c5308db5b331"
+  },
+  "LEPPDLL/tools/midieditor/Cube.cpp": {
+    "mtime": 1793826033.2527726,
+    "seen": 1795515892.7827108,
+    "ast_hash": "fc7ce076b3c97e8b4bca61ed4a8ae842",
+    "semantic_hash": "fc7ce076b3c97e8b4bca61ed4a8ae842"
+  },
+  "LEPPDLL/tools/midieditor/Doc.cpp": {
+    "mtime": 1793977606.3030515,
+    "seen": 1795515892.7827108,
+    "ast_hash": "485e2433a836465175d9de58578f2bec",
+    "semantic_hash": "485e2433a836465175d9de58578f2bec"
+  },
+  "LEPPDLL/tools/midieditor/Doc.h": {
+    "mtime": 1794593569.7988813,
+    "seen": 1795515892.7827108,
+    "ast_hash": "1d08515921f33ef4ccfd5cba7d7eeaa5",
+    "semantic_hash": "1d08515921f33ef4ccfd5cba7d7eeaa5"
+  },
+  "LEPPDLL/tools/midieditor/Main.cpp": {
+    "mtime": 1794593569.7988813,
+    "seen": 1795515892.7827108,
+    "ast_hash": "831c61c1019d9ce5f603f7925e6200bc",
+    "semantic_hash": "831c61c1019d9ce5f603f7925e6200bc"
+  },
+  "LEPPDLL/tools/midieditor/Os.cpp": {
+    "mtime": 1793826033.1887167,
+    "seen": 1795515892.7827108,
+    "ast_hash": "225ec6c2164fdd7e8b2d4b7b6300cba0",
+    "semantic_hash": "225ec6c2164fdd7e8b2d4b7b6300cba0"
+  },
+  "LEPPDLL/tools/midieditor/Os.h": {
+    "mtime": 1793826033.1887167,
+    "seen": 1795515892.7827108,
+    "ast_hash": "64fd6c60a16494bc541813806269d8c3",
+    "semantic_hash": "64fd6c60a16494bc541813806269d8c3"
+  },
+  "LEPPDLL/tools/midieditor/Paper.cpp": {
+    "mtime": 1794593569.7988813,
+    "seen": 1795515892.7827108,
+    "ast_hash": "2eb4c251df8ad0f4513ea195c1fe1fa4",
+    "semantic_hash": "2eb4c251df8ad0f4513ea195c1fe1fa4"
+  },
+  "LEPPDLL/tools/midieditor/Player.cpp": {
+    "mtime": 1793828173.4854696,
+    "seen": 1795515892.7827108,
+    "ast_hash": "9a65e562a0c96b3d49dcaba5c26b8ff2",
+    "semantic_hash": "9a65e562a0c96b3d49dcaba5c26b8ff2"
+  },
+  "LEPPDLL/tools/midieditor/Player.h": {
+    "mtime": 1793625996.6869366,
+    "seen": 1795515892.7827108,
+    "ast_hash": "9b926ff800bfbec14502d65b31a9e195",
+    "semantic_hash": "9b926ff800bfbec14502d65b31a9e195"
+  },
+  "LEPPDLL/tools/midieditor/Render.cpp": {
+    "mtime": 1793828173.4854696,
+    "seen": 1795515892.7827108,
+    "ast_hash": "0064e12d8796e0c8c97b434482e9f874",
+    "semantic_hash": "0064e12d8796e0c8c97b434482e9f874"
+  },
+  "LEPPDLL/tools/midieditor/Timeline.cpp": {
+    "mtime": 1793828173.537875,
+    "seen": 1795515892.7827108,
+    "ast_hash": "86300ce280e0cca798d4f20ed4f477bf",
+    "semantic_hash": "86300ce280e0cca798d4f20ed4f477bf"
+  },
+  "LEPPDLL/tools/midieditor/Tonal.h": {
+    "mtime": 1793644139.429195,
+    "seen": 1795515892.783707,
+    "ast_hash": "19556ab2fbe4476e05a698de416ad44a",
+    "semantic_hash": "19556ab2fbe4476e05a698de416ad44a"
+  },
+  "LEPPDLL/tools/midieditor/Ui.cpp": {
+    "mtime": 1793645755.7260058,
+    "seen": 1795515892.783707,
+    "ast_hash": "405eae8b8b784a9fb8f063fe842389e4",
+    "semantic_hash": "405eae8b8b784a9fb8f063fe842389e4"
+  },
+  "LEPPDLL/tools/midieditor/Ui.h": {
+    "mtime": 1793643164.6492884,
+    "seen": 1795515892.783707,
+    "ast_hash": "e614b4f762d04079d86d2860099a1cc6",
+    "semantic_hash": "e614b4f762d04079d86d2860099a1cc6"
+  },
+  "LEPPF_GAME/src/LEPPFBackend.cpp": {
+    "mtime": 1792252163.8871543,
+    "seen": 1795515892.783707,
+    "ast_hash": "cacc96b118b255970bd846e3c21c8bfe",
+    "semantic_hash": "cacc96b118b255970bd846e3c21c8bfe"
+  },
+  "LEPPF_GAME/src/LEPPFBackend.h": {
+    "mtime": 1792252163.8881612,
+    "seen": 1795515892.783707,
+    "ast_hash": "f1974b5d9f95bc0f19962fa2d4ae7d33",
+    "semantic_hash": "f1974b5d9f95bc0f19962fa2d4ae7d33"
+  },
+  "LEPPF_GAME/src/LEPPFGame.cpp": {
+    "mtime": 1792252163.8881612,
+    "seen": 1795515892.783707,
+    "ast_hash": "cec4e79ca2bbdc7b42ac3026543db1f8",
+    "semantic_hash": "cec4e79ca2bbdc7b42ac3026543db1f8"
+  },
+  "LEPPF_GAME/src/LEPPFGame.h": {
+    "mtime": 1792252163.8881612,
+    "seen": 1795515892.783707,
+    "ast_hash": "f3b3f3e4e72c297f423e5dd3ffa225cb",
+    "semantic_hash": "f3b3f3e4e72c297f423e5dd3ffa225cb"
+  },
+  "LEPPF_GAME/src/LEPPFMidiLoader.cpp": {
+    "mtime": 1792252163.8881612,
+    "seen": 1795515892.783707,
+    "ast_hash": "5d11921c4310c9ad8a06aac84791d548",
+    "semantic_hash": "5d11921c4310c9ad8a06aac84791d548"
+  },
+  "LEPPF_GAME/src/LEPPFMidiLoader.h": {
+    "mtime": 1792252163.8881612,
+    "seen": 1795515892.783707,
+    "ast_hash": "2f2733a23f76daa815f56fcfa5d755b7",
+    "semantic_hash": "2f2733a23f76daa815f56fcfa5d755b7"
+  },
+  "LEPPF_GAME/src/LEPPFPanel.cpp": {
+    "mtime": 1792252163.8881612,
+    "seen": 1795515892.783707,
+    "ast_hash": "5df4d1ea72663cac50d8d671bc349e29",
+    "semantic_hash": "5df4d1ea72663cac50d8d671bc349e29"
+  },
+  "LEPPF_GAME/src/LEPPFPanel.h": {
+    "mtime": 1792252163.8881612,
+    "seen": 1795515892.783707,
+    "ast_hash": "acc0e6b48c9ea8bddef46cb82f4607ac",
+    "semantic_hash": "acc0e6b48c9ea8bddef46cb82f4607ac"
+  },
+  "LEPPF_GAME/src/LEPPFPluginExport.cpp": {
+    "mtime": 1792252163.8881612,
+    "seen": 1795515892.783707,
+    "ast_hash": "340b7768d1aee0f1fc89db728f77ee45",
+    "semantic_hash": "340b7768d1aee0f1fc89db728f77ee45"
+  },
+  "LEPPF_GAME/src/LEPPFQmlLog.h": {
+    "mtime": 1792252163.8881612,
+    "seen": 1795515892.783707,
+    "ast_hash": "ac960645c520f55e48930e86171ddabf",
+    "semantic_hash": "ac960645c520f55e48930e86171ddabf"
+  },
+  "LEPP_CONTROL/legacy_demos/LegacyDemoEngine/AudioEngineCore.h": {
+    "mtime": 1792252163.950662,
+    "seen": 1795515892.783707,
+    "ast_hash": "0d9ab42774cbe5ca6787f7ca82b5685e",
+    "semantic_hash": "0d9ab42774cbe5ca6787f7ca82b5685e"
+  },
+  "LEPP_CONTROL/legacy_demos/LegacyDemoEngine/DJMode.h": {
+    "mtime": 1792252163.950662,
+    "seen": 1795515892.783707,
+    "ast_hash": "b67edf9094f1a271554beac8aed77bc1",
+    "semantic_hash": "b67edf9094f1a271554beac8aed77bc1"
+  },
+  "LEPP_CONTROL/legacy_demos/LegacyDemoEngine/GameEngine.cpp": {
+    "mtime": 1792252163.950662,
+    "seen": 1795515892.783707,
+    "ast_hash": "23fcba2a4be828563a14a4efa41c36d9",
+    "semantic_hash": "23fcba2a4be828563a14a4efa41c36d9"
+  },
+  "LEPP_CONTROL/legacy_demos/LegacyDemoEngine/GameEngine.h": {
+    "mtime": 1792252163.950662,
+    "seen": 1795515892.783707,
+    "ast_hash": "0c5f765ec58060df3c76cc09fe9de1ac",
+    "semantic_hash": "0c5f765ec58060df3c76cc09fe9de1ac"
+  },
+  "LEPP_CONTROL/legacy_demos/LegacyDemoEngine/LegacyExports.cpp": {
+    "mtime": 1792252163.950662,
+    "seen": 1795515892.783707,
+    "ast_hash": "db818b933baa335a9b38ceb896cd5543",
+    "semantic_hash": "db818b933baa335a9b38ceb896cd5543"
+  },
+  "LEPP_CONTROL/legacy_demos/VisualTest.cpp": {
+    "mtime": 1792252163.950662,
+    "seen": 1795515892.783707,
+    "ast_hash": "1f8068b68de6e42e1c31bdb44a5e59c2",
+    "semantic_hash": "1f8068b68de6e42e1c31bdb44a5e59c2"
+  },
+  "LEPP_CONTROL/src/ControlPanelMain.cpp": {
+    "mtime": 1792252163.950662,
+    "seen": 1795515892.783707,
+    "ast_hash": "4375e4866e973707b30b8b43cf22970f",
+    "semantic_hash": "4375e4866e973707b30b8b43cf22970f"
+  },
+  "LEPP_CONTROL/src/ControlPanel/ControlConfig.h": {
+    "mtime": 1792252163.950662,
+    "seen": 1795515892.783707,
+    "ast_hash": "0cf75f419a81fb99b94c0eccbcae5e7a",
+    "semantic_hash": "0cf75f419a81fb99b94c0eccbcae5e7a"
+  },
+  "LEPP_CONTROL/src/ControlPanel/ControlPanel.cpp": {
+    "mtime": 1793559534.8454154,
+    "seen": 1795515892.783707,
+    "ast_hash": "7f767cd71dc92774cdf568ef5b481ddc",
+    "semantic_hash": "7f767cd71dc92774cdf568ef5b481ddc"
+  },
+  "LEPP_CONTROL/src/ControlPanel/ControlPanel.h": {
+    "mtime": 1793559534.8454154,
+    "seen": 1795515892.783707,
+    "ast_hash": "56a7c6d6bc6beee556ab638ee10f5446",
+    "semantic_hash": "56a7c6d6bc6beee556ab638ee10f5446"
+  },
+  "LEPP_CONTROL/src/ControlPanel/ControlPanelGroups.cpp": {
+    "mtime": 1793559534.8454154,
+    "seen": 1795515892.783707,
+    "ast_hash": "923a0b05c9bdf86c416ec2c54592098c",
+    "semantic_hash": "923a0b05c9bdf86c416ec2c54592098c"
+  },
+  "LEPP_CONTROL/src/ControlPanel/ControlPanelRecorder.cpp": {
+    "mtime": 1793559534.8454154,
+    "seen": 1795515892.783707,
+    "ast_hash": "5e311bbfc11c909441be51f3a9b2f3d3",
+    "semantic_hash": "5e311bbfc11c909441be51f3a9b2f3d3"
+  },
+  "LEPP_CONTROL/src/Soak/SoakMain.cpp": {
+    "mtime": 1794593569.5483425,
+    "seen": 1795515892.783707,
+    "ast_hash": "8754c044ac50dee2f80725c98e4b14f1",
+    "semantic_hash": "8754c044ac50dee2f80725c98e4b14f1"
+  },
+  "LEPP_CONTROL/src/Studio/StudioApp.cpp": {
+    "mtime": 1795470682.2831109,
+    "seen": 1795515892.783707,
+    "ast_hash": "c1d3e6db09bd2302cd758e7ba2be9f1c",
+    "semantic_hash": "c1d3e6db09bd2302cd758e7ba2be9f1c"
+  },
+  "LEPP_CONTROL/src/Studio/StudioApp.h": {
+    "mtime": 1795470682.8218913,
+    "seen": 1795515892.783707,
+    "ast_hash": "27677175293893624399a4cae39c81a4",
+    "semantic_hash": "27677175293893624399a4cae39c81a4"
+  },
+  "LEPP_CONTROL/src/Studio/StudioMain.cpp": {
+    "mtime": 1794671051.74798,
+    "seen": 1795515892.783707,
+    "ast_hash": "2259747e7363af13fa49c70e4c243710",
+    "semantic_hash": "2259747e7363af13fa49c70e4c243710"
+  },
+  "LEPP_CONTROL/src/Studio/Ui.cpp": {
+    "mtime": 1794593569.5639653,
+    "seen": 1795515892.783707,
+    "ast_hash": "f23d8916c548c6b844f36d9a2f1d525b",
+    "semantic_hash": "f23d8916c548c6b844f36d9a2f1d525b"
+  },
+  "LEPP_CONTROL/src/Studio/Ui.h": {
+    "mtime": 1794593569.5684805,
+    "seen": 1795515892.783707,
+    "ast_hash": "98864905e148af17acbff72f690a3a63",
+    "semantic_hash": "98864905e148af17acbff72f690a3a63"
+  },
+  "LEPP_CONTROL/src/Studio/WinOs.cpp": {
+    "mtime": 1794670997.7027915,
+    "seen": 1795515892.783707,
+    "ast_hash": "b78981886d6b913cc49dc23b49451b3f",
+    "semantic_hash": "b78981886d6b913cc49dc23b49451b3f"
+  },
+  "LEPP_CONTROL/src/Studio/WinOs.h": {
+    "mtime": 1794670997.6819139,
+    "seen": 1795515892.783707,
+    "ast_hash": "008b533c8c83992fe9a55fa688706ee1",
+    "semantic_hash": "008b533c8c83992fe9a55fa688706ee1"
+  },
+  "LearnYourNotesWeedReaper/src/GameAudio.cpp": {
+    "mtime": 1792252163.9820902,
+    "seen": 1795515892.783707,
+    "ast_hash": "4f2c2d974e5ddc27dbe5fd1ab8404fb4",
+    "semantic_hash": "4f2c2d974e5ddc27dbe5fd1ab8404fb4"
+  },
+  "LearnYourNotesWeedReaper/src/GameAudio.h": {
+    "mtime": 1792252163.9820902,
+    "seen": 1795515892.783707,
+    "ast_hash": "2be734eba1a721636f0f4c291c499e6f",
+    "semantic_hash": "2be734eba1a721636f0f4c291c499e6f"
+  },
+  "LearnYourNotesWeedReaper/src/GameLogic.cpp": {
+    "mtime": 1792252163.9820902,
+    "seen": 1795515892.783707,
+    "ast_hash": "06817886e0e5c9c48f985be90339c85d",
+    "semantic_hash": "06817886e0e5c9c48f985be90339c85d"
+  },
+  "LearnYourNotesWeedReaper/src/GameLogic.h": {
+    "mtime": 1792252163.9820902,
+    "seen": 1795515892.783707,
+    "ast_hash": "b12713256b6864d41bb6e69acefa0ef1",
+    "semantic_hash": "b12713256b6864d41bb6e69acefa0ef1"
+  },
+  "LearnYourNotesWeedReaper/src/PluginExport.cpp": {
+    "mtime": 1792252163.9820902,
+    "seen": 1795515892.783707,
+    "ast_hash": "600bfcd8ca29f428b1e4d85e437b94a1",
+    "semantic_hash": "600bfcd8ca29f428b1e4d85e437b94a1"
+  },
+  "LearnYourNotesWeedReaper/src/PolyNotesTap.h": {
+    "mtime": 1792252163.9820902,
+    "seen": 1795515892.783707,
+    "ast_hash": "3949fc0da4663c307a5bdf141a724594",
+    "semantic_hash": "3949fc0da4663c307a5bdf141a724594"
+  },
+  "LearnYourNotesWeedReaper/src/PolyPitch.cpp": {
+    "mtime": 1792252163.9820902,
+    "seen": 1795515892.783707,
+    "ast_hash": "f75cbd7a196f61994f2f8fb081f390a2",
+    "semantic_hash": "f75cbd7a196f61994f2f8fb081f390a2"
+  },
+  "LearnYourNotesWeedReaper/src/PolyPitch.h": {
+    "mtime": 1792252163.9820902,
+    "seen": 1795515892.783707,
+    "ast_hash": "2db3642e668edc3b2c0d299a81c04f92",
+    "semantic_hash": "2db3642e668edc3b2c0d299a81c04f92"
+  },
+  "LearnYourNotesWeedReaper/src/Shared.h": {
+    "mtime": 1792252163.9820902,
+    "seen": 1795515892.783707,
+    "ast_hash": "6954f8b7d4ad76fa9646e41cce6cc90d",
+    "semantic_hash": "6954f8b7d4ad76fa9646e41cce6cc90d"
+  },
+  "LearnYourNotesWeedReaper/src/Theory.cpp": {
+    "mtime": 1792252163.9820902,
+    "seen": 1795515892.783707,
+    "ast_hash": "a758c553b6b778ac1f25b3b471d62798",
+    "semantic_hash": "a758c553b6b778ac1f25b3b471d62798"
+  },
+  "LearnYourNotesWeedReaper/src/Theory.h": {
+    "mtime": 1792252163.9820902,
+    "seen": 1795515892.783707,
+    "ast_hash": "b744e2c75777e51aa237cb9bc78be23c",
+    "semantic_hash": "b744e2c75777e51aa237cb9bc78be23c"
+  },
+  "LearnYourNotesWeedReaper/src/UiKit.h": {
+    "mtime": 1792252163.9820902,
+    "seen": 1795515892.783707,
+    "ast_hash": "47e77eaac8f88d3a6d2a62e8c6b1a214",
+    "semantic_hash": "47e77eaac8f88d3a6d2a62e8c6b1a214"
+  },
+  "LearnYourNotesWeedReaper/src/WeedReaperGame.cpp": {
+    "mtime": 1792252163.9820902,
+    "seen": 1795515892.783707,
+    "ast_hash": "0dbbe3632a968faebd378b98fbb42def",
+    "semantic_hash": "0dbbe3632a968faebd378b98fbb42def"
+  },
+  "LearnYourNotesWeedReaper/src/WeedReaperGame.h": {
+    "mtime": 1792252163.9820902,
+    "seen": 1795515892.783707,
+    "ast_hash": "eeb253c65dbbd544892332dc2b71a9f8",
+    "semantic_hash": "eeb253c65dbbd544892332dc2b71a9f8"
+  },
+  "LearnYourNotesWeedReaper/src/WeedReaperUi.cpp": {
+    "mtime": 1792252163.9820902,
+    "seen": 1795515892.783707,
+    "ast_hash": "fef4ec743df48b459989a3301574aeac",
+    "semantic_hash": "fef4ec743df48b459989a3301574aeac"
+  },
+  "LearnYourNotesWeedReaper/tests/Synth.h": {
+    "mtime": 1792252163.9820902,
+    "seen": 1795515892.783707,
+    "ast_hash": "2b6ee19ee49e2c915015faa80f43f606",
+    "semantic_hash": "2b6ee19ee49e2c915015faa80f43f606"
+  },
+  "LearnYourNotesWeedReaper/tests/debug_detect.cpp": {
+    "mtime": 1792252163.9991062,
+    "seen": 1795515892.783707,
+    "ast_hash": "73240caea384ee83504cd4ce0640e9b0",
+    "semantic_hash": "73240caea384ee83504cd4ce0640e9b0"
+  },
+  "LearnYourNotesWeedReaper/tests/selftest.cpp": {
+    "mtime": 1792252163.9991062,
+    "seen": 1795515892.783707,
+    "ast_hash": "4462b6e8698cd7a92965387ac472f944",
+    "semantic_hash": "4462b6e8698cd7a92965387ac472f944"
+  },
+  "TheoryPracticeGame/src/PluginExport.cpp": {
+    "mtime": 1792252163.9991062,
+    "seen": 1795515892.783707,
+    "ast_hash": "aa679c141fd1fbb1ba852013ca1ae243",
+    "semantic_hash": "aa679c141fd1fbb1ba852013ca1ae243"
+  },
+  "TheoryPracticeGame/src/TheoryDatabase.cpp": {
+    "mtime": 1792252163.9991062,
+    "seen": 1795515892.783707,
+    "ast_hash": "d0df00c358a6e6d74549a6d4cc58aca1",
+    "semantic_hash": "d0df00c358a6e6d74549a6d4cc58aca1"
+  },
+  "TheoryPracticeGame/src/TheoryDatabase.h": {
+    "mtime": 1792252163.9991062,
+    "seen": 1795515892.783707,
+    "ast_hash": "94c4d5d75cb05a7d8a68b0a911eb58c3",
+    "semantic_hash": "94c4d5d75cb05a7d8a68b0a911eb58c3"
+  },
+  "TheoryPracticeGame/src/TheoryPracticeGame.cpp": {
+    "mtime": 1792252163.9991062,
+    "seen": 1795515892.783707,
+    "ast_hash": "565a91569c439ecde030cd7beb675c28",
+    "semantic_hash": "565a91569c439ecde030cd7beb675c28"
+  },
+  "TheoryPracticeGame/src/TheoryPracticeGame.h": {
+    "mtime": 1792252163.9991062,
+    "seen": 1795515892.783707,
+    "ast_hash": "fbfeb5da65e09dcaa43b51d713df0475",
+    "semantic_hash": "fbfeb5da65e09dcaa43b51d713df0475"
+  },
+  "tests/ab_render.cpp": {
+    "mtime": 1795470683.3542845,
+    "seen": 1795515892.783707,
+    "ast_hash": "7b7088b130d48e17b80a67dd3aecf289",
+    "semantic_hash": "7b7088b130d48e17b80a67dd3aecf289"
+  },
+  "tests/amp_bench.cpp": {
+    "mtime": 1794743645.4178903,
+    "seen": 1795515892.783707,
+    "ast_hash": "d11a875a63dbc7841fde4c72f8fda672",
+    "semantic_hash": "d11a875a63dbc7841fde4c72f8fda672"
+  },
+  "tests/guitar_live_test.cpp": {
+    "mtime": 1794345536.2097242,
+    "seen": 1795515892.783707,
+    "ast_hash": "89e0c870c63bc0002c622d0d89ab1676",
+    "semantic_hash": "89e0c870c63bc0002c622d0d89ab1676"
+  },
+  "tests/guitar_model_test.cpp": {
+    "mtime": 1794341846.9093108,
+    "seen": 1795515892.783707,
+    "ast_hash": "e941e2adfda1620ec915d8de5f342e11",
+    "semantic_hash": "e941e2adfda1620ec915d8de5f342e11"
+  },
+  "tests/guitar_screen_test.cpp": {
+    "mtime": 1794342912.4484506,
+    "seen": 1795515892.783707,
+    "ast_hash": "d40e3c402e316fc8773e0cb02d68d122",
+    "semantic_hash": "d40e3c402e316fc8773e0cb02d68d122"
+  },
+  "tests/pedal_audit.cpp": {
+    "mtime": 1795470674.1423178,
+    "seen": 1795515892.783707,
+    "ast_hash": "cc5c422f4f57b7e387d9b398aa5f95ef",
+    "semantic_hash": "cc5c422f4f57b7e387d9b398aa5f95ef"
+  },
+  "tests/pedal_audit_v2.cpp": {
+    "mtime": 1795470674.1443129,
+    "seen": 1795515892.783707,
+    "ast_hash": "8e9c87350931ec112a2cf91c004a639f",
+    "semantic_hash": "8e9c87350931ec112a2cf91c004a639f"
+  },
+  "tests/recording_tests.cpp": {
+    "mtime": 1794673007.1173425,
+    "seen": 1795515892.783707,
+    "ast_hash": "eb0d986a16e8115daec58324f402a323",
+    "semantic_hash": "eb0d986a16e8115daec58324f402a323"
+  },
+  "tests/tuner_nsynth.cpp": {
+    "mtime": 1794691830.329832,
+    "seen": 1795515892.783707,
+    "ast_hash": "3916397936d65f4713de3d5ff79e6d20",
+    "semantic_hash": "3916397936d65f4713de3d5ff79e6d20"
+  },
+  "LEPPF_GAME/src/qml/AnimationsQML.qml": {
+    "mtime": 1792252163.8881612,
+    "seen": 1795516279.8729997,
+    "ast_hash": "02117ba3f9ebc88b16fdba284e1016ea",
+    "semantic_hash": "02117ba3f9ebc88b16fdba284e1016ea"
+  },
+  "LEPPF_GAME/src/qml/Main.qml": {
+    "mtime": 1792252163.8881612,
+    "seen": 1795516279.8729997,
+    "ast_hash": "c8e328f8aa4e65d5b7a2f3eacdf27e70",
+    "semantic_hash": "c8e328f8aa4e65d5b7a2f3eacdf27e70"
+  },
+  "LEPPF_GAME/src/qml/MandelbrotExplorer.qml": {
+    "mtime": 1792252163.8881612,
+    "seen": 1795516279.8729997,
+    "ast_hash": "529720dc92d3dc214dce7390d21bddc6",
+    "semantic_hash": "529720dc92d3dc214dce7390d21bddc6"
+  },
+  "LEPPF_GAME/src/qml/MandelbulbExplorer.qml": {
+    "mtime": 1792252163.8881612,
+    "seen": 1795516279.8729997,
+    "ast_hash": "42266ab248c28737d2ddfe25e7389cb6",
+    "semantic_hash": "42266ab248c28737d2ddfe25e7389cb6"
+  },
+  "LEPPF_GAME/src/qml/MidiEditor.qml": {
+    "mtime": 1792252163.8881612,
+    "seen": 1795516279.8729997,
+    "ast_hash": "542643c55f92236ec0c92d6adcc58b4d",
+    "semantic_hash": "542643c55f92236ec0c92d6adcc58b4d"
+  },
+  "LEPPF_GAME/src/qml/PLUGINS/AttarctorsPlugin.qml": {
+    "mtime": 1792252163.8881612,
+    "seen": 1795516279.8729997,
+    "ast_hash": "5da3050d020744d92dd5bf9d2d081e5b",
+    "semantic_hash": "5da3050d020744d92dd5bf9d2d081e5b"
+  },
+  "LEPPF_GAME/src/qml/PLUGINS/CameraTestPlugin.qml": {
+    "mtime": 1792252163.903789,
+    "seen": 1795516279.8729997,
+    "ast_hash": "11c5dd669e40cb574b1140b93a36918a",
+    "semantic_hash": "11c5dd669e40cb574b1140b93a36918a"
+  },
+  "LEPPF_GAME/src/qml/PLUGINS/FourrierMadness.qml": {
+    "mtime": 1792252163.903789,
+    "seen": 1795516279.8729997,
+    "ast_hash": "cb14d8db72859f4910fd55f710b9e51a",
+    "semantic_hash": "cb14d8db72859f4910fd55f710b9e51a"
+  },
+  "LEPPF_GAME/src/qml/PLUGINS/FractaloidHeartFlower.qml": {
+    "mtime": 1792252163.903789,
+    "seen": 1795516279.8729997,
+    "ast_hash": "db8d664bbb6e7e48333fce284e4048dc",
+    "semantic_hash": "db8d664bbb6e7e48333fce284e4048dc"
+  },
+  "LEPPF_GAME/src/qml/PLUGINS/Pyromania2DPlugin.qml": {
+    "mtime": 1792252163.903789,
+    "seen": 1795516279.8729997,
+    "ast_hash": "9b6e1966f84d81cfc83eae5d1d16f4a8",
+    "semantic_hash": "9b6e1966f84d81cfc83eae5d1d16f4a8"
+  },
+  "LEPPF_GAME/src/qml/training_logs.qml": {
+    "mtime": 1792252163.950662,
+    "seen": 1795516279.8729997,
+    "ast_hash": "2198a79ddcb57b72a71ddab672090de5",
+    "semantic_hash": "2198a79ddcb57b72a71ddab672090de5"
+  },
+  "LEPPF_GAME/src/qml/PLUGIN_INTERFACES/PianoSkinInterface.qml": {
+    "mtime": 1792252163.9194121,
+    "seen": 1795516336.0728269,
+    "ast_hash": "c061f9bbcef89a4340c1a16e1beb8b69",
+    "semantic_hash": "c061f9bbcef89a4340c1a16e1beb8b69"
+  },
+  "LEPPF_GAME/src/qml/PLUGIN_INTERFACES/Plugin2DInterface.qml": {
+    "mtime": 1792252163.9194121,
+    "seen": 1795516336.0728269,
+    "ast_hash": "c0bd78c34d7f87c51189d5eb22aa3c97",
+    "semantic_hash": "c0bd78c34d7f87c51189d5eb22aa3c97"
+  },
+  "LEPPF_GAME/src/qml/SKINS/ColoursTest.qml": {
+    "mtime": 1792252163.9194121,
+    "seen": 1795516336.0728269,
+    "ast_hash": "ea77970517357454122638d52f382d0c",
+    "semantic_hash": "ea77970517357454122638d52f382d0c"
+  },
+  "LEPPF_GAME/src/qml/SKINS/DefaultPianoSkin.qml": {
+    "mtime": 1792252163.9194121,
+    "seen": 1795516336.0728269,
+    "ast_hash": "18e7a157c01925f2221c331f933bdf22",
+    "semantic_hash": "18e7a157c01925f2221c331f933bdf22"
+  },
+  "LEPPF_GAME/src/qml/SKINS/FlowerGarden.qml": {
+    "mtime": 1792252163.9194121,
+    "seen": 1795516336.0728269,
+    "ast_hash": "094a1baa2a64e51dc2f8799e507d0706",
+    "semantic_hash": "094a1baa2a64e51dc2f8799e507d0706"
+  },
+  "LEPPF_GAME/src/qml/SKINS/Jackie.qml": {
+    "mtime": 1792252163.9194121,
+    "seen": 1795516336.0728269,
+    "ast_hash": "5256854c274321fc5f918d0139f14bed",
+    "semantic_hash": "5256854c274321fc5f918d0139f14bed"
+  },
+  "LEPPF_GAME/src/qml/SKINS/NeonGemSkin.qml": {
+    "mtime": 1792252163.9194121,
+    "seen": 1795516336.0728269,
+    "ast_hash": "4cabca8c7501679ca39d4b836609aef4",
+    "semantic_hash": "4cabca8c7501679ca39d4b836609aef4"
+  },
+  "LEPPF_GAME/src/qml/SKINS/VirtualInputKeyboard.qml": {
+    "mtime": 1792252163.9194121,
+    "seen": 1795516336.0728269,
+    "ast_hash": "94559fa1b1ce57e6e27edba922cd0edf",
+    "semantic_hash": "94559fa1b1ce57e6e27edba922cd0edf"
+  },
+  "LEPPF_GAME/src/qml/ShaderShell.qml": {
+    "mtime": 1792252163.9194121,
+    "seen": 1795516336.0728269,
+    "ast_hash": "db33dc90542543fc9620fea49fe64729",
+    "semantic_hash": "db33dc90542543fc9620fea49fe64729"
+  },
+  "LEPPF_GAME/src/qml/temp.qml": {
+    "mtime": 1792252163.9350352,
+    "seen": 1795516336.0728269,
+    "ast_hash": "3396eb07ec7324b0156764c62f1764f0",
+    "semantic_hash": "3396eb07ec7324b0156764c62f1764f0"
+  },
+  "LEPPF_GAME/src/qml/tmpardi_9na.qml": {
+    "mtime": 1792252163.950662,
+    "seen": 1795516336.0728269,
+    "ast_hash": "86e68b87fbcced3c7a33257a26691033",
+    "semantic_hash": "86e68b87fbcced3c7a33257a26691033"
+  },
+  "LEPPF_GAME/src/qml/tmphfl8503y.qml": {
+    "mtime": 1792252163.950662,
+    "seen": 1795516336.0728269,
+    "ast_hash": "aefb4ed94b708f090deeca312863c872",
+    "semantic_hash": "aefb4ed94b708f090deeca312863c872"
+  },
+  "LEPPF_GAME/src/qml/tmplgxkk0mc.qml": {
+    "mtime": 1792252163.950662,
+    "seen": 1795516336.0728269,
+    "ast_hash": "6f0538f8ef8fba1ec8f131c54a806230",
+    "semantic_hash": "6f0538f8ef8fba1ec8f131c54a806230"
+  }
+}

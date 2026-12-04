@@ -1,0 +1,23 @@
+{
+  "amp_model": "hi_gain",
+  "tone_model": "modern",
+  "tube_type": "0",
+  "power_mode": "0",
+  "rectifier": "0",
+  "drive": "6.0",
+  "bass": "5.0",
+  "mid": "5.5",
+  "treble": "6.0",
+  "presence": "5.5",
+  "resonance": "6.5",
+  "master": "5.0",
+  "sag": "0.15",
+  "negative_feedback": "0.45",
+  "preamp_stages": "4",
+  "tight": "7.5",
+  "bright_bypass": "1",
+  "power_scale": "1.0",
+  "scoop": "0",
+  "cut": "0",
+  "power_class": "AB"
+}

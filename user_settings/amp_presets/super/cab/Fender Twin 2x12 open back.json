@@ -1,0 +1,170 @@
+{
+  "cabinet_on": "1",
+  "cab_speaker": "8",
+  "cab_enclosure": "0",
+  "mic_type": "1",
+  "mic2_mode": "0",
+  "mic2_type": "0",
+  "mic1_flip": "0",
+  "mic2_flip": "0",
+  "mic_align": "0",
+  "fx_order": "0",
+  "cab_mode": "0",
+  "width": "0.8314",
+  "mic2_dist": "23.6637",
+  "mic2_angle": "24.7360",
+  "mic2_level": "0.6941",
+  "room": "0.6452",
+  "output_volume": "2.3541",
+  "low_cut": "196.6492",
+  "high_cut": "8924.1884",
+  "mic2_delay": "0.1794",
+  "mic1_pan": "-0.8791",
+  "mic2_pan": "0.8756",
+  "spk_comp": "0.1102",
+  "low_shift": "-0.9927",
+  "high_shift": "0.6563",
+  "air": "0.9916",
+  "room_size": "0.5338",
+  "spk_drive": "0.4550",
+  "thump": "0.0059",
+  "box_res": "0.2999",
+  "load_fc": "1.0251",
+  "panel": "0.1038",
+  "mic_pos": "0.2900",
+  "mic_dist": "2.7840",
+  "mic_angle": "0.0000",
+  "_fit": {
+    "fitter": "fit_gd_cab",
+    "train_start": 6.015499753388344,
+    "train": 3.3731037376829724,
+    "holdout_start": 6.3864635248638955,
+    "holdout": 3.8832887089581005,
+    "places": [
+      {
+        "ir": "1971 Fender Twin Reverb 2x12 Oxford 12T6-10 - SM57 1 - Cap Edge.wav",
+        "mic_pos": 0.29,
+        "mic_dist": 2.784,
+        "mic_angle": 0.0
+      },
+      {
+        "ir": "1971 Fender Twin Reverb 2x12 Oxford 12T6-10 - SM57 1 - Cap.wav",
+        "mic_pos": 0.116,
+        "mic_dist": 1.032,
+        "mic_angle": 0.0
+      },
+      {
+        "ir": "1971 Fender Twin Reverb 2x12 Oxford 12T6-10 - SM57 1 - Cone Edge.wav",
+        "mic_pos": 0.931,
+        "mic_dist": 1.0,
+        "mic_angle": 59.817
+      },
+      {
+        "ir": "1971 Fender Twin Reverb 2x12 Oxford 12T6-10 - SM57 1 - Cone.wav",
+        "mic_pos": 0.328,
+        "mic_dist": 5.313,
+        "mic_angle": 30.421
+      }
+    ],
+    "box_pass_rate": 0.9375,
+    "box_start_loss": 3.381846393978342
+  },
+  "ranges": {
+    "width": [
+      0.6787,
+      0.9444
+    ],
+    "mic2_dist": [
+      10.8494,
+      36.8685
+    ],
+    "mic2_angle": [
+      15.7031,
+      34.2969
+    ],
+    "mic2_level": [
+      0.5008,
+      0.8992
+    ],
+    "room": [
+      0.5033,
+      0.7689
+    ],
+    "output_volume": [
+      1.9439,
+      2.7408
+    ],
+    "low_cut": [
+      192.0092,
+      202.3174
+    ],
+    "high_cut": [
+      8709.2534,
+      9253.6339
+    ],
+    "mic2_delay": [
+      0.0,
+      0.3984
+    ],
+    "mic1_pan": [
+      -1.0,
+      -0.7344
+    ],
+    "mic2_pan": [
+      0.7344,
+      1.0
+    ],
+    "spk_comp": [
+      0.0,
+      0.2469
+    ],
+    "low_shift": [
+      -1.0,
+      -0.9858
+    ],
+    "high_shift": [
+      0.6255,
+      0.6777
+    ],
+    "air": [
+      0.9791,
+      1.0
+    ],
+    "room_size": [
+      0.5299,
+      0.5395
+    ],
+    "spk_drive": [
+      0.3325,
+      0.5981
+    ],
+    "thump": [
+      0.0,
+      0.0124
+    ],
+    "box_res": [
+      0.1453,
+      0.4109
+    ],
+    "load_fc": [
+      0.8008,
+      1.1992
+    ],
+    "panel": [
+      0.0,
+      0.2191
+    ]
+  },
+  "locked_selectors": {
+    "cab_speaker": 8,
+    "cab_enclosure": 0,
+    "mic_type": 1,
+    "mic2_mode": 0,
+    "mic2_type": 0,
+    "mic1_flip": 0,
+    "mic2_flip": 0,
+    "mic_align": 0,
+    "fx_order": 0,
+    "cab_mode": 0
+  }
+}

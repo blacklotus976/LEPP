@@ -1,0 +1,109 @@
+{
+  "name": "EVH Stealth 5150 III S (red)",
+  "status": "FITTED",
+  "base": {
+    "amp_model": "hi_gain",
+    "tone_model": "modern",
+    "tube_type": "0",
+    "power_mode": "0",
+    "rectifier": "0",
+    "drive": "6.0",
+    "bass": "5.0",
+    "mid": "5.5",
+    "treble": "6.0",
+    "presence": "5.5",
+    "resonance": "6.5",
+    "master": "5.0",
+    "sag": "0.15",
+    "negative_feedback": "0.45",
+    "preamp_stages": "4",
+    "tight": "7.5",
+    "bright_bypass": "1",
+    "power_scale": "1.0",
+    "scoop": "0",
+    "cut": "0",
+    "power_class": "AB",
+    "cf_comp": "0",
+    "bloom": "0"
+  },
+  "build": {
+    "master": 3.71,
+    "tight": 2.858,
+    "negative_feedback": 0.241,
+    "sag": 0.613,
+    "scoop": 3.934
+  },
+  "knobs": {
+    "GAIN>drive": {
+      "drives": "drive",
+      "scale": "log",
+      "at0": 3.208,
+      "at10": 6.471,
+      "taper": 1.064
+    },
+    "LOW>bass": {
+      "drives": "bass",
+      "scale": "linear",
+      "at0": 1.094,
+      "at10": 6.214,
+      "taper": 0.957
+    },
+    "MID>mid": {
+      "drives": "mid",
+      "scale": "linear",
+      "at0": 0.348,
+      "at10": 2.284,
+      "taper": 1.646
+    },
+    "HIGH>treble": {
+      "drives": "treble",
+      "scale": "linear",
+      "at0": 9.952,
+      "at10": 9.952,
+      "taper": 1.993
+    },
+    "PRESENCE>presence": {
+      "drives": "presence",
+      "scale": "linear",
+      "at0": 4.185,
+      "at10": 5.797,
+      "taper": 1.427
+    },
+    "DEPTH>resonance": {
+      "drives": "resonance",
+      "scale": "linear",
+      "at0": 0.132,
+      "at10": 0.048,
+      "taper": 1.655
+    }
+  },
+  "fit": {
+    "train_start": 13.16894716467948,
+    "train": 5.8564198177014175,
+    "holdout_start": 14.803254581085604,
+    "holdout": 6.989407101826003,
+    "captures_train": 13,
+    "captures_holdout": 3
+  },
+  "start": {
+    "GAIN": 5,
+    "LOW": 6,
+    "MID": 5,
+    "HIGH": 7,
+    "PRESENCE": 7,
+    "DEPTH": 5
+  },
+  "fixed": {
+    "cf_comp": 0,
+    "bloom": 0,
+    "cut": 0.0
+  },
+  "panel": [
+    "GAIN",
+    "LOW",
+    "MID",
+    "HIGH",
+    "PRESENCE",
+    "DEPTH"
+  ]
+}

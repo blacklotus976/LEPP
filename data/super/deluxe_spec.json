@@ -1,0 +1,95 @@
+{
+ "name": "Fender Deluxe Reverb (normal)",
+ "base": {
+  "amp_model": "clean",
+  "tone_model": "american",
+  "tube_type": "3",
+  "power_mode": "0",
+  "rectifier": "1",
+  "drive": "0.90",
+  "bass": "6.77",
+  "mid": "5.50",
+  "treble": "4.47",
+  "presence": "4.74",
+  "resonance": "5.0",
+  "master": "2.58",
+  "sag": "0.51",
+  "negative_feedback": "0.64",
+  "preamp_stages": "1",
+  "tight": "2.05",
+  "bright_bypass": "1",
+  "power_scale": "0.4",
+  "scoop": "0",
+  "cut": "0",
+  "power_class": "AB",
+  "cf_comp": "0",
+  "bloom": "0"
+ },
+ "dir": "C:/Users/james/LEPP/data/amps/Fender_Deluxe_Reverb_1966",
+ "pattern": "$^",
+ "settings": {
+  "66 DR - Clean Norm - V3 T5 B5.nam": {
+   "VOLUME": 3.0,
+   "TREBLE": 5.0,
+   "BASS": 5.0
+  },
+  "66 DR - Cranked Norm - V10 T5 B2.75.nam": {
+   "VOLUME": 10.0,
+   "TREBLE": 5.0,
+   "BASS": 2.75
+  },
+  "66 DR - Driven Norm - V8 T5 B3.nam": {
+   "VOLUME": 8.0,
+   "TREBLE": 5.0,
+   "BASS": 3.0
+  },
+  "66 DR - Mild Drive Norm - V6 T5 B3.75.nam": {
+   "VOLUME": 6.0,
+   "TREBLE": 5.0,
+   "BASS": 3.75
+  },
+  "66 DR - Sweet Spot Norm - V4 T5 B5.nam": {
+   "VOLUME": 4.0,
+   "TREBLE": 5.0,
+   "BASS": 5.0
+  },
+  "66 DR - V10 T10 B1 - Normal.nam": {
+   "VOLUME": 10.0,
+   "TREBLE": 10.0,
+   "BASS": 1.0
+  }
+ },
+ "knobs": {
+  "VOLUME": [
+   "drive",
+   "master"
+  ],
+  "TREBLE": "treble",
+  "BASS": "bass"
+ },
+ "fixed": {
+  "cf_comp": 0,
+  "bloom": 0,
+  "cut": 0.0
+ },
+ "train": [
+  "66 DR - Clean Norm - V3 T5 B5.nam",
+  "66 DR - Cranked Norm - V10 T5 B2.75.nam",
+  "66 DR - Driven Norm - V8 T5 B3.nam",
+  "66 DR - Sweet Spot Norm - V4 T5 B5.nam",
+  "66 DR - V10 T10 B1 - Normal.nam"
+ ],
+ "holdout": [
+  "66 DR - Mild Drive Norm - V6 T5 B3.75.nam"
+ ],
+ "start": {
+  "VOLUME": 4,
+  "TREBLE": 5,
+  "BASS": 5
+ },
+ "panel": [
+  "VOLUME",
+  "TREBLE",
+  "BASS"
+ ]
+}
