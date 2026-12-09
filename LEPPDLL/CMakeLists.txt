@@ -144,6 +144,8 @@ add_library(lepp_core_objs OBJECT
     # --- Recording: looper, pedal, session takes ---
     src/Recording/PedalCaptureDevice.h
     src/Recording/PedalCaptureDevice.cpp
+    src/Recording/Footswitch.h
+    src/Recording/Footswitch.cpp
     src/Recording/Looper.h
     src/Recording/Studio.h
     src/Recording/MidiDeck.h

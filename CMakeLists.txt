@@ -135,7 +135,10 @@ target_compile_definitions(tuner_nsynth PRIVATE _USE_MATH_DEFINES)
 # files in one, so the linker can never mix an AVX2 copy of an inline function into the plain build.
 set(LEPP_PEDAL_INC ${CMAKE_SOURCE_DIR}/LEPPDLL/src ${CMAKE_SOURCE_DIR}/LEPPDLL/src/SoundEffects ${CMAKE_SOURCE_DIR}/LEPPDLL/src/SoundEffects/GuitarAmp)
 foreach(core avx2 x64)
-    add_library(lepp_pedcore_${core} SHARED LEPPDLL/src/SoundEffects/PedalApi/LeppPedalsBuiltin.cpp)
+    add_library(lepp_pedcore_${core} SHARED LEPPDLL/src/SoundEffects/PedalApi/LeppPedalsBuiltin.cpp
+        # the RPM pedal's gas: a foot switch on the sound card's Line In, found by itself
+        LEPPDLL/src/Recording/Footswitch.cpp LEPPDLL/src/Recording/PedalCaptureDevice.cpp)
+    target_link_libraries(lepp_pedcore_${core} PRIVATE ole32)
     target_include_directories(lepp_pedcore_${core} PRIVATE ${LEPP_PEDAL_INC})
     target_compile_definitions(lepp_pedcore_${core} PRIVATE _USE_MATH_DEFINES)
 endforeach()
@@ -200,3 +203,9 @@ add_dependencies(amp_core_check lepp_amp)
 if (MSVC)
     target_compile_options(amp_core_check PRIVATE /arch:SSE2)
 endif()
+
+# --- footswitch_probe: live check of the RPM pedal's gas (a foot switch on Line In)
+add_executable(footswitch_probe tests/footswitch_probe.cpp LEPPDLL/src/Recording/Footswitch.cpp LEPPDLL/src/Recording/PedalCaptureDevice.cpp)
+target_include_directories(footswitch_probe PRIVATE ${LEPP_PEDAL_INC} LEPPDLL/src/Recording LEPPDLL/src/SoundEffects/GuitarAmp)
+target_compile_definitions(footswitch_probe PRIVATE _USE_MATH_DEFINES)
+target_link_libraries(footswitch_probe PRIVATE ole32)

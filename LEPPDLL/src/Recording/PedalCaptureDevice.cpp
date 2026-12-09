@@ -266,6 +266,7 @@ void PedalCaptureDevice::pushConverted(const BYTE* data, UINT32 frames, bool sil
     } else {
         std::fill(m_monoScratch.begin(), m_monoScratch.begin() + frames, 0.0f); // unknown format -> safe silence
     }
+    if (m_tap) m_tap(m_monoScratch.data(), frames, m_sampleRate);
     processWindow(m_monoScratch.data(), frames);
 }
 

@@ -80,7 +80,13 @@ public:
         std::lock_guard<std::mutex> lk(m_cbMutex); m_onPress = std::move(fn);
     }
 
+    // Every captured block (mono, the device's own rate), on the capture
+    // thread. Set it BEFORE open(). Used by the gas-pedal reader (Footswitch.h).
+    void setSampleTap(std::function<void(const float*, size_t, double)> fn) { m_tap = std::move(fn); }
+    double sampleRate() const { return m_sampleRate; }
+
 private:
+    std::function<void(const float*, size_t, double)> m_tap;
     void captureLoop();
     void pushConverted(const BYTE* data, UINT32 frames, bool silent);
     void processWindow(const float* mono, size_t n);

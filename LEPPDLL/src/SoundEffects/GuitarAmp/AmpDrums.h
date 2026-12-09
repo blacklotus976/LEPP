@@ -14,6 +14,7 @@
 // The sequencer: GRID steps a bar, one step a beat of BPM; each drum plays its (HITS, PATTERN) of DrumKitTables.h; the metronome
 // clicks every step, louder and higher ("red") on its own accent pattern.
 #pragma once
+#include "../../Recording/Footswitch.h"
 #include "DrumKitTables.h"
 #include <algorithm>
 #include <cmath>
@@ -432,24 +433,46 @@ struct DrumMachine {
 // gas): the host maps the pedal to MULT and the drums, and the engine kit's revs, speed up under the foot.
 // RPM (2026-12-04): a THROTTLE (a foot switch: held = gas) revs a virtual engine; the revs drive the pedals it is LINKED to
 // (DRUMS: their tempo, ENGINE: its revs instead of the guitar, RAIN: more drops and more frequent thunder). Alone it makes no sound.
-//   held:     x climbs toward 1 like a pressed gas pedal, fast at first:            dx/dt = (1 - x) / 0.55 s
-//   released: x falls like revs dropping, the higher it is the faster it falls:    dx/dt = -x (0.7 + 3.5 x) / s
+// The gas is the THROTTLE knob (screen / automation) OR a real foot switch on the sound card's Line In, found by
+// itself (Recording/Footswitch.h): plug it in, put RPM on the board, press = gas. Both work together (either one = gas).
+//   held:     x climbs like an engine under load -- its pull depends on where the revs are (a torque curve):
+//             lazy off idle, strongest in the middle, fading before the top:
+//               dx/dt = 1.7 T(x) sqrt(1 - x) / s,  T(x) = 0.35 + 0.65 exp(-((x - 0.45) / 0.32)^2)
+//             (idle -> 90 % in ~1.3 s; the last bit up to the top comes slowly, like the red line approaching)
+//   released: x falls like revs dropping, the higher it is the faster it falls (engine braking), settling softly at idle:
+//               dx/dt = -x (0.7 + 3.5 x) / s
+//   A short tap = a short blip up and the fall after it; quick taps hold the revs part-way, like feathering the gas.
 // x 0 = idle, 1 = the top. The pedals get the multiplier r = 1 + (MULT - 1) x  (MULT: the top, 1..4; 1 + x when MULT is 1).
 struct DrumRpm {
     bool force = false;
     float on = 0, volume = 1.0f, mult = 2.0f, engine = 0.0f, drums = 1.0f, rain = 0.0f, throttle = 0.0f;   // engine / drums / rain: the links (0 off, 1 on)
     double sr = 48000; float x = 0.0f;
+    bool wanting = false;
+    DrumRpm() { footswitch::want(true); wanting = true; }   // the foot switch is looked for while an RPM pedal exists
+    ~DrumRpm() { if (wanting) footswitch::want(false); }
+    DrumRpm(const DrumRpm&) = delete;
+    DrumRpm& operator=(const DrumRpm&) = delete;
+    static float torque(float v) { const float d = (v - 0.45f) / 0.32f; return 0.35f + 0.65f * std::exp(-d * d); }
+    bool gas() const { return throttle >= 0.5f || footswitch::held(); }
     void init(double s) { sr = s; x = 0.0f; }
     void reset() { x = 0.0f; }
     float top() const { return mult > 1.001f ? mult : 2.0f; }
     float ratio() const { return 1.0f + (top() - 1.0f) * x; }
     void process(float*, size_t n) {   // only the revs move: the sound passes untouched
         const float dt = (float)((double)n / sr);
-        if (throttle >= 0.5f) x += (1.0f - x) * (1.0f - std::exp(-dt / 0.55f));
+        if (gas()) {
+            // small steps (a big audio block must not overshoot the curve)
+            const int steps = std::max(1, (int)std::ceil(dt / 0.002f));
+            const float h = dt / (float)steps;
+            for (int k = 0; k < steps; ++k) x += 1.7f * torque(x) * std::sqrt(std::max(0.0f, 1.0f - x)) * h;
+        }
         else { const float k = 0.7f + 3.5f * x; x -= x * (1.0f - std::exp(-dt * k)); if (x < 1e-4f) x = 0.0f; }
         x = std::clamp(x, 0.0f, 1.0f);
     }
-    float readout(int w) const { return w == 0 ? ratio() : w == 1 ? 800.0f + 6200.0f * x : w == 2 ? x : 0.0f; }   // 0 the multiplier, 1 the revs shown (800 idle .. 7000), 2 x
+    // 0 the multiplier, 1 the revs shown (800 idle .. 7000), 2 x, 3 a foot switch was found (1/0), 4 the gas is down (1/0)
+    float readout(int w) const {
+        return w == 0 ? ratio() : w == 1 ? 800.0f + 6200.0f * x : w == 2 ? x : w == 3 ? (footswitch::present() ? 1.0f : 0.0f) : w == 4 ? (gas() ? 1.0f : 0.0f) : 0.0f;
+    }
 };
 
 } // namespace pedals

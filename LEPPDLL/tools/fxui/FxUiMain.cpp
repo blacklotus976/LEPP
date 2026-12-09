@@ -2890,7 +2890,12 @@ int main(int argc, char** argv) {
             constexpr int kBase = 48;
             gFont.baseSize = kBase; gFont.glyphCount = (int)cp.size(); gFont.glyphPadding = 0;
             int got = 0;
+#if defined(RAYLIB_VERSION_MAJOR) && (RAYLIB_VERSION_MAJOR > 5 || (RAYLIB_VERSION_MAJOR == 5 && RAYLIB_VERSION_MINOR > 5))
             gFont.glyphs = LoadFontData(ttf, bytes, kBase, cp.data(), (int)cp.size(), FONT_SDF, &got);
+#else   // raylib 5.5 has no glyph-count out-parameter: every requested glyph is returned
+            gFont.glyphs = LoadFontData(ttf, bytes, kBase, cp.data(), (int)cp.size(), FONT_SDF);
+            got = gFont.glyphs ? (int)cp.size() : 0;
+#endif
             if (gFont.glyphs && got > 0) {
                 gFont.glyphCount = got;
                 Image atlas = GenImageFontAtlas(gFont.glyphs, &gFont.recs, got, kBase, 0, 1);
