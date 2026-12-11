@@ -1,0 +1,9 @@
+# fitted by tests/tools/fit_mic.py to real IRs (3 places; reference mic type 0); peak fit error 0.59 dB RMS
+hp 30
+lp 19000
+beta 0.5
+axis -5.5
+peak 5183.9 3.814 1.000
+peak 8351.6 -1.876 3.000
+peak 2658.8 2.161 3.000
+peak 112.1 -1.995 0.500

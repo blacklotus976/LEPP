@@ -197,6 +197,10 @@ if (MSVC)   # the last /arch wins: the plain core and the front door never conta
     target_link_options(lepp_ampcore_x64 PRIVATE /MAP)
 endif()
 add_dependencies(lepp_amp lepp_ampcore_avx2 lepp_ampcore_x64 lepp_pedals)
+# the fitted speaker and mic voicings (data/voicings) go beside the amp's modules, where loadFittedVoicings reads them
+add_custom_command(TARGET lepp_amp POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_SOURCE_DIR}/data/voicings/speakers" "$<TARGET_FILE_DIR:lepp_amp>/speakers"
+    COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_SOURCE_DIR}/data/voicings/mics" "$<TARGET_FILE_DIR:lepp_amp>/mics")
 # --- amp_core_check: the amp through lepp_amp.dll on this CPU (AVX2) and pretending an old one (LEPP_CPU_PRETEND_OLD=1):
 #     same sound? what does each cost? (tests/amp_core_check.cpp). Plain x64 itself, like any host must be.
 add_executable(amp_core_check tests/amp_core_check.cpp)

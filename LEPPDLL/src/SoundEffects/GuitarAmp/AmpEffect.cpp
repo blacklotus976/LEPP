@@ -1723,6 +1723,38 @@ std::string AmpEffect::presetDir() {
     SHGetFolderPathA(nullptr, CSIDL_APPDATA, nullptr, 0, appdata);
     const std::filesystem::path d = std::filesystem::path(appdata) / "LEPP" / "amp_presets";
     std::error_code ec; std::filesystem::create_directories(d, ec);
+    // The shipped presets (the repo's user_settings/amp_presets and data/presets, or an install's presets folder) are copied in once
+    // per run: only what is MISSING, so nothing the player saved or changed is ever overwritten, and a deleted one stays in "deleted".
+    static bool seeded = false;
+    if (!seeded) {
+        seeded = true;
+        HMODULE self = nullptr; char path[MAX_PATH] = {};
+        GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, (LPCSTR)&AmpEffect::presetDir, &self);
+        GetModuleFileNameA(self, path, MAX_PATH);
+        std::vector<std::filesystem::path> srcs;
+        for (std::filesystem::path up = std::filesystem::path(path).parent_path(); !up.empty(); up = up.parent_path()) {
+            for (const char* sub : { "presets", "user_settings/amp_presets", "data/presets" })
+                if (std::filesystem::is_directory(up / sub, ec)) srcs.push_back(up / sub);
+            if (!srcs.empty() || up == up.parent_path()) break;
+        }
+        std::error_code e2;
+        const bool gone = std::filesystem::is_directory(d / "deleted", e2);
+        for (const auto& src : srcs)
+            for (auto it = std::filesystem::recursive_directory_iterator(src, e2); !e2 && it != std::filesystem::recursive_directory_iterator(); it.increment(e2)) {
+                if (!it->is_regular_file(e2)) continue;
+                const std::string ext = it->path().extension().string();
+                if (ext != ".ini" && ext != ".json") continue;
+                const std::filesystem::path rel = std::filesystem::relative(it->path(), src, e2), to = d / rel;
+                std::filesystem::path stem = to; stem.replace_extension();
+                std::filesystem::path asIni = stem; asIni += ".ini";   // a .json preset already turned into .ini counts as there
+                std::filesystem::path bin = d / "deleted" / rel.filename();
+                std::filesystem::path bak = to; bak += ".bak";   // an old .json already turned into .ini (and kept as .json.bak) counts as there
+                if (std::filesystem::exists(to, e2) || (ext == ".json" && (std::filesystem::exists(asIni, e2) || std::filesystem::exists(bak, e2)))) continue;
+                if (gone && std::filesystem::exists(bin, e2)) continue;
+                std::filesystem::create_directories(to.parent_path(), e2);
+                std::filesystem::copy_file(it->path(), to, e2);
+            }
+    }
     return d.string();
 }
 namespace {

@@ -53,3 +53,12 @@ bool fxuiOpenManual() {
     }
     return reinterpret_cast<INT_PTR>(ShellExecuteW(nullptr, L"open", found.c_str(), nullptr, nullptr, SW_SHOWNORMAL)) > 32;
 }
+
+// The cursor in the window's client area, in the window's own logical size (sw x sh). raylib 5.5 with HIGHDPI on a scaled
+// Windows display reports the mouse in the wrong unit (clicks land below the pointer); Windows itself is never wrong.
+bool fxuiCursor(void* hwnd, float sw, float sh, float* x, float* y) {
+    POINT p; RECT rc; HWND h = (HWND)hwnd;
+    if (!h || !GetCursorPos(&p) || !ScreenToClient(h, &p) || !GetClientRect(h, &rc)) return false;
+    const int cw = rc.right - rc.left, ch = rc.bottom - rc.top; if (cw <= 0 || ch <= 0) return false;
+    *x = p.x * sw / (float)cw; *y = p.y * sh / (float)ch; return true;
+}

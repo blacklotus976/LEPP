@@ -104,7 +104,7 @@ void stepKnob(int pi, Vector2 c, float r, int lo, int count, int shown, const ch
     if (wheel != 0.f) put(shown + (wheel > 0 ? 1 : -1) * (IsKeyDown(KEY_LEFT_SHIFT) ? 10 : 1));
     if (gActive == pi) {
         if (IsMouseButtonDown(MOUSE_BUTTON_LEFT)) {
-            gDragAccum += -GetMouseDelta().y / gCam.zoom * (IsKeyDown(KEY_LEFT_SHIFT) ? 0.25f : 1.f);
+            gDragAccum += -gMouseDl.y / gCam.zoom * (IsKeyDown(KEY_LEFT_SHIFT) ? 0.25f : 1.f);
             const float per = std::clamp(220.f / count, 1.2f, 16.f);   // pixels a position
             const int d = (int)(gDragAccum / per);
             if (d != 0) { gDragAccum -= d * per; put((int)std::lround(gLocal[pi] / unit) - lo + d); }

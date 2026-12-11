@@ -34,6 +34,12 @@
 
 fxui::Shared* fxuiOpenShared(const char* name);
 bool fxuiParentAlive(unsigned long pid);
+bool fxuiCursor(void* hwnd, float sw, float sh, float* x, float* y);   // FxUiShm.cpp: the pointer from Windows itself
+static Vector2 gMouseDl{};   // this frame's pointer move, from uiMouse (raylib's GetMouseDelta has the same wrong unit)
+static Vector2 uiMouse() {   // every mouse read: Windows' cursor, scaled to the logical screen (raylib's own is off on scaled displays with 5.5)
+    if (!std::getenv("LEPP_FXUI_SHOT")) { float x, y; if (fxuiCursor(GetWindowHandle(), (float)GetScreenWidth(), (float)GetScreenHeight(), &x, &y)) return Vector2{ x, y }; }
+    return GetMousePosition();
+}
 bool fxuiOpenManual();   // FxUiShm.cpp: the HTML manual in its own window (false: none found)
 static const bool gManualDry = [] { if (const char* d = std::getenv("LEPP_FXUI_MANUAL_DRY")) if (*d == '1') fxuiOpenManual(); return true; }();   // tests: the help button's path, nothing opened
 
@@ -160,7 +166,7 @@ void continuousInput(int i, bool hovered, float pixelsForFullRange) {
     if (wheel != 0.f) { gLocal[i] = p.value; send(i, p.value + wheel * (p.hi - p.lo) * (IsKeyDown(KEY_LEFT_SHIFT) ? 0.005f : 0.02f)); }
     if (gActive == i) {
         if (IsMouseButtonDown(MOUSE_BUTTON_LEFT)) {
-            const float dy = -GetMouseDelta().y / gCam.zoom;
+            const float dy = -gMouseDl.y / gCam.zoom;
             const float fine = IsKeyDown(KEY_LEFT_SHIFT) ? 0.15f : 1.f;
             if (dy != 0.f) send(i, gLocal[i] + dy * fine * (p.hi - p.lo) / pixelsForFullRange);
         } else gActive = -1;
@@ -1512,7 +1518,7 @@ void drawPedal(const Unit& u, Rectangle r, Color body, bool tuner = false, const
         Camera2D zc = gCam; zc.target = Vector2{ 0, 0 }; zc.offset = GetWorldToScreen2D(org, gCam); zc.zoom = gCam.zoom * sc;
         EndMode2D(); BeginMode2D(zc);
         const Vector2 keepMouse = gMouse; const Camera2D keepCam = gCam;
-        gMouse = GetScreenToWorld2D(GetMousePosition(), zc); gCam = zc;
+        gMouse = GetScreenToWorld2D(uiMouse(), zc); gCam = zc;
         gLabelW = cw - 4.f;
         for (int k = 0; k < nC; ++k) {
             const int row = k / pr, col = k % pr, inRow = std::min(pr, nC - row * pr);
@@ -2191,7 +2197,7 @@ void drawAmp() {
         Camera2D zc = gCam; zc.target = Vector2{ src.x, src.y }; zc.offset = GetWorldToScreen2D(Vector2{ dst.x, dst.y }, gCam); zc.zoom = gCam.zoom * dst.width / src.width;
         EndMode2D(); BeginMode2D(zc);
         const Vector2 keepMouse = gMouse; const Camera2D keepCam = gCam;
-        gMouse = GetScreenToWorld2D(GetMousePosition(), zc); gCam = zc;
+        gMouse = GetScreenToWorld2D(uiMouse(), zc); gCam = zc;
         fn(src);
         gMouse = keepMouse; gCam = keepCam;
         EndMode2D(); BeginMode2D(gCam);
@@ -2229,7 +2235,7 @@ void drawAmp() {
         static double lastClick[8] = {}; 
         if (!panelZoom && !zoomOpen && hit(d)) {
             if (IsMouseButtonPressed(MOUSE_BUTTON_RIGHT)) panelZoom = id;
-            else if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) { const double now = GetTime(); if (now - lastClick[id] < 0.35) panelZoom = id; lastClick[id] = now; }
+            else if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) { const double now = GetTime(); if (now - lastClick[id] < 0.35 || (gHot < 0 && gActive < 0 && !gUiHot)) panelZoom = id; lastClick[id] = now; }   // a left click on a free spot (not a knob) opens it
         }
     };
     drawScaled(unitR, unitD, [&](Rectangle r) { drawRateUnit(r); });
@@ -2464,7 +2470,7 @@ void drawAmp() {
             Camera2D zc = gCam; zc.target = Vector2{ 0, 0 }; zc.offset = GetWorldToScreen2D(Vector2{ r.x, r.y }, gCam); zc.zoom = gCam.zoom * k;
             EndMode2D(); BeginMode2D(zc);
             const Vector2 keepMouse = gMouse; const Camera2D keepCam = gCam;
-            gMouse = GetScreenToWorld2D(GetMousePosition(), zc); gCam = zc;
+            gMouse = GetScreenToWorld2D(uiMouse(), zc); gCam = zc;
             drawPedal(all[(size_t)s.unit], Rectangle{ 0, 0, kLW, r.height / k }, colorFor(s), s.key == "tuner", s.key.c_str());
             gMouse = keepMouse; gCam = keepCam;
             EndMode2D(); BeginMode2D(gCam);
@@ -2848,7 +2854,7 @@ void drawAmp() {
             Camera2D zc = gCam; zc.target = Vector2{ 0, 0 }; zc.offset = GetWorldToScreen2D(Vector2{ zr.x, zr.y }, gCam); zc.zoom = gCam.zoom * k;
             EndMode2D(); BeginMode2D(zc);
             const Vector2 keepMouse = gMouse; const Camera2D keepCam = gCam;
-            gMouse = GetScreenToWorld2D(GetMousePosition(), zc); gCam = zc;   // drawPedal's clipping uses gCam too
+            gMouse = GetScreenToWorld2D(uiMouse(), zc); gCam = zc;   // drawPedal's clipping uses gCam too
             gCtlLogOn = std::getenv("LEPP_FXUI_RECTS") != nullptr; gCtlLog.clear();
             { const Vector2 p0 = GetWorldToScreen2D(Vector2{ 0, 0 }, gCam), p1 = GetWorldToScreen2D(Vector2{ lw, lh }, gCam); if (gCtlLogOn) { gCtlLog.push_back({ -1, 'P', p0.x, p0.y, 0 }); gCtlLog.push_back({ -1, 'Q', p1.x, p1.y, 0 }); } }
             gPedalPitch = 80.f; drawPedal(zu, Rectangle{ 0, 0, lw, lh }, colorFor(*z), z->key == "tuner", z->key.c_str());
@@ -2870,7 +2876,7 @@ void drawAmp() {
         Camera2D zc = gCam; zc.target = Vector2{ src.x, src.y }; zc.offset = GetWorldToScreen2D(Vector2{ zr.x, zr.y }, gCam); zc.zoom = gCam.zoom * k;
         EndMode2D(); BeginMode2D(zc);
         const Vector2 keepMouse = gMouse; const Camera2D keepCam = gCam;
-        gMouse = GetScreenToWorld2D(GetMousePosition(), zc); gCam = zc;
+        gMouse = GetScreenToWorld2D(uiMouse(), zc); gCam = zc;
         gCtlLogOn = std::getenv("LEPP_FXUI_RECTS") != nullptr; gCtlLog.clear();
         { const Vector2 p0 = GetWorldToScreen2D(Vector2{ zr.x, zr.y }, keepCam), p1 = GetWorldToScreen2D(Vector2{ zr.x + zr.width, zr.y + zr.height }, keepCam); if (gCtlLogOn) { gCtlLog.push_back({ -1, 'P', p0.x, p0.y, 0 }); gCtlLog.push_back({ -1, 'Q', p1.x, p1.y, 0 }); } }
         if (panelZoom == 1) drawHeadL(src); else if (panelZoom == 2) drawCab(src); else if (panelZoom == 3) drawRateUnit(src); else drawTonePresets(src);
@@ -3082,7 +3088,7 @@ int main(int argc, char** argv) {
     const char* shot = std::getenv("LEPP_FXUI_SHOT");
     const bool demo = std::getenv("LEPP_FXUI_DEMO") != nullptr;   // tests: press things through the real command path
     int frame = 0, idleFrames = 0;
-    Vector2 lastMouse = GetMousePosition();
+    Vector2 lastMouse = uiMouse();
     while (!WindowShouldClose()) {
         if (g->closeRequest) break;
         if (demo && frame == 8) {
@@ -3124,7 +3130,7 @@ int main(int argc, char** argv) {
             ExportImage(im, shot); UnloadImage(im); break; }
         // Full 60 fps only while the user is touching it; 20 fps otherwise
         // (meters still move, CPU drops to a third).
-        const Vector2 mp = GetMousePosition();
+        const Vector2 mp = uiMouse(); gMouseDl = Vector2{ mp.x - lastMouse.x, mp.y - lastMouse.y };
         const bool busy = gActive >= 0 || mp.x != lastMouse.x || mp.y != lastMouse.y || GetMouseWheelMove() != 0.f || GetKeyPressed() != 0;
         lastMouse = mp;
         idleFrames = busy ? 0 : idleFrames + 1;
@@ -3146,7 +3152,7 @@ int main(int argc, char** argv) {
             static float vz = std::getenv("LEPP_FXUI_VIEWZOOM") ? std::clamp((float)std::atof(std::getenv("LEPP_FXUI_VIEWZOOM")), 1.0f, 4.0f) : 1.0f; static Vector2 pan{ 0, 0 };   // (test hook: a starting zoom)
             const bool ctrl = IsKeyDown(KEY_LEFT_CONTROL) || IsKeyDown(KEY_RIGHT_CONTROL);
             gCtrlView = ctrl;
-            const float zb = gCam.zoom; const Vector2 ob = gCam.offset, m = GetMousePosition();
+            const float zb = gCam.zoom; const Vector2 ob = gCam.offset, m = uiMouse();
             if (ctrl) {
                 if (IsKeyPressed(KEY_ZERO) || IsKeyPressed(KEY_KP_0)) { vz = 1.0f; pan = Vector2{ 0, 0 }; }
                 const float wh = GetMouseWheelMove();
@@ -3155,7 +3161,7 @@ int main(int argc, char** argv) {
                     const Vector2 o0{ ob.x + pan.x, ob.y + pan.y }, w{ (m.x - o0.x) / z0, (m.y - o0.y) / z0 };
                     pan = Vector2{ m.x - w.x * z1 - ob.x, m.y - w.y * z1 - ob.y }; vz = nz;
                 }
-                if (IsMouseButtonDown(MOUSE_BUTTON_LEFT)) { const Vector2 dl = GetMouseDelta(); pan.x += dl.x; pan.y += dl.y; }
+                if (IsMouseButtonDown(MOUSE_BUTTON_LEFT)) { const Vector2 dl = gMouseDl; pan.x += dl.x; pan.y += dl.y; }
             }
             if (vz <= 1.0001f) pan = Vector2{ 0, 0 };
             else {   // the canvas always covers the window: no empty space dragged in
@@ -3165,7 +3171,7 @@ int main(int argc, char** argv) {
             gCam.zoom = zb * vz; gCam.offset = Vector2{ ob.x + pan.x, ob.y + pan.y };
             gViewZoom = vz;
         }
-        gMouse = GetScreenToWorld2D(GetMousePosition(), gCam);
+        gMouse = GetScreenToWorld2D(uiMouse(), gCam);
         gHot = -1; gUiHot = false;
 
         // Space = tap tempo (amp)

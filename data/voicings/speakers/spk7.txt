@@ -1,0 +1,30 @@
+# fitted by amp_bench fitspeaker from C:/Users/james/LEPP/data/irs/v30_c.csv@0,3, C:/Users/james/LEPP/data/irs/v30_s.csv@0.2,3, C:/Users/james/LEPP/data/irs/v30_b.csv@0.5,3: error 0.77 dB RMS (50 Hz - 10 kHz)
+fs 169.51
+res 12.000 0.550
+lp 5417.9
+peak 9462.5 18.000 1.758
+peak 7654.7 -12.924 4.137
+peak 792.3 9.718 4.157
+peak 1529.9 -3.475 9.156
+peak 1056.6 5.412 8.077
+peak 205.1 -10.134 2.938
+peak 721.3 -6.881 5.040
+peak 2046.6 -2.156 14.798
+peak 5257.7 -1.894 16.000
+peak 980.1 -2.337 16.000
+peak 3520.5 3.716 1.669
+peak 1743.7 3.157 4.308
+peak 2494.6 2.232 4.052
+peak 587.5 3.366 2.959
+peak 2826.3 -2.373 14.779
+peak 7612.4 3.116 13.822
+peak 7244.9 -1.725 12.175
+peak 288.6 -4.031 1.814
+peak 745.2 -2.170 16.000
+peak 5697.5 0.742 16.000
+peak 8834.5 3.065 14.432
+peak 207.4 3.156 11.347
+peak 764.2 1.339 16.000
+peak 1206.6 1.479 14.676
+zfs 75   # the published Fs (Celestion guitar brochure 2024)
+# fitted to TONE3000 IRs (T3K licence: fitting use only): Harley Benton 2x12, Celestion V30, SM57 at the 3 inner places (the edge is the cabinet's edge term)
