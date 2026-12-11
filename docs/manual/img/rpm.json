@@ -1,0 +1,62 @@
+{
+"w": 341,
+"h": 767,
+"controls": [
+{
+"key": "rpm_throttle",
+"label": "THROTTLE",
+"kind": "b",
+"x": 262.6,
+"y": 116.5,
+"r": 40.7
+},
+{
+"key": "rpm_drums",
+"label": "DRUMS",
+"kind": "b",
+"x": 66.9,
+"y": 261.0,
+"r": 44.4
+},
+{
+"key": "rpm_engine",
+"label": "ENGINE",
+"kind": "b",
+"x": 168.0,
+"y": 261.0,
+"r": 44.4
+},
+{
+"key": "rpm_rain",
+"label": "RAIN",
+"kind": "b",
+"x": 269.1,
+"y": 261.0,
+"r": 44.4
+},
+{
+"key": "rpm_volume",
+"label": "VOLUME",
+"kind": "k",
+"x": 93.7,
+"y": 363.7,
+"r": 32.6
+},
+{
+"key": "rpm_mult",
+"label": "TOP",
+"kind": "k",
+"x": 242.3,
+"y": 363.7,
+"r": 32.6
+},
+{
+"key": "rpm_bypass",
+"label": "RPM",
+"kind": "f",
+"x": 177.3,
+"y": 718.2,
+"r": 20.2
+}
+]
+}

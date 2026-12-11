@@ -12,6 +12,10 @@
 #include <cmath>
 #include <vector>
 #include <algorithm>
+#include <map>
+#include <memory>
+#include <mutex>
+#include <tuple>
 
 struct TriodeCurve {
     static constexpr int N = 8192; static constexpr double R = 12.0;   // table over u in [-R, R]
@@ -25,8 +29,11 @@ struct TriodeCurve {
     static double gridCurrent(double vgk) { const double cg = 13.0, rgk = 3000.0; const double a = cg * vgk, l = a > 30.0 ? a / cg : std::log1p(std::exp(a)) / cg; return std::pow(l, 1.3) / rgk; }
     static double plate(double vgk, double Bp, double Rp) {   // the plate voltage on the load line
         double lo = 0.5, hi = Bp; for (int i = 0; i < 64; ++i) { const double m = 0.5 * (lo + hi); (m - Bp + Rp * koren(vgk, m)) > 0 ? hi = m : lo = m; } return 0.5 * (lo + hi); }
-    void build() {
-        const double Bp = 250.0, Rp = 100e3, Rk = 1500.0, Rs = 68e3;
+    // The stage's operating point (TRIODE B+ / PLATE R / CATHODE R): 250 V, 100 k, 1.5 k is the stock 12AX7 stage every preset used so far.
+    // Another point moves where the stage rests on its curve, so the two sides clip differently: the 2nd / 3rd / higher harmonic balance near
+    // breakup changes, while the small-signal slope stays 1 (the table is normalised), so the amp's gain structure does not move.
+    void build(double Bp = 250.0, double Rp = 100e3, double Rk = 1500.0) {
+        const double Rs = 68e3;
         double vk = 1.5; for (int i = 0; i < 40; ++i) { const double vp = plate(-vk, Bp, Rp); vk = Rk * koren(-vk, vp); }   // the bias point: cathode volts from its own current
         auto vpOf = [&](double vin) {   // the grid sees vin - vk through the stopper: Vgk + Rs Ig(Vgk) = vin - vk
             double lo = -50.0, hi = 50.0; const double target = vin - vk; for (int i = 0; i < 60; ++i) { const double m = 0.5 * (lo + hi); (m + Rs * gridCurrent(m) - target) > 0 ? hi = m : lo = m; }
@@ -58,6 +65,13 @@ struct TriodeCurve {
             for (int i = 1; i <= N; ++i) t.F[(size_t)i] = t.F[(size_t)i - 1] + 0.5 * (t.T[(size_t)i] + t.T[(size_t)i - 1]) * hh;
             for (int i = 1; i <= N; ++i) t.F2[(size_t)i] = t.F2[(size_t)i - 1] + 0.5 * (t.F[(size_t)i] + t.F[(size_t)i - 1]) * hh;
             t.satHigh = 1.0; t.satLow = -1.0; return t; }(); return c; }
+    // a curve for another operating point, built once per point and kept (the stock point is the shared one, so old presets are bit-identical)
+    static const TriodeCurve& forPoint(double Bp, double RpK, double RkK) {
+        if (Bp == 250.0 && RpK == 100.0 && RkK == 1.5) return shared();
+        static std::mutex mu; static std::map<std::tuple<double, double, double>, std::unique_ptr<TriodeCurve>> cache;
+        std::lock_guard<std::mutex> lk(mu); auto& e = cache[std::make_tuple(Bp, RpK, RkK)];
+        if (!e) { e = std::make_unique<TriodeCurve>(); e->build(Bp, RpK * 1e3, RkK * 1e3); }
+        return *e; }
     static const TriodeCurve& shared() { static const TriodeCurve c = [] { TriodeCurve t; t.build(); return t; }(); return t_ref(c); }
 private:
     static const TriodeCurve& t_ref(const TriodeCurve& c) { return c; }

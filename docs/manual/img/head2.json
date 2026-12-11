@@ -1,0 +1,550 @@
+{
+"w": 1812,
+"h": 670,
+"controls": [
+{
+"key": "amp_bypass",
+"label": "AMP ON",
+"kind": "k",
+"x": 231.9,
+"y": 258.5,
+"r": 11.3
+},
+{
+"key": "ampstage_bypass",
+"label": "AMP STAGE",
+"kind": "k",
+"x": 317.9,
+"y": 258.5,
+"r": 11.3
+},
+{
+"key": "amp_family",
+"label": "AMP MODEL",
+"kind": "k",
+"x": 403.9,
+"y": 258.5,
+"r": 14.1
+},
+{
+"key": "preamp_bypass",
+"label": "PREAMP",
+"kind": "k",
+"x": 489.9,
+"y": 258.5,
+"r": 11.3
+},
+{
+"key": "drive",
+"label": "GAIN",
+"kind": "k",
+"x": 575.9,
+"y": 258.5,
+"r": 18.8
+},
+{
+"key": "bright_bypass",
+"label": "BRIGHT",
+"kind": "k",
+"x": 661.9,
+"y": 258.5,
+"r": 11.3
+},
+{
+"key": "preamp_stages",
+"label": "STAGES",
+"kind": "k",
+"x": 747.9,
+"y": 258.5,
+"r": 18.8
+},
+{
+"key": "preamp_bias",
+"label": "BIAS",
+"kind": "k",
+"x": 231.9,
+"y": 350.8,
+"r": 18.8
+},
+{
+"key": "noise_gate",
+"label": "GATE",
+"kind": "k",
+"x": 317.9,
+"y": 350.8,
+"r": 18.8
+},
+{
+"key": "gate_release",
+"label": "GATE REL",
+"kind": "k",
+"x": 403.9,
+"y": 350.8,
+"r": 18.8
+},
+{
+"key": "gate_hold",
+"label": "GATE HOLD",
+"kind": "k",
+"x": 489.9,
+"y": 350.8,
+"r": 18.8
+},
+{
+"key": "tight",
+"label": "TIGHT",
+"kind": "k",
+"x": 575.9,
+"y": 350.8,
+"r": 18.8
+},
+{
+"key": "tube_model",
+"label": "TUBE",
+"kind": "k",
+"x": 661.9,
+"y": 350.8,
+"r": 14.1
+},
+{
+"key": "eq_bypass",
+"label": "TONE",
+"kind": "k",
+"x": 873.5,
+"y": 258.5,
+"r": 11.3
+},
+{
+"key": "tone_stack",
+"label": "STACK",
+"kind": "k",
+"x": 959.5,
+"y": 258.5,
+"r": 14.1
+},
+{
+"key": "stack_model",
+"label": "CIRCUIT",
+"kind": "k",
+"x": 1045.5,
+"y": 258.5,
+"r": 14.1
+},
+{
+"key": "bass",
+"label": "BASS",
+"kind": "k",
+"x": 1131.5,
+"y": 258.5,
+"r": 18.8
+},
+{
+"key": "mid",
+"label": "MIDDLE",
+"kind": "k",
+"x": 1217.5,
+"y": 258.5,
+"r": 18.8
+},
+{
+"key": "treble",
+"label": "TREBLE",
+"kind": "k",
+"x": 873.5,
+"y": 350.8,
+"r": 18.8
+},
+{
+"key": "scoop",
+"label": "SCOOP",
+"kind": "k",
+"x": 959.5,
+"y": 350.8,
+"r": 18.8
+},
+{
+"key": "cut",
+"label": "CUT",
+"kind": "k",
+"x": 1045.5,
+"y": 350.8,
+"r": 18.8
+},
+{
+"key": "bass_taper",
+"label": "BASS TAPER",
+"kind": "k",
+"x": 1131.5,
+"y": 350.8,
+"r": 18.8
+},
+{
+"key": "power_bypass",
+"label": "POWER",
+"kind": "k",
+"x": 1343.1,
+"y": 258.5,
+"r": 11.3
+},
+{
+"key": "master",
+"label": "MASTER",
+"kind": "k",
+"x": 1429.1,
+"y": 258.5,
+"r": 18.8
+},
+{
+"key": "sag",
+"label": "SAG",
+"kind": "k",
+"x": 1515.1,
+"y": 258.5,
+"r": 18.8
+},
+{
+"key": "neg_feedback",
+"label": "NFB",
+"kind": "k",
+"x": 1601.1,
+"y": 258.5,
+"r": 18.8
+},
+{
+"key": "power_scale",
+"label": "WATTS",
+"kind": "k",
+"x": 1687.1,
+"y": 258.5,
+"r": 18.8
+},
+{
+"key": "presence",
+"label": "PRESENCE",
+"kind": "k",
+"x": 1343.1,
+"y": 350.8,
+"r": 18.8
+},
+{
+"key": "resonance",
+"label": "RESONANCE",
+"kind": "k",
+"x": 1429.1,
+"y": 350.8,
+"r": 18.8
+},
+{
+"key": "tube_type",
+"label": "TUBES",
+"kind": "k",
+"x": 1515.1,
+"y": 350.8,
+"r": 14.1
+},
+{
+"key": "aa_mode",
+"label": "ANTI-ALIAS",
+"kind": "k",
+"x": 1601.1,
+"y": 350.8,
+"r": 14.1
+},
+{
+"key": "sec_feel",
+"label": "FEEL",
+"kind": "k",
+"x": 225.4,
+"y": 475.0,
+"r": 11.3
+},
+{
+"key": "sec_noise",
+"label": "NOISE",
+"kind": "k",
+"x": 298.5,
+"y": 475.0,
+"r": 11.3
+},
+{
+"key": "input_trim",
+"label": "INPUT dB",
+"kind": "k",
+"x": 371.6,
+"y": 475.0,
+"r": 18.8
+},
+{
+"key": "bloom",
+"label": "BLOCKING",
+"kind": "k",
+"x": 444.7,
+"y": 475.0,
+"r": 18.8
+},
+{
+"key": "cf_comp",
+"label": "CF COMP",
+"kind": "k",
+"x": 517.9,
+"y": 475.0,
+"r": 18.8
+},
+{
+"key": "pick",
+"label": "PICK",
+"kind": "k",
+"x": 591.0,
+"y": 475.0,
+"r": 18.8
+},
+{
+"key": "clarity",
+"label": "CLARITY",
+"kind": "k",
+"x": 225.4,
+"y": 567.3,
+"r": 18.8
+},
+{
+"key": "hum",
+"label": "HUM",
+"kind": "k",
+"x": 298.5,
+"y": 567.3,
+"r": 18.8
+},
+{
+"key": "mains",
+"label": "MAINS",
+"kind": "k",
+"x": 371.6,
+"y": 567.3,
+"r": 14.1
+},
+{
+"key": "hiss",
+"label": "HISS",
+"kind": "k",
+"x": 444.7,
+"y": 567.3,
+"r": 18.8
+},
+{
+"key": "hiss_color",
+"label": "HISS COLOUR",
+"kind": "k",
+"x": 517.9,
+"y": 567.3,
+"r": 18.8
+},
+{
+"key": "sec_supply",
+"label": "SUPPLY",
+"kind": "k",
+"x": 703.6,
+"y": 475.0,
+"r": 11.3
+},
+{
+"key": "power_model",
+"label": "PHYSICAL",
+"kind": "k",
+"x": 776.7,
+"y": 475.0,
+"r": 14.1
+},
+{
+"key": "power_bias",
+"label": "PWR BIAS",
+"kind": "k",
+"x": 849.8,
+"y": 475.0,
+"r": 18.8
+},
+{
+"key": "bplus_time",
+"label": "B+ TIME",
+"kind": "k",
+"x": 922.9,
+"y": 475.0,
+"r": 18.8
+},
+{
+"key": "rectifier",
+"label": "RECTIFIER",
+"kind": "k",
+"x": 996.0,
+"y": 475.0,
+"r": 14.1
+},
+{
+"key": "power_mode",
+"label": "POWER MODE",
+"kind": "k",
+"x": 1069.1,
+"y": 475.0,
+"r": 14.1
+},
+{
+"key": "bias_x",
+"label": "BIAS X",
+"kind": "k",
+"x": 703.6,
+"y": 567.3,
+"r": 18.8
+},
+{
+"key": "ripple",
+"label": "RIPPLE",
+"kind": "k",
+"x": 776.7,
+"y": 567.3,
+"r": 18.8
+},
+{
+"key": "buzz",
+"label": "BUZZ",
+"kind": "k",
+"x": 849.8,
+"y": 567.3,
+"r": 18.8
+},
+{
+"key": "variac",
+"label": "VARIAC",
+"kind": "k",
+"x": 922.9,
+"y": 567.3,
+"r": 18.8
+},
+{
+"key": "triode",
+"label": "TRIODE",
+"kind": "k",
+"x": 996.0,
+"y": 567.3,
+"r": 18.8
+},
+{
+"key": "sec_output",
+"label": "OUTPUT",
+"kind": "k",
+"x": 1181.8,
+"y": 475.0,
+"r": 11.3
+},
+{
+"key": "damping",
+"label": "DAMPING",
+"kind": "k",
+"x": 1254.9,
+"y": 475.0,
+"r": 18.8
+},
+{
+"key": "pwr_hard",
+"label": "PWR HARD",
+"kind": "k",
+"x": 1328.0,
+"y": 475.0,
+"r": 18.8
+},
+{
+"key": "pi_balance",
+"label": "PI MISMATCH",
+"kind": "k",
+"x": 1401.1,
+"y": 475.0,
+"r": 18.8
+},
+{
+"key": "xfmr_drive",
+"label": "XFMR DRIVE",
+"kind": "k",
+"x": 1474.2,
+"y": 475.0,
+"r": 18.8
+},
+{
+"key": "xfmr_low",
+"label": "XFMR LOW",
+"kind": "k",
+"x": 1547.3,
+"y": 475.0,
+"r": 18.8
+},
+{
+"key": "xfmr_high",
+"label": "XFMR HIGH",
+"kind": "k",
+"x": 1620.4,
+"y": 475.0,
+"r": 18.8
+},
+{
+"key": "xfmr_q",
+"label": "XFMR Q",
+"kind": "k",
+"x": 1693.5,
+"y": 475.0,
+"r": 18.8
+},
+{
+"key": "pi_hz",
+"label": "PI Hz",
+"kind": "k",
+"x": 1181.8,
+"y": 567.3,
+"r": 18.8
+},
+{
+"key": "pres_hz",
+"label": "PRES Hz",
+"kind": "k",
+"x": 1254.9,
+"y": 567.3,
+"r": 18.8
+},
+{
+"key": "pres_post",
+"label": "PRES POST",
+"kind": "k",
+"x": 1328.0,
+"y": 567.3,
+"r": 18.8
+},
+{
+"key": "res_post",
+"label": "DEPTH POST",
+"kind": "k",
+"x": 1401.1,
+"y": 567.3,
+"r": 18.8
+},
+{
+"key": "spk_load",
+"label": "SPKR LOAD",
+"kind": "k",
+"x": 1474.2,
+"y": 567.3,
+"r": 11.3
+},
+{
+"key": "spk_imp",
+"label": "SPKR IMP",
+"kind": "k",
+"x": 1547.3,
+"y": 567.3,
+"r": 18.8
+},
+{
+"key": "noise_floor",
+"label": "FLOOR",
+"kind": "k",
+"x": 1620.4,
+"y": 567.3,
+"r": 18.8
+}
+]
+}

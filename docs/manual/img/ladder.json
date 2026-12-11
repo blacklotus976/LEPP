@@ -1,0 +1,62 @@
+{
+"w": 385,
+"h": 457,
+"controls": [
+{
+"key": "ladder_cutoff",
+"label": "CUTOFF",
+"kind": "k",
+"x": 76.5,
+"y": 93.1,
+"r": 32.6
+},
+{
+"key": "ladder_resonance",
+"label": "RESONANCE",
+"kind": "k",
+"x": 190.0,
+"y": 93.1,
+"r": 32.6
+},
+{
+"key": "ladder_drive",
+"label": "DRIVE",
+"kind": "k",
+"x": 303.5,
+"y": 93.1,
+"r": 32.6
+},
+{
+"key": "ladder_mode",
+"label": "MODE",
+"kind": "k",
+"x": 76.5,
+"y": 232.8,
+"r": 29.3
+},
+{
+"key": "ladder_mix",
+"label": "MIX",
+"kind": "k",
+"x": 190.0,
+"y": 232.8,
+"r": 32.6
+},
+{
+"key": "ladder_level",
+"label": "LEVEL",
+"kind": "k",
+"x": 303.5,
+"y": 232.8,
+"r": 32.6
+},
+{
+"key": "ladder_bypass",
+"label": "LADDER",
+"kind": "f",
+"x": 199.3,
+"y": 408.1,
+"r": 20.2
+}
+]
+}

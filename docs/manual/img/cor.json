@@ -1,0 +1,46 @@
+{
+"w": 323,
+"h": 457,
+"controls": [
+{
+"key": "cor_bits",
+"label": "BITS",
+"kind": "k",
+"x": 89.2,
+"y": 93.1,
+"r": 32.6
+},
+{
+"key": "cor_chance",
+"label": "CHANCE",
+"kind": "k",
+"x": 228.8,
+"y": 93.1,
+"r": 32.6
+},
+{
+"key": "cor_which",
+"label": "WHICH",
+"kind": "k",
+"x": 89.2,
+"y": 232.8,
+"r": 32.6
+},
+{
+"key": "cor_mix",
+"label": "MIX",
+"kind": "k",
+"x": 228.8,
+"y": 232.8,
+"r": 32.6
+},
+{
+"key": "cor_bypass",
+"label": "CORRUPT",
+"kind": "f",
+"x": 168.3,
+"y": 408.1,
+"r": 20.2
+}
+]
+}

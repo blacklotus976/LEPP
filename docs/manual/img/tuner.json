@@ -1,0 +1,30 @@
+{
+"w": 237,
+"h": 457,
+"controls": [
+{
+"key": "tuner_out",
+"label": "OUTPUT",
+"kind": "k",
+"x": 67.9,
+"y": 214.8,
+"r": 27.9
+},
+{
+"key": "tuner_cal",
+"label": "CAL",
+"kind": "k",
+"x": 164.1,
+"y": 214.8,
+"r": 31.0
+},
+{
+"key": "tuner_bypass",
+"label": "TUNER",
+"kind": "f",
+"x": 125.3,
+"y": 408.1,
+"r": 20.2
+}
+]
+}

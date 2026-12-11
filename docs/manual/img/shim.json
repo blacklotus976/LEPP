@@ -1,0 +1,54 @@
+{
+"w": 323,
+"h": 457,
+"controls": [
+{
+"key": "shim_decay",
+"label": "DECAY",
+"kind": "k",
+"x": 65.9,
+"y": 92.5,
+"r": 29.5
+},
+{
+"key": "shim_amount",
+"label": "OCT UP",
+"kind": "k",
+"x": 159.0,
+"y": 92.5,
+"r": 29.5
+},
+{
+"key": "shim_mix",
+"label": "MIX",
+"kind": "k",
+"x": 252.1,
+"y": 92.5,
+"r": 29.5
+},
+{
+"key": "shim_tone",
+"label": "TONE",
+"kind": "k",
+"x": 112.5,
+"y": 230.1,
+"r": 29.5
+},
+{
+"key": "shim_shift",
+"label": "SHIFT",
+"kind": "k",
+"x": 205.5,
+"y": 230.1,
+"r": 29.5
+},
+{
+"key": "shim_bypass",
+"label": "SHIMMER",
+"kind": "f",
+"x": 168.3,
+"y": 408.1,
+"r": 20.2
+}
+]
+}

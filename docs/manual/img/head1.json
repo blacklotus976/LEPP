@@ -1,0 +1,254 @@
+{
+"w": 1812,
+"h": 443,
+"controls": [
+{
+"key": "amp_bypass",
+"label": "AMP ON",
+"kind": "k",
+"x": 231.9,
+"y": 259.4,
+"r": 11.3
+},
+{
+"key": "ampstage_bypass",
+"label": "AMP STAGE",
+"kind": "k",
+"x": 317.9,
+"y": 259.4,
+"r": 11.3
+},
+{
+"key": "amp_family",
+"label": "AMP MODEL",
+"kind": "k",
+"x": 403.9,
+"y": 259.4,
+"r": 14.1
+},
+{
+"key": "preamp_bypass",
+"label": "PREAMP",
+"kind": "k",
+"x": 489.9,
+"y": 259.4,
+"r": 11.3
+},
+{
+"key": "drive",
+"label": "GAIN",
+"kind": "k",
+"x": 575.9,
+"y": 259.4,
+"r": 18.8
+},
+{
+"key": "bright_bypass",
+"label": "BRIGHT",
+"kind": "k",
+"x": 661.9,
+"y": 259.4,
+"r": 11.3
+},
+{
+"key": "preamp_stages",
+"label": "STAGES",
+"kind": "k",
+"x": 747.9,
+"y": 259.4,
+"r": 18.8
+},
+{
+"key": "preamp_bias",
+"label": "BIAS",
+"kind": "k",
+"x": 231.9,
+"y": 351.7,
+"r": 18.8
+},
+{
+"key": "noise_gate",
+"label": "GATE",
+"kind": "k",
+"x": 317.9,
+"y": 351.7,
+"r": 18.8
+},
+{
+"key": "gate_release",
+"label": "GATE REL",
+"kind": "k",
+"x": 403.9,
+"y": 351.7,
+"r": 18.8
+},
+{
+"key": "gate_hold",
+"label": "GATE HOLD",
+"kind": "k",
+"x": 489.9,
+"y": 351.7,
+"r": 18.8
+},
+{
+"key": "tight",
+"label": "TIGHT",
+"kind": "k",
+"x": 575.9,
+"y": 351.7,
+"r": 18.8
+},
+{
+"key": "tube_model",
+"label": "TUBE",
+"kind": "k",
+"x": 661.9,
+"y": 351.7,
+"r": 14.1
+},
+{
+"key": "eq_bypass",
+"label": "TONE",
+"kind": "k",
+"x": 873.5,
+"y": 259.4,
+"r": 11.3
+},
+{
+"key": "tone_stack",
+"label": "STACK",
+"kind": "k",
+"x": 959.5,
+"y": 259.4,
+"r": 14.1
+},
+{
+"key": "stack_model",
+"label": "CIRCUIT",
+"kind": "k",
+"x": 1045.5,
+"y": 259.4,
+"r": 14.1
+},
+{
+"key": "bass",
+"label": "BASS",
+"kind": "k",
+"x": 1131.5,
+"y": 259.4,
+"r": 18.8
+},
+{
+"key": "mid",
+"label": "MIDDLE",
+"kind": "k",
+"x": 1217.5,
+"y": 259.4,
+"r": 18.8
+},
+{
+"key": "treble",
+"label": "TREBLE",
+"kind": "k",
+"x": 873.5,
+"y": 351.7,
+"r": 18.8
+},
+{
+"key": "scoop",
+"label": "SCOOP",
+"kind": "k",
+"x": 959.5,
+"y": 351.7,
+"r": 18.8
+},
+{
+"key": "cut",
+"label": "CUT",
+"kind": "k",
+"x": 1045.5,
+"y": 351.7,
+"r": 18.8
+},
+{
+"key": "bass_taper",
+"label": "BASS TAPER",
+"kind": "k",
+"x": 1131.5,
+"y": 351.7,
+"r": 18.8
+},
+{
+"key": "power_bypass",
+"label": "POWER",
+"kind": "k",
+"x": 1343.1,
+"y": 259.4,
+"r": 11.3
+},
+{
+"key": "master",
+"label": "MASTER",
+"kind": "k",
+"x": 1429.1,
+"y": 259.4,
+"r": 18.8
+},
+{
+"key": "sag",
+"label": "SAG",
+"kind": "k",
+"x": 1515.1,
+"y": 259.4,
+"r": 18.8
+},
+{
+"key": "neg_feedback",
+"label": "NFB",
+"kind": "k",
+"x": 1601.1,
+"y": 259.4,
+"r": 18.8
+},
+{
+"key": "power_scale",
+"label": "WATTS",
+"kind": "k",
+"x": 1687.1,
+"y": 259.4,
+"r": 18.8
+},
+{
+"key": "presence",
+"label": "PRESENCE",
+"kind": "k",
+"x": 1343.1,
+"y": 351.7,
+"r": 18.8
+},
+{
+"key": "resonance",
+"label": "RESONANCE",
+"kind": "k",
+"x": 1429.1,
+"y": 351.7,
+"r": 18.8
+},
+{
+"key": "tube_type",
+"label": "TUBES",
+"kind": "k",
+"x": 1515.1,
+"y": 351.7,
+"r": 14.1
+},
+{
+"key": "aa_mode",
+"label": "ANTI-ALIAS",
+"kind": "k",
+"x": 1601.1,
+"y": 351.7,
+"r": 14.1
+}
+]
+}

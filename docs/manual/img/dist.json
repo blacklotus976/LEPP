@@ -1,0 +1,70 @@
+{
+"w": 333,
+"h": 581,
+"controls": [
+{
+"key": "dist_gain",
+"label": "GAIN",
+"kind": "k",
+"x": 67.8,
+"y": 90.6,
+"r": 31.0
+},
+{
+"key": "dist_tight",
+"label": "TIGHT",
+"kind": "k",
+"x": 164.0,
+"y": 90.6,
+"r": 31.0
+},
+{
+"key": "dist_mid",
+"label": "MID",
+"kind": "k",
+"x": 260.2,
+"y": 90.6,
+"r": 31.0
+},
+{
+"key": "dist_midf",
+"label": "MID Hz",
+"kind": "k",
+"x": 67.8,
+"y": 225.6,
+"r": 31.0
+},
+{
+"key": "dist_hicut",
+"label": "HI CUT",
+"kind": "k",
+"x": 164.0,
+"y": 225.6,
+"r": 31.0
+},
+{
+"key": "dist_diode",
+"label": "DIODE",
+"kind": "k",
+"x": 260.2,
+"y": 225.6,
+"r": 27.9
+},
+{
+"key": "dist_level",
+"label": "LEVEL",
+"kind": "k",
+"x": 164.0,
+"y": 360.5,
+"r": 31.0
+},
+{
+"key": "dist_bypass",
+"label": "DIST",
+"kind": "f",
+"x": 173.3,
+"y": 532.1,
+"r": 20.2
+}
+]
+}

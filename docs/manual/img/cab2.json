@@ -1,0 +1,286 @@
+{
+"w": 507,
+"h": 1103,
+"controls": [
+{
+"key": "cab_on",
+"label": "CABINET",
+"kind": "k",
+"x": 100.8,
+"y": 230.8,
+"r": 15.5
+},
+{
+"key": "cab_enclosure",
+"label": "ENCLOSURE",
+"kind": "k",
+"x": 251.0,
+"y": 230.8,
+"r": 13.1
+},
+{
+"key": "cab_speaker",
+"label": "SPEAKER",
+"kind": "k",
+"x": 401.2,
+"y": 230.8,
+"r": 13.1
+},
+{
+"key": "mic_type",
+"label": "MIC",
+"kind": "k",
+"x": 100.8,
+"y": 312.3,
+"r": 13.1
+},
+{
+"key": "mic_pos",
+"label": "POSITION",
+"kind": "k",
+"x": 251.0,
+"y": 312.3,
+"r": 17.4
+},
+{
+"key": "mic_dist",
+"label": "DISTANCE cm",
+"kind": "k",
+"x": 401.2,
+"y": 312.3,
+"r": 17.4
+},
+{
+"key": "mic_angle",
+"label": "ANGLE",
+"kind": "k",
+"x": 100.8,
+"y": 393.9,
+"r": 17.4
+},
+{
+"key": "room",
+"label": "ROOM",
+"kind": "k",
+"x": 251.0,
+"y": 393.9,
+"r": 17.4
+},
+{
+"key": "width",
+"label": "WIDTH",
+"kind": "k",
+"x": 401.2,
+"y": 393.9,
+"r": 17.4
+},
+{
+"key": "mic2_mode",
+"label": "MIC 2",
+"kind": "k",
+"x": 100.8,
+"y": 475.4,
+"r": 13.1
+},
+{
+"key": "mic2_type",
+"label": "TYPE 2",
+"kind": "k",
+"x": 251.0,
+"y": 475.4,
+"r": 13.1
+},
+{
+"key": "mic2_level",
+"label": "LEVEL 2",
+"kind": "k",
+"x": 401.2,
+"y": 475.4,
+"r": 17.4
+},
+{
+"key": "mic2_dist",
+"label": "DIST 2 cm",
+"kind": "k",
+"x": 100.8,
+"y": 556.9,
+"r": 17.4
+},
+{
+"key": "mic2_angle",
+"label": "ANGLE 2",
+"kind": "k",
+"x": 251.0,
+"y": 556.9,
+"r": 17.4
+},
+{
+"key": "low_cut",
+"label": "LOW CUT",
+"kind": "k",
+"x": 401.2,
+"y": 556.9,
+"r": 17.4
+},
+{
+"key": "high_cut",
+"label": "HIGH CUT",
+"kind": "k",
+"x": 100.8,
+"y": 638.4,
+"r": 17.4
+},
+{
+"key": "fx_order",
+"label": "FX ORDER",
+"kind": "k",
+"x": 251.0,
+"y": 638.4,
+"r": 13.1
+},
+{
+"key": "output_vol",
+"label": "VOLUME",
+"kind": "k",
+"x": 401.2,
+"y": 638.4,
+"r": 17.4
+},
+{
+"key": "sec_cabplus",
+"label": "CAB+",
+"kind": "k",
+"x": 70.7,
+"y": 767.6,
+"r": 15.5
+},
+{
+"key": "mic1_flip",
+"label": "MIC1 POL",
+"kind": "k",
+"x": 160.9,
+"y": 767.6,
+"r": 15.5
+},
+{
+"key": "mic2_flip",
+"label": "MIC2 POL",
+"kind": "k",
+"x": 251.0,
+"y": 767.6,
+"r": 15.5
+},
+{
+"key": "mic_align",
+"label": "AUTO ALIGN",
+"kind": "k",
+"x": 341.1,
+"y": 767.6,
+"r": 15.5
+},
+{
+"key": "mic2_delay",
+"label": "MIC2 DELAY",
+"kind": "k",
+"x": 431.3,
+"y": 767.6,
+"r": 13.7
+},
+{
+"key": "mic1_pan",
+"label": "MIC1 PAN",
+"kind": "k",
+"x": 70.7,
+"y": 843.3,
+"r": 13.7
+},
+{
+"key": "mic2_pan",
+"label": "MIC2 PAN",
+"kind": "k",
+"x": 160.9,
+"y": 843.3,
+"r": 13.7
+},
+{
+"key": "spk_comp",
+"label": "SPKR COMP",
+"kind": "k",
+"x": 251.0,
+"y": 843.3,
+"r": 13.7
+},
+{
+"key": "low_shift",
+"label": "LOW SHIFT",
+"kind": "k",
+"x": 341.1,
+"y": 843.3,
+"r": 13.7
+},
+{
+"key": "high_shift",
+"label": "HIGH SHIFT",
+"kind": "k",
+"x": 431.3,
+"y": 843.3,
+"r": 13.7
+},
+{
+"key": "air",
+"label": "AIR",
+"kind": "k",
+"x": 70.7,
+"y": 919.0,
+"r": 13.7
+},
+{
+"key": "room_size",
+"label": "ROOM SIZE",
+"kind": "k",
+"x": 160.9,
+"y": 919.0,
+"r": 13.7
+},
+{
+"key": "spk_drive",
+"label": "SPKR DRIVE",
+"kind": "k",
+"x": 251.0,
+"y": 919.0,
+"r": 13.7
+},
+{
+"key": "thump",
+"label": "THUMP",
+"kind": "k",
+"x": 341.1,
+"y": 919.0,
+"r": 13.7
+},
+{
+"key": "box_res",
+"label": "BOX",
+"kind": "k",
+"x": 431.3,
+"y": 919.0,
+"r": 13.7
+},
+{
+"key": "load_fc",
+"label": "LOAD Fc",
+"kind": "k",
+"x": 70.7,
+"y": 994.6,
+"r": 13.7
+},
+{
+"key": "panel",
+"label": "PANEL",
+"kind": "k",
+"x": 160.9,
+"y": 994.6,
+"r": 13.7
+}
+]
+}

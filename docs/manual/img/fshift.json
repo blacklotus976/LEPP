@@ -1,0 +1,54 @@
+{
+"w": 339,
+"h": 457,
+"controls": [
+{
+"key": "fshift_shift",
+"label": "SHIFT",
+"kind": "k",
+"x": 68.7,
+"y": 93.0,
+"r": 32.1
+},
+{
+"key": "fshift_feedback",
+"label": "FEEDBACK",
+"kind": "k",
+"x": 167.0,
+"y": 93.0,
+"r": 32.1
+},
+{
+"key": "fshift_mode",
+"label": "MODE",
+"kind": "k",
+"x": 265.3,
+"y": 93.0,
+"r": 28.9
+},
+{
+"key": "fshift_mix",
+"label": "MIX",
+"kind": "k",
+"x": 117.9,
+"y": 232.3,
+"r": 32.1
+},
+{
+"key": "fshift_level",
+"label": "LEVEL",
+"kind": "k",
+"x": 216.1,
+"y": 232.3,
+"r": 32.1
+},
+{
+"key": "fshift_bypass",
+"label": "FREQ SHIFT",
+"kind": "f",
+"x": 176.3,
+"y": 408.1,
+"r": 20.2
+}
+]
+}

@@ -1,0 +1,62 @@
+{
+"w": 337,
+"h": 457,
+"controls": [
+{
+"key": "oct_down",
+"label": "-1",
+"kind": "k",
+"x": 68.5,
+"y": 93.0,
+"r": 31.7
+},
+{
+"key": "oct_down2",
+"label": "-2",
+"kind": "k",
+"x": 166.0,
+"y": 93.0,
+"r": 31.7
+},
+{
+"key": "oct_up",
+"label": "+1",
+"kind": "k",
+"x": 263.5,
+"y": 93.0,
+"r": 31.7
+},
+{
+"key": "oct_dry",
+"label": "DRY",
+"kind": "k",
+"x": 68.5,
+"y": 232.0,
+"r": 31.7
+},
+{
+"key": "oct_track",
+"label": "TRACK",
+"kind": "k",
+"x": 166.0,
+"y": 232.0,
+"r": 31.7
+},
+{
+"key": "oct_tone",
+"label": "SUB TONE",
+"kind": "k",
+"x": 263.5,
+"y": 232.0,
+"r": 31.7
+},
+{
+"key": "oct_bypass",
+"label": "OCTAVE",
+"kind": "f",
+"x": 175.3,
+"y": 408.1,
+"r": 20.2
+}
+]
+}

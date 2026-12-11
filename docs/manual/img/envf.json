@@ -1,0 +1,54 @@
+{
+"w": 323,
+"h": 457,
+"controls": [
+{
+"key": "envf_sens",
+"label": "SENS",
+"kind": "k",
+"x": 65.9,
+"y": 92.5,
+"r": 29.5
+},
+{
+"key": "envf_range",
+"label": "RANGE",
+"kind": "k",
+"x": 159.0,
+"y": 92.5,
+"r": 29.5
+},
+{
+"key": "envf_q",
+"label": "PEAK",
+"kind": "k",
+"x": 252.1,
+"y": 92.5,
+"r": 29.5
+},
+{
+"key": "envf_decay",
+"label": "DECAY",
+"kind": "k",
+"x": 112.5,
+"y": 230.1,
+"r": 29.5
+},
+{
+"key": "envf_low",
+"label": "LOW Hz",
+"kind": "k",
+"x": 205.5,
+"y": 230.1,
+"r": 29.5
+},
+{
+"key": "envf_bypass",
+"label": "ENV FILTER",
+"kind": "f",
+"x": 168.3,
+"y": 408.1,
+"r": 20.2
+}
+]
+}

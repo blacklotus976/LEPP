@@ -1,0 +1,54 @@
+{
+"w": 333,
+"h": 457,
+"controls": [
+{
+"key": "crooner_color",
+"label": "COLOR",
+"kind": "k",
+"x": 67.8,
+"y": 133.8,
+"r": 22.3
+},
+{
+"key": "crooner_mode",
+"label": "MODE",
+"kind": "k",
+"x": 164.0,
+"y": 133.8,
+"r": 22.3
+},
+{
+"key": "crooner_key",
+"label": "KEY",
+"kind": "k",
+"x": 260.2,
+"y": 133.8,
+"r": 22.3
+},
+{
+"key": "crooner_mix",
+"label": "MIX",
+"kind": "k",
+"x": 115.9,
+"y": 250.6,
+"r": 24.8
+},
+{
+"key": "crooner_warmth",
+"label": "WARMTH",
+"kind": "k",
+"x": 212.1,
+"y": 250.6,
+"r": 24.8
+},
+{
+"key": "crooner_bypass",
+"label": "CROONER",
+"kind": "f",
+"x": 173.3,
+"y": 408.1,
+"r": 20.2
+}
+]
+}

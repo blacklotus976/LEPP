@@ -1,0 +1,38 @@
+{
+"w": 323,
+"h": 415,
+"controls": [
+{
+"key": "ph90_speed",
+"label": "SPEED",
+"kind": "k",
+"x": 65.9,
+"y": 101.1,
+"r": 29.5
+},
+{
+"key": "ph90_depth",
+"label": "DEPTH",
+"kind": "k",
+"x": 159.0,
+"y": 101.1,
+"r": 29.5
+},
+{
+"key": "ph90_mix",
+"label": "MIX",
+"kind": "k",
+"x": 252.1,
+"y": 101.1,
+"r": 29.5
+},
+{
+"key": "ph90_bypass",
+"label": "PHASE",
+"kind": "f",
+"x": 168.3,
+"y": 366.1,
+"r": 20.2
+}
+]
+}

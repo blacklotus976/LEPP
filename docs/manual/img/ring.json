@@ -1,0 +1,30 @@
+{
+"w": 231,
+"h": 415,
+"controls": [
+{
+"key": "ring_freq",
+"label": "FREQ",
+"kind": "k",
+"x": 66.5,
+"y": 101.1,
+"r": 29.5
+},
+{
+"key": "ring_mix",
+"label": "MIX",
+"kind": "k",
+"x": 159.5,
+"y": 101.1,
+"r": 29.5
+},
+{
+"key": "ring_bypass",
+"label": "RING MOD",
+"kind": "f",
+"x": 122.3,
+"y": 366.1,
+"r": 20.2
+}
+]
+}

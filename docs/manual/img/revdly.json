@@ -1,0 +1,38 @@
+{
+"w": 323,
+"h": 415,
+"controls": [
+{
+"key": "revdly_time",
+"label": "TIME",
+"kind": "k",
+"x": 65.9,
+"y": 101.1,
+"r": 29.5
+},
+{
+"key": "revdly_fb",
+"label": "RPT",
+"kind": "k",
+"x": 159.0,
+"y": 101.1,
+"r": 29.5
+},
+{
+"key": "revdly_mix",
+"label": "MIX",
+"kind": "k",
+"x": 252.1,
+"y": 101.1,
+"r": 29.5
+},
+{
+"key": "revdly_bypass",
+"label": "REVERSE",
+"kind": "f",
+"x": 168.3,
+"y": 366.1,
+"r": 20.2
+}
+]
+}

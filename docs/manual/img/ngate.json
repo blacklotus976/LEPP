@@ -1,0 +1,46 @@
+{
+"w": 323,
+"h": 457,
+"controls": [
+{
+"key": "ngate_thresh",
+"label": "THRESH",
+"kind": "k",
+"x": 89.2,
+"y": 93.1,
+"r": 32.6
+},
+{
+"key": "ngate_release",
+"label": "REL",
+"kind": "k",
+"x": 228.8,
+"y": 93.1,
+"r": 32.6
+},
+{
+"key": "ngate_hyst",
+"label": "HYST dB",
+"kind": "k",
+"x": 89.2,
+"y": 232.8,
+"r": 32.6
+},
+{
+"key": "ngate_attack",
+"label": "ATTACK",
+"kind": "k",
+"x": 228.8,
+"y": 232.8,
+"r": 32.6
+},
+{
+"key": "ngate_bypass",
+"label": "GATE",
+"kind": "f",
+"x": 168.3,
+"y": 408.1,
+"r": 20.2
+}
+]
+}

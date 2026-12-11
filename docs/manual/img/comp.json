@@ -1,0 +1,78 @@
+{
+"w": 333,
+"h": 581,
+"controls": [
+{
+"key": "comp_thresh",
+"label": "THRESH",
+"kind": "k",
+"x": 67.8,
+"y": 90.6,
+"r": 31.0
+},
+{
+"key": "comp_ratio",
+"label": "RATIO",
+"kind": "k",
+"x": 164.0,
+"y": 90.6,
+"r": 31.0
+},
+{
+"key": "comp_attack",
+"label": "ATK",
+"kind": "k",
+"x": 260.2,
+"y": 90.6,
+"r": 31.0
+},
+{
+"key": "comp_release",
+"label": "REL",
+"kind": "k",
+"x": 67.8,
+"y": 225.6,
+"r": 31.0
+},
+{
+"key": "comp_mix",
+"label": "MIX",
+"kind": "k",
+"x": 164.0,
+"y": 225.6,
+"r": 31.0
+},
+{
+"key": "comp_makeup",
+"label": "MAKEUP",
+"kind": "k",
+"x": 260.2,
+"y": 225.6,
+"r": 31.0
+},
+{
+"key": "comp_auto",
+"label": "AUTO",
+"kind": "k",
+"x": 115.9,
+"y": 360.5,
+"r": 27.9
+},
+{
+"key": "comp_knee",
+"label": "KNEE dB",
+"kind": "k",
+"x": 212.1,
+"y": 360.5,
+"r": 31.0
+},
+{
+"key": "comp_bypass",
+"label": "COMP",
+"kind": "f",
+"x": 173.3,
+"y": 532.1,
+"r": 20.2
+}
+]
+}

@@ -1,0 +1,38 @@
+{
+"w": 339,
+"h": 415,
+"controls": [
+{
+"key": "loop_mode",
+"label": "MODE",
+"kind": "k",
+"x": 68.7,
+"y": 103.7,
+"r": 28.9
+},
+{
+"key": "loop_fb",
+"label": "FEEDBACK",
+"kind": "k",
+"x": 167.0,
+"y": 103.7,
+"r": 32.1
+},
+{
+"key": "loop_level",
+"label": "LEVEL",
+"kind": "k",
+"x": 265.3,
+"y": 103.7,
+"r": 32.1
+},
+{
+"key": "loop_bypass",
+"label": "LOOPER",
+"kind": "f",
+"x": 176.3,
+"y": 366.1,
+"r": 20.2
+}
+]
+}

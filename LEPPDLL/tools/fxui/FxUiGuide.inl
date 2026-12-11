@@ -256,7 +256,7 @@ void drawGuide(float W, float Hh) {
     static bool once = [] { if (const char* o = std::getenv("LEPP_FXUI_GUIDE_OPEN")) { const int k = std::atoi(o); if (k >= 0 && k < 64) gPedalOpen[k] = true; } return true; }(); (void)once;   // tests open one pedal
     const Rectangle btn{ W - 330 - 128 - 128, 4, 120, 26 };
     const bool was = gNoInput; gNoInput = false;
-    if (!gSideButtons && pillButton(btn, gGuideOpen ? "CLOSE GUIDE" : "GUIDE", gGuideOpen, rgb(255, 210, 110))) { gGuideOpen = !gGuideOpen; gGuideScroll = 0.f; }
+    if (!gSideButtons && pillButton(btn, gGuideOpen ? "CLOSE GUIDE" : "GUIDE", gGuideOpen, rgb(255, 210, 110))) { if (gGuideOpen || !fxuiOpenManual()) gGuideOpen = !gGuideOpen; gGuideScroll = 0.f; }   // the manual window; the built-in guide only if it is missing
     gNoInput = was;
     if (!gGuideOpen) return;
     const Rectangle p{ 70, 40, W - 140, Hh - 80 };

@@ -1,0 +1,126 @@
+{
+"w": 451,
+"h": 705,
+"controls": [
+{
+"key": "rain_surface",
+"label": "SURFACE",
+"kind": "k",
+"x": 70.4,
+"y": 102.4,
+"r": 29.3
+},
+{
+"key": "rain_density",
+"label": "DENSITY",
+"kind": "k",
+"x": 172.1,
+"y": 102.4,
+"r": 29.3
+},
+{
+"key": "rain_strength",
+"label": "STRENGTH",
+"kind": "k",
+"x": 273.9,
+"y": 102.4,
+"r": 29.3
+},
+{
+"key": "rain_rate",
+"label": "SPEED",
+"kind": "k",
+"x": 375.6,
+"y": 102.4,
+"r": 29.3
+},
+{
+"key": "rain_dist",
+"label": "DISTANCE",
+"kind": "k",
+"x": 70.4,
+"y": 220.3,
+"r": 29.3
+},
+{
+"key": "rain_near",
+"label": "CLOSEST",
+"kind": "k",
+"x": 172.1,
+"y": 220.3,
+"r": 29.3
+},
+{
+"key": "rain_wind",
+"label": "WIND",
+"kind": "k",
+"x": 273.9,
+"y": 220.3,
+"r": 29.3
+},
+{
+"key": "rain_width",
+"label": "WIDTH",
+"kind": "k",
+"x": 375.6,
+"y": 220.3,
+"r": 29.3
+},
+{
+"key": "rain_thunder",
+"label": "PERIOD",
+"kind": "k",
+"x": 87.3,
+"y": 359.5,
+"r": 29.3
+},
+{
+"key": "rain_heavy",
+"label": "STRENGTH",
+"kind": "k",
+"x": 223.0,
+"y": 359.5,
+"r": 29.3
+},
+{
+"key": "rain_tdist",
+"label": "DISTANCE",
+"kind": "k",
+"x": 358.7,
+"y": 359.5,
+"r": 29.3
+},
+{
+"key": "rain_rvol",
+"label": "RAIN",
+"kind": "k",
+"x": 87.3,
+"y": 498.7,
+"r": 29.3
+},
+{
+"key": "rain_tvol",
+"label": "THUNDER",
+"kind": "k",
+"x": 223.0,
+"y": 498.7,
+"r": 29.3
+},
+{
+"key": "rain_level",
+"label": "ALL",
+"kind": "k",
+"x": 358.7,
+"y": 498.7,
+"r": 29.3
+},
+{
+"key": "rain_bypass",
+"label": "TRÄNEN REGEN",
+"kind": "f",
+"x": 232.3,
+"y": 656.2,
+"r": 20.2
+}
+]
+}

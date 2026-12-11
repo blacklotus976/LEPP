@@ -151,7 +151,9 @@ if (MSVC)   # the last /arch wins: these two must never contain an AVX instructi
     target_compile_options(lepp_pedals PRIVATE /arch:SSE2)
 endif()
 add_dependencies(lepp_pedals lepp_pedcore_avx2 lepp_pedcore_x64)
-add_executable(pedal_dll_bench tests/pedal_dll_bench.cpp)
+add_executable(pedal_dll_bench tests/pedal_dll_bench.cpp
+    LEPPDLL/src/Recording/Footswitch.cpp LEPPDLL/src/Recording/PedalCaptureDevice.cpp)   # the built-in RPM pedal reads the foot switch too
+target_link_libraries(pedal_dll_bench PRIVATE ole32)
 target_include_directories(pedal_dll_bench PRIVATE ${CMAKE_SOURCE_DIR}/LEPPDLL/src ${CMAKE_SOURCE_DIR}/LEPPDLL/src/SoundEffects ${CMAKE_SOURCE_DIR}/LEPPDLL/src/SoundEffects/GuitarAmp)
 target_compile_definitions(pedal_dll_bench PRIVATE _USE_MATH_DEFINES)
 add_dependencies(pedal_dll_bench lepp_pedals)

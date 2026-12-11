@@ -1,0 +1,150 @@
+{
+"w": 741,
+"h": 1103,
+"controls": [
+{
+"key": "cab_on",
+"label": "CABINET",
+"kind": "k",
+"x": 145.3,
+"y": 337.0,
+"r": 23.0
+},
+{
+"key": "cab_enclosure",
+"label": "ENCLOSURE",
+"kind": "k",
+"x": 368.0,
+"y": 337.0,
+"r": 19.4
+},
+{
+"key": "cab_speaker",
+"label": "SPEAKER",
+"kind": "k",
+"x": 590.7,
+"y": 337.0,
+"r": 19.4
+},
+{
+"key": "mic_type",
+"label": "MIC",
+"kind": "k",
+"x": 145.3,
+"y": 457.9,
+"r": 19.4
+},
+{
+"key": "mic_pos",
+"label": "POSITION",
+"kind": "k",
+"x": 368.0,
+"y": 457.9,
+"r": 25.9
+},
+{
+"key": "mic_dist",
+"label": "DISTANCE cm",
+"kind": "k",
+"x": 590.7,
+"y": 457.9,
+"r": 25.9
+},
+{
+"key": "mic_angle",
+"label": "ANGLE",
+"kind": "k",
+"x": 145.3,
+"y": 578.7,
+"r": 25.9
+},
+{
+"key": "room",
+"label": "ROOM",
+"kind": "k",
+"x": 368.0,
+"y": 578.7,
+"r": 25.9
+},
+{
+"key": "width",
+"label": "WIDTH",
+"kind": "k",
+"x": 590.7,
+"y": 578.7,
+"r": 25.9
+},
+{
+"key": "mic2_mode",
+"label": "MIC 2",
+"kind": "k",
+"x": 145.3,
+"y": 699.5,
+"r": 19.4
+},
+{
+"key": "mic2_type",
+"label": "TYPE 2",
+"kind": "k",
+"x": 368.0,
+"y": 699.5,
+"r": 19.4
+},
+{
+"key": "mic2_level",
+"label": "LEVEL 2",
+"kind": "k",
+"x": 590.7,
+"y": 699.5,
+"r": 25.9
+},
+{
+"key": "mic2_dist",
+"label": "DIST 2 cm",
+"kind": "k",
+"x": 145.3,
+"y": 820.4,
+"r": 25.9
+},
+{
+"key": "mic2_angle",
+"label": "ANGLE 2",
+"kind": "k",
+"x": 368.0,
+"y": 820.4,
+"r": 25.9
+},
+{
+"key": "low_cut",
+"label": "LOW CUT",
+"kind": "k",
+"x": 590.7,
+"y": 820.4,
+"r": 25.9
+},
+{
+"key": "high_cut",
+"label": "HIGH CUT",
+"kind": "k",
+"x": 145.3,
+"y": 941.2,
+"r": 25.9
+},
+{
+"key": "fx_order",
+"label": "FX ORDER",
+"kind": "k",
+"x": 368.0,
+"y": 941.2,
+"r": 19.4
+},
+{
+"key": "output_vol",
+"label": "VOLUME",
+"kind": "k",
+"x": 590.7,
+"y": 941.2,
+"r": 25.9
+}
+]
+}

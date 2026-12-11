@@ -25,3 +25,31 @@ bool fxuiParentAlive(unsigned long pid) {
     CloseHandle(h);
     return alive;
 }
+
+// The GUIDE / HELP button: opens the manual (one self-contained HTML page) in its own window, the system's browser.
+// Looked for next to the exe (installed: {app}\docs\LEPP_Manual.html), then up the folders (a dev build: <repo>\docs\manual\LEPP_Manual.html).
+// Returns false if there is no manual (the caller then shows the built-in guide). LEPP_FXUI_MANUAL_DRY=1: find it, print the path, open nothing (tests).
+#include <shellapi.h>
+#include <cstdio>
+#include <cstdlib>
+#include <string>
+bool fxuiOpenManual() {
+    wchar_t exe[MAX_PATH]; const DWORD n = GetModuleFileNameW(nullptr, exe, MAX_PATH);
+    if (!n || n >= MAX_PATH) return false;
+    std::wstring dir(exe); dir = dir.substr(0, dir.find_last_of(L"\\/"));
+    std::wstring found;
+    const std::wstring here = dir + L"\\docs\\LEPP_Manual.html";
+    if (GetFileAttributesW(here.c_str()) != INVALID_FILE_ATTRIBUTES) found = here;
+    for (std::wstring d = dir; found.empty() && d.size() > 3; ) {
+        const std::wstring c = d + L"\\docs\\manual\\LEPP_Manual.html";
+        if (GetFileAttributesW(c.c_str()) != INVALID_FILE_ATTRIBUTES) { found = c; break; }
+        const size_t k = d.find_last_of(L"\\/"); if (k == std::wstring::npos) break; d = d.substr(0, k);
+    }
+    if (found.empty()) return false;
+    if (const char* dry = std::getenv("LEPP_FXUI_MANUAL_DRY"); dry && *dry == '1') {
+        std::fwprintf(stderr, L"manual: %ls\n", found.c_str());
+        if (const char* o = std::getenv("LEPP_FXUI_MANUAL_OUT")) if (FILE* f = std::fopen(o, "w")) { std::fwprintf(f, L"%ls\n", found.c_str()); std::fclose(f); }
+        return true;
+    }
+    return reinterpret_cast<INT_PTR>(ShellExecuteW(nullptr, L"open", found.c_str(), nullptr, nullptr, SW_SHOWNORMAL)) > 32;
+}

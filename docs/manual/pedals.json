@@ -1,0 +1,4732 @@
+[
+ {
+  "id": "comp",
+  "struct": "Compressor",
+  "name": "COMP",
+  "cat": "DYNAMICS",
+  "head": "",
+  "controls": [
+   {
+    "key": "comp_bypass",
+    "label": "COMP",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "SWITCH",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "comp_thresh",
+    "label": "THRESH",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "comp_ratio",
+    "label": "RATIO",
+    "lo": 1.0,
+    "hi": 10.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "comp_attack",
+    "label": "ATK",
+    "lo": 1.0,
+    "hi": 50.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "comp_release",
+    "label": "REL",
+    "lo": 10.0,
+    "hi": 400.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "comp_mix",
+    "label": "MIX",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "comp_makeup",
+    "label": "MAKEUP",
+    "lo": 0.0,
+    "hi": 18.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "comp_auto",
+    "label": "AUTO",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "SELECTOR",
+    "opts": [
+     "Off",
+     "On"
+    ],
+    "note": ""
+   },
+   {
+    "key": "comp_knee",
+    "label": "KNEE dB",
+    "lo": 0.0,
+    "hi": 36.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   }
+  ]
+ },
+ {
+  "id": "wah",
+  "struct": "Wah",
+  "name": "WAH",
+  "cat": "FILTER",
+  "head": "",
+  "controls": [
+   {
+    "key": "wah_bypass",
+    "label": "WAH",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "SWITCH",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "wah_depth",
+    "label": "DEPTH",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "wah_rate",
+    "label": "RATE",
+    "lo": 0.1,
+    "hi": 8.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "wah_auto",
+    "label": "MODE",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "SELECTOR",
+    "opts": [
+     "LFO",
+     "Pick"
+    ],
+    "note": ""
+   },
+   {
+    "key": "wah_high",
+    "label": "TOP",
+    "lo": 800.0,
+    "hi": 2200.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   }
+  ]
+ },
+ {
+  "id": "od",
+  "struct": "Overdrive",
+  "name": "OVERDRIVE",
+  "cat": "DRIVE",
+  "head": "",
+  "controls": [
+   {
+    "key": "boost_type",
+    "label": "TYPE",
+    "lo": 0.0,
+    "hi": 4.0,
+    "dflt": 0.0,
+    "kind": "SELECTOR",
+    "opts": [
+     "Off",
+     "Mid-hump",
+     "Blues",
+     "Distort",
+     "Treble"
+    ],
+    "note": ""
+   },
+   {
+    "key": "boost_gain",
+    "label": "BOOST",
+    "lo": 1.0,
+    "hi": 10.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "boost_drive",
+    "label": "DRIVE",
+    "lo": 0.0,
+    "hi": 10.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "boost_asym",
+    "label": "ASYM",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   }
+  ]
+ },
+ {
+  "id": "fuzz",
+  "struct": "Fuzz",
+  "name": "FUZZ",
+  "cat": "DRIVE",
+  "head": "",
+  "controls": [
+   {
+    "key": "fuzz_bypass",
+    "label": "FUZZ",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "SWITCH",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "fuzz_type",
+    "label": "TYPE",
+    "lo": 0.0,
+    "hi": 2.0,
+    "dflt": 0.0,
+    "kind": "SELECTOR",
+    "opts": [
+     "Classic",
+     "Sustain",
+     "Germanium"
+    ],
+    "note": ""
+   },
+   {
+    "key": "fuzz_sustain",
+    "label": "SUSTAIN",
+    "lo": 0.0,
+    "hi": 10.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "fuzz_tone",
+    "label": "TONE",
+    "lo": 0.0,
+    "hi": 10.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "fuzz_level",
+    "label": "LEVEL",
+    "lo": 0.0,
+    "hi": 1.5,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "fuzz_bass",
+    "label": "BASS CUT",
+    "lo": 40.0,
+    "hi": 400.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "fuzz_clip",
+    "label": "CLIP",
+    "lo": 1.0,
+    "hi": 8.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "fuzz_asym",
+    "label": "ASYM",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   }
+  ]
+ },
+ {
+  "id": "oct",
+  "struct": "Octave",
+  "name": "OCTAVE",
+  "cat": "PITCH",
+  "head": "",
+  "controls": [
+   {
+    "key": "oct_bypass",
+    "label": "OCTAVE",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "SWITCH",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "oct_down",
+    "label": "-1",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "oct_down2",
+    "label": "-2",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "oct_up",
+    "label": "+1",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "oct_dry",
+    "label": "DRY",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "oct_track",
+    "label": "TRACK",
+    "lo": 120.0,
+    "hi": 600.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "oct_tone",
+    "label": "SUB TONE",
+    "lo": 300.0,
+    "hi": 3000.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   }
+  ]
+ },
+ {
+  "id": "mod",
+  "struct": "Modulation",
+  "name": "MOD",
+  "cat": "MODULATION",
+  "head": "",
+  "controls": [
+   {
+    "key": "mod_bypass",
+    "label": "MOD",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "SWITCH",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "mod_type",
+    "label": "TYPE",
+    "lo": 0.0,
+    "hi": 4.0,
+    "dflt": 0.0,
+    "kind": "SELECTOR",
+    "opts": [
+     "Tremolo",
+     "Chorus",
+     "Flanger",
+     "Phaser",
+     "Vibrato"
+    ],
+    "note": ""
+   },
+   {
+    "key": "mod_rate",
+    "label": "RATE",
+    "lo": 0.1,
+    "hi": 10.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "mod_depth",
+    "label": "DEPTH",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "mod_feedback",
+    "label": "FDBK",
+    "lo": 0.0,
+    "hi": 0.9,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "mod_mix",
+    "label": "MIX",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "mod_stages",
+    "label": "STAGES",
+    "lo": 2.0,
+    "hi": 12.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "mod_spread",
+    "label": "SPRD",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "mod_voices",
+    "label": "VOICE",
+    "lo": 1.0,
+    "hi": 4.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "mod_shape",
+    "label": "SHAPE",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   }
+  ]
+ },
+ {
+  "id": "delay",
+  "struct": "Delay",
+  "name": "DELAY",
+  "cat": "DELAY & SPACE",
+  "head": "",
+  "controls": [
+   {
+    "key": "delay_bypass",
+    "label": "DELAY",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "SWITCH",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "delay_time",
+    "label": "TIME",
+    "lo": 10.0,
+    "hi": 2000.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "delay_fb",
+    "label": "RPT",
+    "lo": 0.0,
+    "hi": 0.9,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "delay_mix",
+    "label": "MIX",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "delay_tone",
+    "label": "TONE",
+    "lo": 1000.0,
+    "hi": 10000.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "delay_taps",
+    "label": "TAPS",
+    "lo": 1.0,
+    "hi": 4.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   }
+  ]
+ },
+ {
+  "id": "reverb",
+  "struct": "Reverb",
+  "name": "REVERB",
+  "cat": "DELAY & SPACE",
+  "head": "",
+  "controls": [
+   {
+    "key": "reverb_bypass",
+    "label": "REVERB",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "SWITCH",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "reverb_type",
+    "label": "TYPE",
+    "lo": 0.0,
+    "hi": 3.0,
+    "dflt": 0.0,
+    "kind": "SELECTOR",
+    "opts": [
+     "Spring",
+     "Hall",
+     "Plate",
+     "Room"
+    ],
+    "note": ""
+   },
+   {
+    "key": "reverb_decay",
+    "label": "DECAY",
+    "lo": 0.5,
+    "hi": 5.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "reverb_predelay",
+    "label": "PRE",
+    "lo": 0.0,
+    "hi": 100.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "reverb_mix",
+    "label": "MIX",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "reverb_tone",
+    "label": "TONE",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   }
+  ]
+ },
+ {
+  "id": "ngate",
+  "struct": "Gate",
+  "name": "GATE",
+  "cat": "DYNAMICS",
+  "head": "",
+  "controls": [
+   {
+    "key": "ngate_bypass",
+    "label": "GATE",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "SWITCH",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "ngate_thresh",
+    "label": "THRESH",
+    "lo": -80.0,
+    "hi": -20.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "ngate_release",
+    "label": "REL",
+    "lo": 10.0,
+    "hi": 500.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "ngate_hyst",
+    "label": "HYST dB",
+    "lo": 0.0,
+    "hi": 12.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "ngate_attack",
+    "label": "ATTACK",
+    "lo": 0.1,
+    "hi": 20.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   }
+  ]
+ },
+ {
+  "id": "cboost",
+  "struct": "Boost",
+  "name": "BOOST",
+  "cat": "DRIVE",
+  "head": "",
+  "controls": [
+   {
+    "key": "cboost_bypass",
+    "label": "BOOST",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "SWITCH",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "cboost_db",
+    "label": "dB",
+    "lo": 0.0,
+    "hi": 20.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   }
+  ]
+ },
+ {
+  "id": "tuner",
+  "struct": "Tuner",
+  "name": "TUNER",
+  "cat": "UTILITY",
+  "head": "",
+  "controls": [
+   {
+    "key": "tuner_bypass",
+    "label": "TUNER",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "SWITCH",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "tuner_out",
+    "label": "OUTPUT",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "SELECTOR",
+    "opts": [
+     "Thru",
+     "Mute"
+    ],
+    "note": ""
+   },
+   {
+    "key": "tuner_cal",
+    "label": "CAL",
+    "lo": -50.0,
+    "hi": 50.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   }
+  ]
+ },
+ {
+  "id": "vol",
+  "struct": "Volume",
+  "name": "VOLUME",
+  "cat": "UTILITY",
+  "head": "",
+  "controls": [
+   {
+    "key": "vol_bypass",
+    "label": "VOLUME",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "SWITCH",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "vol_level",
+    "label": "LEVEL",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   }
+  ]
+ },
+ {
+  "id": "whammy",
+  "struct": "Whammy",
+  "name": "PITCH",
+  "cat": "PITCH",
+  "head": "",
+  "controls": [
+   {
+    "key": "whammy_bypass",
+    "label": "PITCH",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "SWITCH",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "whammy_shift",
+    "label": "SHIFT",
+    "lo": -12.0,
+    "hi": 12.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "whammy_mix",
+    "label": "MIX",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "whammy_window",
+    "label": "WINDOW",
+    "lo": 15.0,
+    "hi": 80.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   }
+  ]
+ },
+ {
+  "id": "harm",
+  "struct": "Harmony",
+  "name": "HARMONY",
+  "cat": "PITCH",
+  "head": "",
+  "controls": [
+   {
+    "key": "harm_bypass",
+    "label": "HARMONY",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "SWITCH",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "harm_interval",
+    "label": "STEP",
+    "lo": -12.0,
+    "hi": 12.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "harm_mix",
+    "label": "MIX",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "harm_window",
+    "label": "WINDOW",
+    "lo": 15.0,
+    "hi": 80.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "harm_pan",
+    "label": "PAN",
+    "lo": -1.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   }
+  ]
+ },
+ {
+  "id": "envf",
+  "struct": "EnvFilter",
+  "name": "ENV FILTER",
+  "cat": "FILTER",
+  "head": "",
+  "controls": [
+   {
+    "key": "envf_bypass",
+    "label": "ENV FILTER",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "SWITCH",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "envf_sens",
+    "label": "SENS",
+    "lo": 0.0,
+    "hi": 10.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "envf_range",
+    "label": "RANGE",
+    "lo": 0.0,
+    "hi": 10.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "envf_q",
+    "label": "PEAK",
+    "lo": 0.5,
+    "hi": 10.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "envf_decay",
+    "label": "DECAY",
+    "lo": 30.0,
+    "hi": 600.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "envf_low",
+    "label": "LOW Hz",
+    "lo": 80.0,
+    "hi": 800.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   }
+  ]
+ },
+ {
+  "id": "vibe",
+  "struct": "Vibe",
+  "name": "VIBE",
+  "cat": "MODULATION",
+  "head": "",
+  "controls": [
+   {
+    "key": "vibe_bypass",
+    "label": "VIBE",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "SWITCH",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "vibe_rate",
+    "label": "RATE",
+    "lo": 0.2,
+    "hi": 10.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "vibe_depth",
+    "label": "DEPTH",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "vibe_mix",
+    "label": "MIX",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "vibe_shape",
+    "label": "SHAPE",
+    "lo": 1.0,
+    "hi": 3.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   }
+  ]
+ },
+ {
+  "id": "rotary",
+  "struct": "Rotary",
+  "name": "ROTARY",
+  "cat": "MODULATION",
+  "head": "",
+  "controls": [
+   {
+    "key": "rotary_bypass",
+    "label": "ROTARY",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "SWITCH",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "rotary_fast",
+    "label": "SPEED",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "SELECTOR",
+    "opts": [
+     "Slow",
+     "Fast"
+    ],
+    "note": ""
+   },
+   {
+    "key": "rotary_drive",
+    "label": "DRIVE",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "rotary_mix",
+    "label": "MIX",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "rotary_ramp",
+    "label": "RAMP s",
+    "lo": 0.2,
+    "hi": 5.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "rotary_horn",
+    "label": "HORN Hz",
+    "lo": 4.0,
+    "hi": 9.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   }
+  ]
+ },
+ {
+  "id": "ring",
+  "struct": "Ring",
+  "name": "RING MOD",
+  "cat": "MODULATION",
+  "head": "",
+  "controls": [
+   {
+    "key": "ring_bypass",
+    "label": "RING MOD",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "SWITCH",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "ring_freq",
+    "label": "FREQ",
+    "lo": 20.0,
+    "hi": 2000.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "ring_mix",
+    "label": "MIX",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   }
+  ]
+ },
+ {
+  "id": "crush",
+  "struct": "Crush",
+  "name": "CRUSHER",
+  "cat": "DRIVE",
+  "head": "",
+  "controls": [
+   {
+    "key": "crush_bypass",
+    "label": "CRUSHER",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "SWITCH",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "crush_bits",
+    "label": "BITS",
+    "lo": 2.0,
+    "hi": 16.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "crush_down",
+    "label": "DOWN",
+    "lo": 1.0,
+    "hi": 32.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "crush_mix",
+    "label": "MIX",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   }
+  ]
+ },
+ {
+  "id": "tape",
+  "struct": "Tape",
+  "name": "TAPE ECHO",
+  "cat": "DELAY & SPACE",
+  "head": "",
+  "controls": [
+   {
+    "key": "tape_bypass",
+    "label": "TAPE ECHO",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "SWITCH",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "tape_time",
+    "label": "TIME",
+    "lo": 40.0,
+    "hi": 1500.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "tape_fb",
+    "label": "RPT",
+    "lo": 0.0,
+    "hi": 0.95,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "tape_wow",
+    "label": "WOW",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "tape_mix",
+    "label": "MIX",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "tape_tone",
+    "label": "TONE",
+    "lo": 1000.0,
+    "hi": 8000.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "tape_drive",
+    "label": "SAT",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   }
+  ]
+ },
+ {
+  "id": "shim",
+  "struct": "Shimmer",
+  "name": "SHIMMER",
+  "cat": "DELAY & SPACE",
+  "head": "",
+  "controls": [
+   {
+    "key": "shim_bypass",
+    "label": "SHIMMER",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "SWITCH",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "shim_decay",
+    "label": "DECAY",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "shim_amount",
+    "label": "OCT UP",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "shim_mix",
+    "label": "MIX",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "shim_tone",
+    "label": "TONE",
+    "lo": 1000.0,
+    "hi": 12000.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "shim_shift",
+    "label": "SHIFT",
+    "lo": -12.0,
+    "hi": 24.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   }
+  ]
+ },
+ {
+  "id": "acou",
+  "struct": "Acoustic",
+  "name": "ACOUSTIC",
+  "cat": "FILTER",
+  "head": "",
+  "controls": [
+   {
+    "key": "acou_scoop",
+    "label": "SCOOP dB",
+    "lo": 0.0,
+    "hi": 12.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "acou_room",
+    "label": "ROOM",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "acou_bypass",
+    "label": "ACOUSTIC",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "SWITCH",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "acou_body",
+    "label": "BODY",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "acou_top",
+    "label": "TOP",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "acou_level",
+    "label": "LEVEL",
+    "lo": 0.0,
+    "hi": 2.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   }
+  ]
+ },
+ {
+  "id": "talk",
+  "struct": "TalkBox",
+  "name": "TALK BOX",
+  "cat": "FILTER",
+  "head": "",
+  "controls": [
+   {
+    "key": "talk_speed",
+    "label": "SPEED",
+    "lo": 5.0,
+    "hi": 200.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "talk_bypass",
+    "label": "TALK BOX",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "SWITCH",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "talk_vowel",
+    "label": "VOWEL",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "talk_talk",
+    "label": "TALK",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "talk_mouth",
+    "label": "MOUTH",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "talk_level",
+    "label": "LEVEL",
+    "lo": 0.0,
+    "hi": 2.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   }
+  ]
+ },
+ {
+  "id": "sinh",
+  "struct": "SinhZ",
+  "name": "SINH-Z",
+  "cat": "MATH",
+  "head": "",
+  "controls": [
+   {
+    "key": "sinh_bypass",
+    "label": "SINH-Z",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "SWITCH",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "sinh_mode",
+    "label": "MODE",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "SELECTOR",
+    "opts": [
+     "x",
+     "z"
+    ],
+    "note": ""
+   },
+   {
+    "key": "sinh_type",
+    "label": "SERIES",
+    "lo": 0.0,
+    "hi": 2.0,
+    "dflt": 0.0,
+    "kind": "SELECTOR",
+    "opts": [
+     "odd sinh",
+     "even cosh",
+     "all e^z"
+    ],
+    "note": ""
+   },
+   {
+    "key": "sinh_drive",
+    "label": "A",
+    "lo": 0.1,
+    "hi": 6.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "sinh_harm",
+    "label": "HARM",
+    "lo": 1.0,
+    "hi": 8.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "sinh_tame",
+    "label": "TAME",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "sinh_mix",
+    "label": "MIX",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "sinh_level",
+    "label": "LEVEL",
+    "lo": 0.0,
+    "hi": 2.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   }
+  ]
+ },
+ {
+  "id": "dop",
+  "struct": "Doppler",
+  "name": "DOPPLER",
+  "cat": "MODULATION",
+  "head": "",
+  "controls": [
+   {
+    "key": "dop_bypass",
+    "label": "DOPPLER",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "SWITCH",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "dop_mode",
+    "label": "MODE",
+    "lo": 0.0,
+    "hi": 3.0,
+    "dflt": 0.0,
+    "kind": "SELECTOR",
+    "opts": [
+     "Capture by",
+     "Follow by",
+     "Capture hold",
+     "Follow hold"
+    ],
+    "note": ""
+   },
+   {
+    "key": "dop_len",
+    "label": "LEN",
+    "lo": 50.0,
+    "hi": 2000.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "dop_far",
+    "label": "FAR",
+    "lo": 10.0,
+    "hi": 200.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "dop_speed",
+    "label": "SPEED",
+    "lo": 2.0,
+    "hi": 60.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "dop_near",
+    "label": "NEAR",
+    "lo": 0.5,
+    "hi": 20.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "dop_mix",
+    "label": "MIX",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   }
+  ]
+ },
+ {
+  "id": "fshift",
+  "struct": "FreqShift",
+  "name": "FREQ SHIFT",
+  "cat": "MODULATION",
+  "head": "",
+  "controls": [
+   {
+    "key": "fshift_bypass",
+    "label": "FREQ SHIFT",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "SWITCH",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "fshift_shift",
+    "label": "SHIFT",
+    "lo": -1.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "fshift_feedback",
+    "label": "FEEDBACK",
+    "lo": 0.0,
+    "hi": 0.9,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "fshift_mode",
+    "label": "MODE",
+    "lo": 0.0,
+    "hi": 2.0,
+    "dflt": 0.0,
+    "kind": "SELECTOR",
+    "opts": [
+     "Up",
+     "Down",
+     "Both"
+    ],
+    "note": ""
+   },
+   {
+    "key": "fshift_mix",
+    "label": "MIX",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "fshift_level",
+    "label": "LEVEL",
+    "lo": 0.0,
+    "hi": 2.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   }
+  ]
+ },
+ {
+  "id": "tzf",
+  "struct": "ThroughZero",
+  "name": "T-ZERO FLANGE",
+  "cat": "MODULATION",
+  "head": "",
+  "controls": [
+   {
+    "key": "tzf_bypass",
+    "label": "T-ZERO FLANGE",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "SWITCH",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "tzf_rate",
+    "label": "RATE",
+    "lo": 0.05,
+    "hi": 10.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "tzf_depth",
+    "label": "DEPTH",
+    "lo": 0.1,
+    "hi": 4.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "tzf_manual",
+    "label": "MANUAL",
+    "lo": -4.0,
+    "hi": 4.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "tzf_feedback",
+    "label": "FEEDBACK",
+    "lo": -0.95,
+    "hi": 0.95,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "tzf_width",
+    "label": "WIDTH",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "tzf_shape",
+    "label": "SHAPE",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "SELECTOR",
+    "opts": [
+     "Sine",
+     "Triangle"
+    ],
+    "note": ""
+   },
+   {
+    "key": "tzf_polarity",
+    "label": "POLARITY",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "SELECTOR",
+    "opts": [
+     "In-phase",
+     "Inverted"
+    ],
+    "note": ""
+   },
+   {
+    "key": "tzf_blend",
+    "label": "BLEND",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "tzf_level",
+    "label": "LEVEL",
+    "lo": 0.0,
+    "hi": 2.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   }
+  ]
+ },
+ {
+  "id": "ladder",
+  "struct": "Ladder",
+  "name": "LADDER",
+  "cat": "FILTER",
+  "head": "",
+  "controls": [
+   {
+    "key": "ladder_bypass",
+    "label": "LADDER",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "SWITCH",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "ladder_cutoff",
+    "label": "CUTOFF",
+    "lo": 0.0,
+    "hi": 10.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "ladder_resonance",
+    "label": "RESONANCE",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "ladder_drive",
+    "label": "DRIVE",
+    "lo": 0.0,
+    "hi": 10.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "ladder_mode",
+    "label": "MODE",
+    "lo": 0.0,
+    "hi": 3.0,
+    "dflt": 0.0,
+    "kind": "SELECTOR",
+    "opts": [
+     "LP 24",
+     "LP 12",
+     "BP",
+     "HP 24"
+    ],
+    "note": ""
+   },
+   {
+    "key": "ladder_mix",
+    "label": "MIX",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "ladder_level",
+    "label": "LEVEL",
+    "lo": 0.0,
+    "hi": 2.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   }
+  ]
+ },
+ {
+  "id": "box",
+  "struct": "Room",
+  "name": "ROOM",
+  "cat": "DELAY & SPACE",
+  "head": "",
+  "controls": [
+   {
+    "key": "box_bypass",
+    "label": "ROOM",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "SWITCH",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "box_w",
+    "label": "WIDTH m",
+    "lo": 3.0,
+    "hi": 40.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "box_d",
+    "label": "DEPTH m",
+    "lo": 3.0,
+    "hi": 40.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "box_h",
+    "label": "HEIGHT m",
+    "lo": 2.5,
+    "hi": 15.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "box_absorb",
+    "label": "ABSORB",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "box_mix",
+    "label": "MIX",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "box_level",
+    "label": "LEVEL",
+    "lo": 0.0,
+    "hi": 2.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   }
+  ]
+ },
+ {
+  "id": "apan",
+  "struct": "AutoPan",
+  "name": "AUTO-PAN",
+  "cat": "MODULATION",
+  "head": "",
+  "controls": [
+   {
+    "key": "apan_bypass",
+    "label": "AUTO-PAN",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "SWITCH",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "apan_rate",
+    "label": "RATE",
+    "lo": 0.05,
+    "hi": 10.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "apan_depth",
+    "label": "DEPTH",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "apan_shape",
+    "label": "SHAPE",
+    "lo": 0.0,
+    "hi": 2.0,
+    "dflt": 0.0,
+    "kind": "SELECTOR",
+    "opts": [
+     "Sine",
+     "Triangle",
+     "Square"
+    ],
+    "note": ""
+   },
+   {
+    "key": "apan_level",
+    "label": "LEVEL",
+    "lo": 0.0,
+    "hi": 2.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   }
+  ]
+ },
+ {
+  "id": "loop",
+  "struct": "Looper",
+  "name": "LOOPER",
+  "cat": "UTILITY",
+  "head": "",
+  "controls": [
+   {
+    "key": "loop_bypass",
+    "label": "LOOPER",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "SWITCH",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "loop_mode",
+    "label": "MODE",
+    "lo": 0.0,
+    "hi": 3.0,
+    "dflt": 0.0,
+    "kind": "SELECTOR",
+    "opts": [
+     "Stop",
+     "Rec",
+     "Play",
+     "Dub"
+    ],
+    "note": ""
+   },
+   {
+    "key": "loop_fb",
+    "label": "FEEDBACK",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "loop_level",
+    "label": "LEVEL",
+    "lo": 0.0,
+    "hi": 2.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   }
+  ]
+ },
+ {
+  "id": "bbd",
+  "struct": "BbdDelay",
+  "name": "BBD DELAY",
+  "cat": "DELAY & SPACE",
+  "head": "",
+  "controls": [
+   {
+    "key": "bbd_bypass",
+    "label": "BBD DELAY",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "SWITCH",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "bbd_chip",
+    "label": "CHIP",
+    "lo": 0.0,
+    "hi": 2.0,
+    "dflt": 0.0,
+    "kind": "SELECTOR",
+    "opts": [
+     "1024",
+     "2048",
+     "4096"
+    ],
+    "note": ""
+   },
+   {
+    "key": "bbd_time",
+    "label": "TIME ms",
+    "lo": 5.0,
+    "hi": 410.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "bbd_fb",
+    "label": "REPEATS",
+    "lo": 0.0,
+    "hi": 0.95,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "bbd_mix",
+    "label": "MIX",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "bbd_tone",
+    "label": "TONE",
+    "lo": 1000.0,
+    "hi": 10000.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "bbd_mod",
+    "label": "MOD",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "bbd_level",
+    "label": "LEVEL",
+    "lo": 0.0,
+    "hi": 2.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   }
+  ]
+ },
+ {
+  "id": "opto",
+  "struct": "Opto",
+  "name": "OPTO COMP",
+  "cat": "DYNAMICS",
+  "head": "",
+  "controls": [
+   {
+    "key": "opto_bypass",
+    "label": "OPTO COMP",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "SWITCH",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "opto_peak",
+    "label": "PEAK RED.",
+    "lo": 0.0,
+    "hi": 10.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "opto_gain",
+    "label": "GAIN",
+    "lo": 0.0,
+    "hi": 10.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "opto_mode",
+    "label": "MODE",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "SELECTOR",
+    "opts": [
+     "Compress",
+     "Limit"
+    ],
+    "note": ""
+   },
+   {
+    "key": "opto_mix",
+    "label": "MIX",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   }
+  ]
+ },
+ {
+  "id": "ph90",
+  "struct": "Phase90",
+  "name": "PHASE",
+  "cat": "MODULATION",
+  "head": "",
+  "controls": [
+   {
+    "key": "ph90_bypass",
+    "label": "PHASE",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "SWITCH",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "ph90_speed",
+    "label": "SPEED",
+    "lo": 0.05,
+    "hi": 10.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "ph90_depth",
+    "label": "DEPTH",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "ph90_mix",
+    "label": "MIX",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   }
+  ]
+ },
+ {
+  "id": "chorus",
+  "struct": "Chorus",
+  "name": "CHORUS",
+  "cat": "MODULATION",
+  "head": "",
+  "controls": [
+   {
+    "key": "chorus_bypass",
+    "label": "CHORUS",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "SWITCH",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "chorus_rate",
+    "label": "RATE",
+    "lo": 0.05,
+    "hi": 10.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "chorus_depth",
+    "label": "DEPTH",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "chorus_delay",
+    "label": "DELAY",
+    "lo": 5.0,
+    "hi": 30.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "chorus_voices",
+    "label": "VOICES",
+    "lo": 1.0,
+    "hi": 4.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "chorus_width",
+    "label": "WIDTH",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "chorus_shape",
+    "label": "SHAPE",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "SELECTOR",
+    "opts": [
+     "Sine",
+     "Triangle"
+    ],
+    "note": ""
+   },
+   {
+    "key": "chorus_mode",
+    "label": "MODE",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "SELECTOR",
+    "opts": [
+     "Hi-Fi",
+     "BBD"
+    ],
+    "note": ""
+   },
+   {
+    "key": "chorus_tone",
+    "label": "TONE",
+    "lo": 2000.0,
+    "hi": 16000.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "chorus_mix",
+    "label": "MIX",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "chorus_angle",
+    "label": "ANGLE",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "chorus_dist",
+    "label": "DIST",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "chorus_level",
+    "label": "LEVEL",
+    "lo": 0.0,
+    "hi": 2.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   }
+  ]
+ },
+ {
+  "id": "dist",
+  "struct": "Dist",
+  "name": "DIST",
+  "cat": "DRIVE",
+  "head": "",
+  "controls": [
+   {
+    "key": "dist_bypass",
+    "label": "DIST",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "SWITCH",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "dist_gain",
+    "label": "GAIN",
+    "lo": 0.0,
+    "hi": 10.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "dist_tight",
+    "label": "TIGHT",
+    "lo": 60.0,
+    "hi": 1500.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "dist_mid",
+    "label": "MID",
+    "lo": -12.0,
+    "hi": 12.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "dist_midf",
+    "label": "MID Hz",
+    "lo": 300.0,
+    "hi": 2000.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "dist_hicut",
+    "label": "HI CUT",
+    "lo": 2000.0,
+    "hi": 12000.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "dist_diode",
+    "label": "DIODE",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "SELECTOR",
+    "opts": [
+     "Silicon",
+     "Germanium"
+    ],
+    "note": ""
+   },
+   {
+    "key": "dist_level",
+    "label": "LEVEL",
+    "lo": 0.0,
+    "hi": 2.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   }
+  ]
+ },
+ {
+  "id": "fold",
+  "struct": "Fold",
+  "name": "FOLD",
+  "cat": "MATH",
+  "head": "",
+  "controls": [
+   {
+    "key": "fold_bypass",
+    "label": "FOLD",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "SWITCH",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "fold_amount",
+    "label": "FOLD",
+    "lo": 1.0,
+    "hi": 16.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "fold_sym",
+    "label": "SYMM",
+    "lo": -1.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "fold_stages",
+    "label": "STAGES",
+    "lo": 1.0,
+    "hi": 4.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "fold_shape",
+    "label": "SHAPE",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "SELECTOR",
+    "opts": [
+     "Sine",
+     "Triangle"
+    ],
+    "note": ""
+   },
+   {
+    "key": "fold_mix",
+    "label": "MIX",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "fold_level",
+    "label": "LEVEL",
+    "lo": 0.0,
+    "hi": 2.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   }
+  ]
+ },
+ {
+  "id": "cheb",
+  "struct": "Cheb",
+  "name": "HARMONIC",
+  "cat": "MATH",
+  "head": "",
+  "controls": [
+   {
+    "key": "cheb_bypass",
+    "label": "HARMONIC",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "SWITCH",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "cheb_h2",
+    "label": "H2",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "cheb_h3",
+    "label": "H3",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "cheb_h4",
+    "label": "H4",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "cheb_h5",
+    "label": "H5",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "cheb_level",
+    "label": "LEVEL",
+    "lo": 0.0,
+    "hi": 2.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   }
+  ]
+ },
+ {
+  "id": "zpl",
+  "struct": "Zpl",
+  "name": "Z-PLANE",
+  "cat": "MATH",
+  "head": "",
+  "controls": [
+   {
+    "key": "zpl_bypass",
+    "label": "Z-PLANE",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "SWITCH",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "zpl_shape",
+    "label": "MAP",
+    "lo": 0.0,
+    "hi": 2.0,
+    "dflt": 0.0,
+    "kind": "SELECTOR",
+    "opts": [
+     "z^p",
+     "sin z",
+     "Moebius"
+    ],
+    "note": ""
+   },
+   {
+    "key": "zpl_p",
+    "label": "P",
+    "lo": 0.5,
+    "hi": 3.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "zpl_r",
+    "label": "R",
+    "lo": 0.0,
+    "hi": 0.95,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "zpl_drive",
+    "label": "A",
+    "lo": 0.2,
+    "hi": 3.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "zpl_mix",
+    "label": "MIX",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   }
+  ]
+ },
+ {
+  "id": "lor",
+  "struct": "Lorenz",
+  "name": "LORENZ",
+  "cat": "MATH",
+  "head": "",
+  "controls": [
+   {
+    "key": "lor_bypass",
+    "label": "LORENZ",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "SWITCH",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "lor_target",
+    "label": "TARGET",
+    "lo": 0.0,
+    "hi": 3.0,
+    "dflt": 0.0,
+    "kind": "SELECTOR",
+    "opts": [
+     "Filter",
+     "Pitch",
+     "Volume",
+     "Pan"
+    ],
+    "note": ""
+   },
+   {
+    "key": "lor_speed",
+    "label": "SPEED",
+    "lo": 0.05,
+    "hi": 5.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "lor_chaos",
+    "label": "CHAOS",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "lor_depth",
+    "label": "DEPTH",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   }
+  ]
+ },
+ {
+  "id": "gli",
+  "struct": "Glitch",
+  "name": "GLITCH",
+  "cat": "TEXTURE",
+  "head": "",
+  "controls": [
+   {
+    "key": "gli_bypass",
+    "label": "GLITCH",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "SWITCH",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "gli_mode",
+    "label": "MODE",
+    "lo": 0.0,
+    "hi": 2.0,
+    "dflt": 0.0,
+    "kind": "SELECTOR",
+    "opts": [
+     "Stutter",
+     "Reverse",
+     "Tape stop"
+    ],
+    "note": ""
+   },
+   {
+    "key": "gli_size",
+    "label": "SIZE",
+    "lo": 30.0,
+    "hi": 500.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "gli_chance",
+    "label": "CHANCE",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "gli_mix",
+    "label": "MIX",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   }
+  ]
+ },
+ {
+  "id": "grn",
+  "struct": "Grain",
+  "name": "GRAIN",
+  "cat": "TEXTURE",
+  "head": "",
+  "controls": [
+   {
+    "key": "grn_bypass",
+    "label": "GRAIN",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "SWITCH",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "grn_size",
+    "label": "SIZE",
+    "lo": 10.0,
+    "hi": 200.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "grn_dens",
+    "label": "DENS",
+    "lo": 1.0,
+    "hi": 60.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "grn_spread",
+    "label": "SPREAD",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "grn_freeze",
+    "label": "FREEZE",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "SELECTOR",
+    "opts": [
+     "Live",
+     "Freeze"
+    ],
+    "note": ""
+   },
+   {
+    "key": "grn_mix",
+    "label": "MIX",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   }
+  ]
+ },
+ {
+  "id": "spc",
+  "struct": "Spectra",
+  "name": "SPECTRA",
+  "cat": "TEXTURE",
+  "head": "",
+  "controls": [
+   {
+    "key": "spc_bypass",
+    "label": "SPECTRA",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "SWITCH",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "spc_freeze",
+    "label": "FREEZE",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "SELECTOR",
+    "opts": [
+     "Live",
+     "Freeze"
+    ],
+    "note": ""
+   },
+   {
+    "key": "spc_smear",
+    "label": "SMEAR",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "spc_blur",
+    "label": "BLUR",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "spc_mix",
+    "label": "MIX",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   }
+  ]
+ },
+ {
+  "id": "string",
+  "struct": "StringR",
+  "name": "STRING",
+  "cat": "TEXTURE",
+  "head": "",
+  "controls": [
+   {
+    "key": "string_bypass",
+    "label": "STRING",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "SWITCH",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "string_mode",
+    "label": "MODE",
+    "lo": 0.0,
+    "hi": 2.0,
+    "dflt": 0.0,
+    "kind": "SELECTOR",
+    "opts": [
+     "String",
+     "Bar",
+     "Bell"
+    ],
+    "note": ""
+   },
+   {
+    "key": "string_pitch",
+    "label": "PITCH",
+    "lo": 28.0,
+    "hi": 76.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "string_decay",
+    "label": "DECAY",
+    "lo": 0.2,
+    "hi": 8.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "string_material",
+    "label": "MATRL",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "string_mix",
+    "label": "MIX",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   }
+  ]
+ },
+ {
+  "id": "cor",
+  "struct": "Corrupt",
+  "name": "CORRUPT",
+  "cat": "TEXTURE",
+  "head": "",
+  "controls": [
+   {
+    "key": "cor_bypass",
+    "label": "CORRUPT",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "SWITCH",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "cor_bits",
+    "label": "BITS",
+    "lo": 4.0,
+    "hi": 16.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "cor_chance",
+    "label": "CHANCE",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "cor_which",
+    "label": "WHICH",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "cor_mix",
+    "label": "MIX",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   }
+  ]
+ },
+ {
+  "id": "htr",
+  "struct": "HarmTrem",
+  "name": "HARM-TREM",
+  "cat": "MODULATION",
+  "head": "",
+  "controls": [
+   {
+    "key": "htr_bypass",
+    "label": "HARM-TREM",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "SWITCH",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "htr_rate",
+    "label": "RATE",
+    "lo": 0.5,
+    "hi": 12.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "htr_depth",
+    "label": "DEPTH",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "htr_xover",
+    "label": "XOVER",
+    "lo": 300.0,
+    "hi": 1500.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "htr_shape",
+    "label": "SHAPE",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   }
+  ]
+ },
+ {
+  "id": "swl",
+  "struct": "Swell",
+  "name": "SWELL",
+  "cat": "DYNAMICS",
+  "head": "",
+  "controls": [
+   {
+    "key": "swl_bypass",
+    "label": "SWELL",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "SWITCH",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "swl_sens",
+    "label": "SENS",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "swl_rise",
+    "label": "RISE",
+    "lo": 50.0,
+    "hi": 2000.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "swl_curve",
+    "label": "CURVE",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   }
+  ]
+ },
+ {
+  "id": "revdly",
+  "struct": "RevDly",
+  "name": "REVERSE",
+  "cat": "DELAY & SPACE",
+  "head": "",
+  "controls": [
+   {
+    "key": "revdly_bypass",
+    "label": "REVERSE",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "SWITCH",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "revdly_time",
+    "label": "TIME",
+    "lo": 100.0,
+    "hi": 1000.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "revdly_fb",
+    "label": "RPT",
+    "lo": 0.0,
+    "hi": 0.8,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "revdly_mix",
+    "label": "MIX",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   }
+  ]
+ },
+ {
+  "id": "drop",
+  "struct": "Drop",
+  "name": "DROP",
+  "cat": "PITCH",
+  "head": "",
+  "controls": [
+   {
+    "key": "drop_bypass",
+    "label": "DROP",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "SWITCH",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "drop_semi",
+    "label": "SEMI",
+    "lo": -12.0,
+    "hi": 12.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "drop_mix",
+    "label": "MIX",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "drop_tight",
+    "label": "TIGHT",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   }
+  ]
+ },
+ {
+  "id": "under",
+  "struct": "Undertone",
+  "name": "UNDERTONE",
+  "cat": "PITCH",
+  "head": "",
+  "controls": [
+   {
+    "key": "under_bypass",
+    "label": "UNDERTONE",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "SWITCH",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "under_add",
+    "label": "ADD",
+    "lo": 0.0,
+    "hi": 3.0,
+    "dflt": 0.0,
+    "kind": "SELECTOR",
+    "opts": [
+     "Octave",
+     "+ 1/3",
+     "+ 1/4",
+     "+ 1/5"
+    ],
+    "note": ""
+   },
+   {
+    "key": "under_level",
+    "label": "LEVEL",
+    "lo": 0.0,
+    "hi": 2.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "under_env",
+    "label": "ENVELOPE",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "under_tone",
+    "label": "TONE",
+    "lo": 200.0,
+    "hi": 12000.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   }
+  ]
+ },
+ {
+  "id": "bells",
+  "struct": "Bells",
+  "name": "BELLS",
+  "cat": "CHRISTMAS",
+  "head": "",
+  "controls": [
+   {
+    "key": "bells_bypass",
+    "label": "BELLS",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "SWITCH",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "bells_ring",
+    "label": "RING",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "bells_bell",
+    "label": "BELL",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "bells_type",
+    "label": "TYPE",
+    "lo": 0.0,
+    "hi": 2.0,
+    "dflt": 0.0,
+    "kind": "SELECTOR",
+    "opts": [
+     "Handbell",
+     "Church",
+     "Celesta"
+    ],
+    "note": ""
+   },
+   {
+    "key": "bells_decay",
+    "label": "DECAY s",
+    "lo": 0.2,
+    "hi": 8.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "bells_bright",
+    "label": "BRIGHT",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   }
+  ]
+ },
+ {
+  "id": "sleigh",
+  "struct": "Sleigh",
+  "name": "SLEIGH",
+  "cat": "CHRISTMAS",
+  "head": "",
+  "controls": [
+   {
+    "key": "sleigh_bypass",
+    "label": "SLEIGH",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "SWITCH",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "sleigh_mode",
+    "label": "MODE",
+    "lo": 0.0,
+    "hi": 2.0,
+    "dflt": 0.0,
+    "kind": "SELECTOR",
+    "opts": [
+     "Picking",
+     "Trot",
+     "Both"
+    ],
+    "note": ""
+   },
+   {
+    "key": "sleigh_shake",
+    "label": "SHAKE",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "sleigh_tempo",
+    "label": "BPM",
+    "lo": 40.0,
+    "hi": 240.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "sleigh_tone",
+    "label": "BELLS",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "sleigh_level",
+    "label": "LEVEL",
+    "lo": 0.0,
+    "hi": 1.5,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   }
+  ]
+ },
+ {
+  "id": "crooner",
+  "struct": "Crooner",
+  "name": "CROONER",
+  "cat": "CHRISTMAS",
+  "head": "",
+  "controls": [
+   {
+    "key": "crooner_bypass",
+    "label": "CROONER",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "SWITCH",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "crooner_color",
+    "label": "COLOR",
+    "lo": 0.0,
+    "hi": 7.0,
+    "dflt": 0.0,
+    "kind": "SELECTOR",
+    "opts": [
+     "6",
+     "7",
+     "9",
+     "6+9",
+     "7+9",
+     "6+7",
+     "6+7+9",
+     "Triads"
+    ],
+    "note": ""
+   },
+   {
+    "key": "crooner_mode",
+    "label": "MODE",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "SELECTOR",
+    "opts": [
+     "Parallel",
+     "In key"
+    ],
+    "note": ""
+   },
+   {
+    "key": "crooner_key",
+    "label": "KEY",
+    "lo": 0.0,
+    "hi": 12.0,
+    "dflt": 0.0,
+    "kind": "SELECTOR",
+    "opts": [
+     "C",
+     "C#",
+     "D",
+     "Eb",
+     "E",
+     "F",
+     "F#",
+     "G",
+     "Ab",
+     "A",
+     "Bb",
+     "B",
+     "Any"
+    ],
+    "note": ""
+   },
+   {
+    "key": "crooner_mix",
+    "label": "MIX",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "crooner_warmth",
+    "label": "WARMTH",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   }
+  ]
+ },
+ {
+  "id": "snow",
+  "struct": "Snowfall",
+  "name": "SNOWFALL",
+  "cat": "CHRISTMAS",
+  "head": "",
+  "controls": [
+   {
+    "key": "snow_bypass",
+    "label": "SNOWFALL",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "SWITCH",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "snow_rate",
+    "label": "STEP ms",
+    "lo": 80.0,
+    "hi": 2000.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "snow_mix",
+    "label": "MIX",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "snow_octave",
+    "label": "VOICE",
+    "lo": 0.0,
+    "hi": 2.0,
+    "dflt": 0.0,
+    "kind": "SELECTOR",
+    "opts": [
+     "Down",
+     "Unison",
+     "Up"
+    ],
+    "note": ""
+   },
+   {
+    "key": "snow_pattern",
+    "label": "LINE",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "SELECTOR",
+    "opts": [
+     "1 7 b7 6",
+     "5 #5 6 #5"
+    ],
+    "note": ""
+   }
+  ]
+ },
+ {
+  "id": "frost",
+  "struct": "Frost",
+  "name": "FROST",
+  "cat": "CHRISTMAS",
+  "head": "",
+  "controls": [
+   {
+    "key": "frost_bypass",
+    "label": "FROST",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "SWITCH",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "frost_decay",
+    "label": "DECAY",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "frost_sparkle",
+    "label": "SPARKLE",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "frost_chill",
+    "label": "CHILL",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "frost_mix",
+    "label": "MIX",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "frost_spark_vol",
+    "label": "SPARK VOL",
+    "lo": 0.0,
+    "hi": 2.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": "the sparkles' own volume (1 = as tuned)"
+   }
+  ]
+ },
+ {
+  "id": "drums",
+  "struct": "DrumMachine",
+  "name": "DRUMS",
+  "cat": "UTILITY",
+  "head": "DRUMS: a kit and a metronome in time, after the amp. Each drum: KIND (0 = empty slot), NOTE, HITS, PATTERN, LEVEL",
+  "controls": [
+   {
+    "key": "drums_bypass",
+    "label": "DRUMS",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "SWITCH",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "drums_bpm",
+    "label": "BPM",
+    "lo": 20.0,
+    "hi": 300.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "drums_grid",
+    "label": "GRID",
+    "lo": 1.0,
+    "hi": 16.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "drums_level",
+    "label": "LEVEL",
+    "lo": 0.0,
+    "hi": 2.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "drums_click",
+    "label": "CLICK",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "SWITCH",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "drums_click_hits",
+    "label": "ACCENTS",
+    "lo": 0.0,
+    "hi": 16.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "drums_click_pat",
+    "label": "ACCENT PAT",
+    "lo": 0.0,
+    "hi": 12869.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "drums_click_level",
+    "label": "CLICK LVL",
+    "lo": 0.0,
+    "hi": 2.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "drums_div",
+    "label": "STEPS/BEAT",
+    "lo": 1.0,
+    "hi": 4.0,
+    "dflt": 1.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": "after the drums: kits stored before keep their places"
+   },
+   {
+    "key": "drums_revs",
+    "label": "REVS",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "drums_room",
+    "label": "ROOM",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "drums_punch",
+    "label": "PUNCH",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "drums_bars",
+    "label": "BARS",
+    "lo": 0.0,
+    "hi": 64.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": "0: the HITS/PATTERN loops; 1..64: the written song below"
+   },
+   {
+    "key": "drums_exhaust",
+    "label": "EXHAUST",
+    "lo": 0.0,
+    "hi": 8.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": "with REVS: this drum pops when the revs fall"
+   },
+   {
+    "key": "drum1_decay",
+    "label": "DECAY 1",
+    "lo": 0.2,
+    "hi": 4.0,
+    "dflt": 1.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "drum1_tone",
+    "label": "TONE 1",
+    "lo": -0.6,
+    "hi": 0.6,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "drum1_snap",
+    "label": "SNAP 1",
+    "lo": 0.0,
+    "hi": 3.0,
+    "dflt": 1.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "drum2_decay",
+    "label": "DECAY 2",
+    "lo": 0.2,
+    "hi": 4.0,
+    "dflt": 1.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "drum2_tone",
+    "label": "TONE 2",
+    "lo": -0.6,
+    "hi": 0.6,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "drum2_snap",
+    "label": "SNAP 2",
+    "lo": 0.0,
+    "hi": 3.0,
+    "dflt": 1.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "drum3_decay",
+    "label": "DECAY 3",
+    "lo": 0.2,
+    "hi": 4.0,
+    "dflt": 1.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "drum3_tone",
+    "label": "TONE 3",
+    "lo": -0.6,
+    "hi": 0.6,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "drum3_snap",
+    "label": "SNAP 3",
+    "lo": 0.0,
+    "hi": 3.0,
+    "dflt": 1.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "drum4_decay",
+    "label": "DECAY 4",
+    "lo": 0.2,
+    "hi": 4.0,
+    "dflt": 1.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "drum4_tone",
+    "label": "TONE 4",
+    "lo": -0.6,
+    "hi": 0.6,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "drum4_snap",
+    "label": "SNAP 4",
+    "lo": 0.0,
+    "hi": 3.0,
+    "dflt": 1.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "drum5_decay",
+    "label": "DECAY 5",
+    "lo": 0.2,
+    "hi": 4.0,
+    "dflt": 1.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "drum5_tone",
+    "label": "TONE 5",
+    "lo": -0.6,
+    "hi": 0.6,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "drum5_snap",
+    "label": "SNAP 5",
+    "lo": 0.0,
+    "hi": 3.0,
+    "dflt": 1.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "drum6_decay",
+    "label": "DECAY 6",
+    "lo": 0.2,
+    "hi": 4.0,
+    "dflt": 1.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "drum6_tone",
+    "label": "TONE 6",
+    "lo": -0.6,
+    "hi": 0.6,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "drum6_snap",
+    "label": "SNAP 6",
+    "lo": 0.0,
+    "hi": 3.0,
+    "dflt": 1.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "drum7_decay",
+    "label": "DECAY 7",
+    "lo": 0.2,
+    "hi": 4.0,
+    "dflt": 1.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "drum7_tone",
+    "label": "TONE 7",
+    "lo": -0.6,
+    "hi": 0.6,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "drum7_snap",
+    "label": "SNAP 7",
+    "lo": 0.0,
+    "hi": 3.0,
+    "dflt": 1.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "drum8_decay",
+    "label": "DECAY 8",
+    "lo": 0.2,
+    "hi": 4.0,
+    "dflt": 1.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "drum8_tone",
+    "label": "TONE 8",
+    "lo": -0.6,
+    "hi": 0.6,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "drum8_snap",
+    "label": "SNAP 8",
+    "lo": 0.0,
+    "hi": 3.0,
+    "dflt": 1.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "drumN",
+    "label": "DRUM 1..8: KIND, NOTE, HITS, PATTERN, LEVEL",
+    "lo": 0,
+    "hi": 0,
+    "dflt": 0,
+    "kind": "GROUP",
+    "opts": [],
+    "note": ""
+   }
+  ]
+ },
+ {
+  "id": "engine",
+  "struct": "Engine",
+  "name": "ENGINE",
+  "cat": "TEXTURE",
+  "head": "ENGINE: the guitar plays a combustion engine (AmpEngine.h)",
+  "controls": [
+   {
+    "key": "engine_bypass",
+    "label": "ENGINE",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "SWITCH",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "engine_cyl",
+    "label": "CYL",
+    "lo": 1.0,
+    "hi": 12.0,
+    "dflt": 8.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "engine_idle",
+    "label": "IDLE",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.35,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "engine_track",
+    "label": "TRACK",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.6,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "engine_throttle",
+    "label": "THROTTLE",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.7,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "engine_exhaust",
+    "label": "EXHAUST",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.7,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "engine_intake",
+    "label": "INTAKE",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.35,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "engine_backfire",
+    "label": "BACKFIRE",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.5,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "engine_chop",
+    "label": "CHOP",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "engine_mix",
+    "label": "MIX",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.6,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "engine_cam",
+    "label": "CAM",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.3,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "engine_turbo",
+    "label": "TURBO",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "engine_shift",
+    "label": "SHIFT",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "engine_tone",
+    "label": "TONE",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.5,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "engine_width",
+    "label": "WIDTH",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.5,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "engine_level",
+    "label": "LEVEL",
+    "lo": 0.0,
+    "hi": 2.0,
+    "dflt": 1.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "engine_bov",
+    "label": "BOV",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "SELECTOR",
+    "opts": [
+     "SMOOTH",
+     "FLUTTER"
+    ],
+    "note": "the turbo when the throttle closes: SMOOTH (blow-off) / FLUTTER (surge)"
+   },
+   {
+    "key": "engine_fl_rate",
+    "label": "SURGE RATE",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.45,
+    "kind": "KNOB",
+    "opts": [],
+    "note": "FLUTTER: how fast the tus start"
+   },
+   {
+    "key": "engine_fl_len",
+    "label": "SURGE LEN",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.55,
+    "kind": "KNOB",
+    "opts": [],
+    "note": "FLUTTER: how long it keeps going"
+   },
+   {
+    "key": "engine_fl_stu",
+    "label": "STU",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.6,
+    "kind": "KNOB",
+    "opts": [],
+    "note": "FLUTTER: the first long blow-back"
+   },
+   {
+    "key": "engine_fl_breath",
+    "label": "BREATH",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.5,
+    "kind": "KNOB",
+    "opts": [],
+    "note": "FLUTTER: the air's pitch"
+   },
+   {
+    "key": "engine_ext",
+    "label": "RPM LINK",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": "set by the RPM pedal (its ENGINE switch): 1 = the engine follows it, not the guitar"
+   },
+   {
+    "key": "engine_ext_mult",
+    "label": "RPM IN",
+    "lo": 0.25,
+    "hi": 4.0,
+    "dflt": 1.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   }
+  ]
+ },
+ {
+  "id": "rpm",
+  "struct": "DrumRpm",
+  "name": "RPM",
+  "cat": "UTILITY",
+  "head": "RPM: a THROTTLE for the pedals that make sound by themselves (AmpDrums.h DrumRpm). NOT FOR THE VST3 (for now).",
+  "controls": [
+   {
+    "key": "rpm_bypass",
+    "label": "RPM",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "SWITCH",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "rpm_volume",
+    "label": "VOLUME",
+    "lo": 0.0,
+    "hi": 2.0,
+    "dflt": 1.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": "the drums' volume"
+   },
+   {
+    "key": "rpm_mult",
+    "label": "TOP",
+    "lo": 1.0,
+    "hi": 4.0,
+    "dflt": 2.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": "how fast at full revs: x1 .. x4 (the drums' grid played that much faster)"
+   },
+   {
+    "key": "rpm_engine",
+    "label": "ENGINE",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "SELECTOR",
+    "opts": [
+     "OFF",
+     "ON"
+    ],
+    "note": "linked: the ENGINE revs with the throttle, not with the guitar"
+   },
+   {
+    "key": "rpm_drums",
+    "label": "DRUMS",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 1.0,
+    "kind": "SELECTOR",
+    "opts": [
+     "OFF",
+     "ON"
+    ],
+    "note": "linked: the DRUMS speed up with the revs"
+   },
+   {
+    "key": "rpm_rain",
+    "label": "RAIN",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "SELECTOR",
+    "opts": [
+     "OFF",
+     "ON"
+    ],
+    "note": "linked: more rain and more frequent thunder with the revs"
+   },
+   {
+    "key": "rpm_throttle",
+    "label": "THROTTLE",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": "the foot switch: held = gas (also automatable / MIDI)"
+   }
+  ]
+ },
+ {
+  "id": "rain",
+  "struct": "Rain",
+  "name": "TRÄNEN REGEN",
+  "cat": "TEXTURE",
+  "head": "",
+  "controls": [
+   {
+    "key": "rain_bypass",
+    "label": "TRÄNEN REGEN",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "SWITCH",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "rain_surface",
+    "label": "SURFACE",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "rain_density",
+    "label": "DENSITY",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.5,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "rain_strength",
+    "label": "STRENGTH",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.45,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "rain_rate",
+    "label": "SPEED",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.5,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "rain_dist",
+    "label": "DISTANCE",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.35,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "rain_near",
+    "label": "CLOSEST",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.6,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "rain_wind",
+    "label": "WIND",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.2,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "rain_width",
+    "label": "WIDTH",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.7,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "rain_thunder",
+    "label": "PERIOD",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "rain_heavy",
+    "label": "STRENGTH",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.5,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "rain_tdist",
+    "label": "DISTANCE",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.5,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "rain_rvol",
+    "label": "RAIN",
+    "lo": 0.0,
+    "hi": 2.0,
+    "dflt": 1.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "rain_tvol",
+    "label": "THUNDER",
+    "lo": 0.0,
+    "hi": 2.0,
+    "dflt": 1.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "rain_level",
+    "label": "ALL",
+    "lo": 0.0,
+    "hi": 2.0,
+    "dflt": 1.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   }
+  ]
+ }
+]

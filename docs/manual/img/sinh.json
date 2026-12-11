@@ -1,0 +1,70 @@
+{
+"w": 333,
+"h": 581,
+"controls": [
+{
+"key": "sinh_mode",
+"label": "MODE",
+"kind": "k",
+"x": 67.8,
+"y": 90.6,
+"r": 27.9
+},
+{
+"key": "sinh_type",
+"label": "SERIES",
+"kind": "k",
+"x": 164.0,
+"y": 90.6,
+"r": 27.9
+},
+{
+"key": "sinh_drive",
+"label": "A",
+"kind": "k",
+"x": 260.2,
+"y": 90.6,
+"r": 31.0
+},
+{
+"key": "sinh_harm",
+"label": "HARM",
+"kind": "k",
+"x": 67.8,
+"y": 225.6,
+"r": 31.0
+},
+{
+"key": "sinh_tame",
+"label": "TAME",
+"kind": "k",
+"x": 164.0,
+"y": 225.6,
+"r": 31.0
+},
+{
+"key": "sinh_mix",
+"label": "MIX",
+"kind": "k",
+"x": 260.2,
+"y": 225.6,
+"r": 31.0
+},
+{
+"key": "sinh_level",
+"label": "LEVEL",
+"kind": "k",
+"x": 164.0,
+"y": 360.5,
+"r": 31.0
+},
+{
+"key": "sinh_bypass",
+"label": "SINH-Z",
+"kind": "f",
+"x": 173.3,
+"y": 532.1,
+"r": 20.2
+}
+]
+}

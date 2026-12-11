@@ -1,0 +1,70 @@
+{
+"w": 333,
+"h": 581,
+"controls": [
+{
+"key": "fuzz_type",
+"label": "TYPE",
+"kind": "k",
+"x": 67.8,
+"y": 90.6,
+"r": 27.9
+},
+{
+"key": "fuzz_sustain",
+"label": "SUSTAIN",
+"kind": "k",
+"x": 164.0,
+"y": 90.6,
+"r": 31.0
+},
+{
+"key": "fuzz_tone",
+"label": "TONE",
+"kind": "k",
+"x": 260.2,
+"y": 90.6,
+"r": 31.0
+},
+{
+"key": "fuzz_level",
+"label": "LEVEL",
+"kind": "k",
+"x": 67.8,
+"y": 225.6,
+"r": 31.0
+},
+{
+"key": "fuzz_bass",
+"label": "BASS CUT",
+"kind": "k",
+"x": 164.0,
+"y": 225.6,
+"r": 31.0
+},
+{
+"key": "fuzz_clip",
+"label": "CLIP",
+"kind": "k",
+"x": 260.2,
+"y": 225.6,
+"r": 31.0
+},
+{
+"key": "fuzz_asym",
+"label": "ASYM",
+"kind": "k",
+"x": 164.0,
+"y": 360.5,
+"r": 31.0
+},
+{
+"key": "fuzz_bypass",
+"label": "FUZZ",
+"kind": "f",
+"x": 173.3,
+"y": 532.1,
+"r": 20.2
+}
+]
+}

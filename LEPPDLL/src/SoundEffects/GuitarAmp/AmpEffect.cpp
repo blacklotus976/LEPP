@@ -153,6 +153,8 @@ std::vector<AmpEffect::UIParam> AmpEffect::uiParams() {
         {"bplus_time",  &bplusMs,      2.0f, 100.0f},
         {"bias_x",      &biasX,        0.0f, 1.0f},
         {"ripple",      &ripple,       0.0f, 1.0f},
+        {"sec_noise", &m_sec[0], 0.0f, 1.0f}, {"sec_feel", &m_sec[1], 0.0f, 1.0f}, {"sec_supply", &m_sec[2], 0.0f, 1.0f}, {"sec_output", &m_sec[3], 0.0f, 1.0f},
+        {"sec_voicing", &m_sec[4], 0.0f, 1.0f}, {"sec_stages", &m_sec[5], 0.0f, 1.0f}, {"sec_guitar", &m_sec[6], 0.0f, 1.0f}, {"sec_stack", &m_sec[7], 0.0f, 1.0f}, {"sec_cabplus", &m_sec[8], 0.0f, 1.0f},
         {"hum",         &hum,          0.0f, 1.0f},
         {"hiss",        &hiss,         0.0f, 1.0f},
         {"hiss_color",  &hissColor,    0.0f, 1.0f},
@@ -260,6 +262,7 @@ std::map<std::string, std::string> AmpEffect::currentSettings() const {
         if (p.iptr) sprintf_s(b, "%d", *p.iptr);
         else if (p.ptr) sprintf_s(b, "%.9g", *p.ptr);
         else continue;
+        { const auto st = m_secStash.find(p.name); if (st != m_secStash.end()) sprintf_s(b, "%.9g", st->second); }   // a lever OFF: the player's value is what is kept
         auto it = rename.find(p.name);
         out[it != rename.end() ? it->second : p.name] = b;
     }
@@ -284,6 +287,9 @@ std::map<std::string, std::string> AmpEffect::currentSettings() const {
     out["super_cab"] = m_cabSuperActive >= 0 ? m_cabSuperName : std::string();
     out["board_off"] = boardString();               // the pedals taken off the pedalboard
     out["pedal_colors"] = colorString();            // the player's own colours
+    {   // a section lever OFF: every knob it greys is saved with the PLAYER's value (some keys are written twice above, from their fields)
+        static const std::map<std::string, std::string> ren = { { "neg_feedback", "negative_feedback" }, { "output_vol", "output_volume" }, { "cab_on", "cabinet_on" } };
+        char sb[64]; for (const auto& kv : m_secStash) { const auto r = ren.find(kv.first); sprintf_s(sb, "%.9g", kv.second); out[r != ren.end() ? r->second : kv.first] = sb; } }
     return out;
 }
 
@@ -364,8 +370,14 @@ bool AmpEffect::init(const std::map<std::string, std::string>& p, int sampleRate
     scoop     = std::stof(get("scoop", "0.0"));
     toneModel = get("tone_model", "american");
     { static const char* const am[6] = { "clean", "crunch", "lead", "hi_gain", "bass", "acoustic" }; static const char* const tm[7] = { "american", "british", "modern", "twin", "vox", "princeton", "deluxe" };
-      for (int i = 0; i < 6; ++i) if (model == am[i]) ampModelIdx = i; for (int i = 0; i < 7; ++i) if (toneModel == tm[i]) toneModelIdx = i; }
-    { const char* tkDef = model == "bass" ? "0.5" : model == "hi_gain" ? "5.5" : model == "lead" ? "4.5" : model == "crunch" ? "3.5" : model == "acoustic" ? "1.5" : "2.0";
+      for (int i = 0; i < 6; ++i) if (model == am[i]) ampModelIdx = i; for (int i = 0; i < 7; ++i) if (toneModel == tm[i]) toneModelIdx = i;
+      // the panel's selectors, when given, win (as applySettings does): the names follow them
+      try { const std::string af = get("amp_family", ""); if (!af.empty()) { ampModelIdx = std::clamp((int)std::lround(std::stof(af)), 0, 5); model = am[ampModelIdx]; } } catch (...) {}
+      try { const std::string sm = get("stack_model", ""); if (!sm.empty()) { toneModelIdx = std::clamp((int)std::lround(std::stof(sm)), 0, 6); toneModel = tm[toneModelIdx]; } } catch (...) {} }
+    // TIGHT's natural value per amp is the real circuits' low cut between the gain stages (small cathode bypass and coupling caps):
+    // high gain ~270 Hz (9.5), lead ~190 Hz (8), crunch ~120 Hz (6). Lower, every stage boosts the palm mute's low fundamental and fills the
+    // gaps between chugs (measured: 4 dB of articulation at 5.5 against 18 dB at 9.5 and 20 dB from a real 5150 III; tests/tools/chug_test.py)
+    { const char* tkDef = model == "bass" ? "0.5" : model == "hi_gain" ? "9.5" : model == "lead" ? "8.0" : model == "crunch" ? "6.0" : model == "acoustic" ? "1.5" : "2.0";
       tightKnob = std::clamp(std::stof(get("tight", tkDef)), 0.0f, 10.0f); toneStackMode = get("tone_stack", "0") == "1" ? 1.0f : 0.0f; tubeModel = get("tube_model", "1") == "0" ? 0.0f : 1.0f; /* Soft clip is the tuned default; Triode (Koren 12AX7) is opt-in */ }
 
     master      = std::stof(get("master", "5.0"));
@@ -384,7 +396,7 @@ bool AmpEffect::init(const std::map<std::string, std::string>& p, int sampleRate
     ripple     = std::clamp(std::stof(get("ripple", "0")), 0.0f, 1.0f);
     hum        = std::clamp(std::stof(get("hum", "0")), 0.0f, 1.0f);
     hiss       = std::clamp(std::stof(get("hiss", "0")), 0.0f, 1.0f);
-    hissColor  = std::clamp(std::stof(get("hiss_color", "0.33")), 0.0f, 1.0f);
+    hissColor  = std::clamp(std::stof(get("hiss_color", "0.25")), 0.0f, 1.0f);   // pink: a real tube
     buzz       = std::clamp(std::stof(get("buzz", "0")), 0.0f, 1.0f);
     noiseFloor = std::clamp(std::stof(get("noise_floor", "0")), 0.0f, 1.0f);
     mains      = std::clamp(std::stoi(get("mains", "0")), 0, 1);
@@ -399,7 +411,7 @@ bool AmpEffect::init(const std::map<std::string, std::string>& p, int sampleRate
     resPost    = std::clamp(std::stof(get("res_post", "0")), 0.0f, 15.0f);
     spkLoad    = std::clamp(std::stof(get("spk_load", "1")), 0.0f, 1.0f);   // SPKR LOAD: continuous (it was read as on/off)
     spkImpScale= std::clamp(std::stof(get("spk_imp", "1")), 0.25f, 2.0f);
-    bloom      = std::clamp(std::stof(get("bloom", "0.4")), 0.0f, 1.0f);
+    bloom      = std::clamp(std::stof(get("bloom", "0.8")), 0.0f, 1.0f);   // BLOCKING: grid conduction charging the coupling caps (~1.5 ms through the plate resistor): 0.8 is the physical amount
     cfComp     = std::clamp(std::stof(get("cf_comp", model == "hi_gain" || model == "lead" ? "0.4" : "0.15")), 0.0f, 1.0f);
     inputTrim  = std::clamp(std::stof(get("input_trim", "0")), -12.0f, 12.0f);
     pick       = std::clamp(std::stof(get("pick", "0")), -1.0f, 1.0f);
@@ -413,6 +425,10 @@ bool AmpEffect::init(const std::map<std::string, std::string>& p, int sampleRate
     millerHz   = std::clamp(std::stof(get("miller_hz", "14000")), 1000.0f, 20000.0f);
     lastMillerHz = std::clamp(std::stof(get("last_miller_hz", "0")), 0.0f, 40000.0f);
     cleanHead = std::clamp(std::stof(get("clean_headroom", "1.5")), 1.0f, 40.0f);
+    triBp = std::clamp(std::stof(get("tri_bplus", "250")), 120.0f, 400.0f);
+    triRp = std::clamp(std::stof(get("tri_rp", "100")), 33.0f, 330.0f);
+    triRk = std::clamp(std::stof(get("tri_rk", "1.5")), 0.47f, 10.0f);
+    m_tc = &TriodeCurve::forPoint(triBp, triRp, triRk);
     gainSplit = std::clamp(std::stof(get("gain_split", "0")), 0.0f, 1.0f);
     cablePf = std::clamp(std::stof(get("cable_pf", "0")), 0.0f, 2000.0f); pickupH = std::clamp(std::stof(get("pickup_h", "2.5")), 0.5f, 10.0f); loadK = std::clamp(std::stof(get("load_k", "200")), 20.0f, 1000.0f);
     { const char* k[4] = { "stack_c1", "stack_c2", "stack_c3", "stack_r4" }; for (int i = 0; i < 4; ++i) stackScale[i] = std::clamp(std::stof(get(k[i], "1")), 0.25f, 4.0f); }
@@ -571,6 +587,10 @@ bool AmpEffect::init(const std::map<std::string, std::string>& p, int sampleRate
                   model.c_str(), sr, inputGain, master, preampStages, gateThreshold, osFactor);
         diagLog("SESSION", sb);
     }
+    {   // the section levers (NOISE OFF unless the settings say otherwise), then the fields follow them
+        for (int k = 0; k < kSecs; ++k) { const auto f = p.find(secKey(k)); if (f != p.end()) { try { m_sec[k] = std::stof(f->second) >= 0.5f ? 1.0f : 0.0f; } catch (...) {} } }
+        m_secStash.clear(); applySecLevers();
+    }
     {   // (20) a project / preset with a SUPER amp or cabinet on: put back on, then the stored values over it (all inside its ranges)
         std::map<std::string, std::string> sup;
         for (const char* k : { "super_amp", "super_cab" }) { const auto f = p.find(k); if (f != p.end() && !f->second.empty()) sup[k] = f->second; }
@@ -589,6 +609,9 @@ bool AmpEffect::init(const std::map<std::string, std::string>& p, int sampleRate
 namespace {
 struct AmpUiMeta { const char* name; const char* label; const char* group; };
 const AmpUiMeta kAmpMeta[] = {
+    // the SECTION LEVERS (first in their groups: the switch, then its knobs)
+    {"sec_feel","FEEL","PREAMP+"}, {"sec_noise","NOISE","PREAMP+"}, {"sec_supply","SUPPLY","SUPPLY"}, {"sec_output","OUTPUT","OUTPUT"}, {"sec_voicing","VOICING","VOICING"},
+    {"sec_stages","STAGES","STAGES"}, {"sec_guitar","GUITAR","GUITAR"}, {"sec_stack","PARTS","STACK PARTS"}, {"sec_cabplus","CAB+","CAB+"},
     // VOICING (the head's third page): the design values the fits set, every one in the player's hands
     {"stage_voice","VOICED","VOICING"}, {"gain_pos","GAIN POS","VOICING"}, {"in_gain","IN GAIN","VOICING"}, {"stage_gain","STAGE GAIN","VOICING"},
     {"stage_invert","INVERT","VOICING"}, {"gain_split","GAIN SPLIT","VOICING"}, {"clean_headroom","HEADROOM","VOICING"}, {"post_gain","POST GAIN","VOICING"}, {"stack_pos","STACK POS","VOICING"},
@@ -644,7 +667,7 @@ const AmpUiMeta kAmpMeta[] = {
     {"reverb_bypass","REVERB","EFFECTS"}, {"reverb_type","TYPE","EFFECTS"}, {"reverb_decay","DECAY","EFFECTS"},
     {"reverb_predelay","PRE","EFFECTS"}, {"reverb_mix","MIX","EFFECTS"}, {"reverb_tone","TONE","EFFECTS"},
     // the advanced pages (the head's ADVANCED switch; the cabinet's MICS / IR switch)
-    {"input_trim","INPUT dB","PREAMP+"}, {"bloom","BLOOM","PREAMP+"}, {"cf_comp","CF COMP","PREAMP+"}, {"pick","PICK","PREAMP+"}, {"clarity","CLARITY","PREAMP+"}, {"hum","HUM","PREAMP+"}, {"mains","MAINS","PREAMP+"}, {"hiss","HISS","PREAMP+"}, {"hiss_color","HISS COLOUR","PREAMP+"},
+    {"input_trim","INPUT dB","PREAMP+"}, {"bloom","BLOCKING","PREAMP+"}, {"cf_comp","CF COMP","PREAMP+"}, {"pick","PICK","PREAMP+"}, {"clarity","CLARITY","PREAMP+"}, {"hum","HUM","PREAMP+"}, {"mains","MAINS","PREAMP+"}, {"hiss","HISS","PREAMP+"}, {"hiss_color","HISS COLOUR","PREAMP+"},
     {"power_model","PHYSICAL","SUPPLY"}, {"power_bias","PWR BIAS","SUPPLY"}, {"bplus_time","B+ TIME","SUPPLY"}, {"rectifier","RECTIFIER","SUPPLY"}, {"power_mode","POWER MODE","SUPPLY"}, {"bias_x","BIAS X","SUPPLY"}, {"ripple","RIPPLE","SUPPLY"}, {"buzz","BUZZ","SUPPLY"}, {"variac","VARIAC","SUPPLY"}, {"triode","TRIODE","SUPPLY"}, {"damping","DAMPING","OUTPUT"}, {"bass_taper","BASS TAPER","TONE STACK"}, {"pwr_hard","PWR HARD","OUTPUT"},
     {"pi_balance","PI MISMATCH","OUTPUT"}, {"xfmr_drive","XFMR DRIVE","OUTPUT"}, {"xfmr_low","XFMR LOW","OUTPUT"}, {"xfmr_high","XFMR HIGH","OUTPUT"}, {"xfmr_q","XFMR Q","OUTPUT"}, {"pi_hz","PI Hz","OUTPUT"}, {"pres_hz","PRES Hz","OUTPUT"}, {"pres_post","PRES POST","OUTPUT"}, {"res_post","DEPTH POST","OUTPUT"}, {"spk_load","SPKR LOAD","OUTPUT"}, {"spk_imp","SPKR IMP","OUTPUT"}, {"noise_floor","FLOOR","OUTPUT"},
     {"cab_mode","CAB MODE","CAB+"}, {"ir_blend","IR A/B","CAB+"}, {"ir_mix","IR MIX","CAB+"}, {"mic1_flip","MIC1 POL","CAB+"}, {"mic2_flip","MIC2 POL","CAB+"}, {"mic_align","AUTO ALIGN","CAB+"},
@@ -662,6 +685,47 @@ const AmpUiMeta* ampMeta(const char* n) {
     for (const auto& m : kAmpMeta) if (std::strcmp(m.name, n) == 0) return &m;
     return nullptr;
 }
+
+}  // namespace (the levers are members: outside it)
+// ── SECTION LEVERS ──
+int AmpEffect::secOfKey(const std::string& k) {
+    static const char* const noise[] = { "hum", "mains", "hiss", "hiss_color", "buzz", "noise_floor" };
+    for (const char* n : noise) if (k == n) return 0;
+    if (k.rfind("sec_", 0) == 0) return -1;
+    const AmpUiMeta* m = ampMeta(k.c_str()); if (!m) return -1;
+    const std::string g = m->group;
+    return g == "PREAMP+" ? 1 : g == "SUPPLY" ? 2 : g == "OUTPUT" ? 3 : g == "VOICING" ? 4 : g == "STAGES" ? 5 : g == "GUITAR" ? 6 : g == "STACK PARTS" ? 7 : g == "CAB+" ? 8 : -1;
+}
+const char* AmpEffect::secKey(int s) { static const char* const k[kSecs] = { "sec_noise", "sec_feel", "sec_supply", "sec_output", "sec_voicing", "sec_stages", "sec_guitar", "sec_stack", "sec_cabplus" }; return s >= 0 && s < kSecs ? k[s] : ""; }
+static const std::map<std::string, float>& plainAmp() {   // the plain amp's value of every knob (a fresh amp's), made once
+    static const std::map<std::string, float> m = [] { std::map<std::string, float> d; AmpEffect fresh; fresh.init(std::map<std::string, std::string>{ { "sec_noise", "1" } }, 48000);
+        for (const auto& q : fresh.uiParams()) d[q.name] = q.iptr ? (float)*q.iptr : (q.ptr ? *q.ptr : 0.0f); return d; }();
+    return m;
+}
+void AmpEffect::unstashAll() {   // every stashed knob back in its field (before settings are applied over them)
+    if (m_secStash.empty()) return;
+    for (const auto& q : uiParams()) { const auto it = m_secStash.find(q.name); if (it == m_secStash.end()) continue; if (q.iptr) *q.iptr = (int)std::lround(it->second); else if (q.ptr) *q.ptr = it->second; }
+    m_secStash.clear();
+}
+void AmpEffect::applySecLevers() {
+    bool any = false; for (int s = 0; s < kSecs; ++s) any |= m_sec[s] < 0.5f;
+    if (!any && m_secStash.empty()) return;
+    for (const auto& q : uiParams()) {
+        const int s = secOfKey(q.name); if (s < 0) continue;
+        const bool off = m_sec[s] < 0.5f; const auto it = m_secStash.find(q.name);
+        if (off && it == m_secStash.end()) {   // OFF: keep the player's value, put in the plain one (silence for NOISE)
+            m_secStash[q.name] = q.iptr ? (float)*q.iptr : (q.ptr ? *q.ptr : 0.0f);
+            float v = 0.0f; if (s != 0) { const auto& pa = plainAmp(); const auto d = pa.find(q.name); v = d != pa.end() ? d->second : 0.0f; }
+            if (q.iptr) *q.iptr = (int)std::lround(v); else if (q.ptr) *q.ptr = v;
+        } else if (!off && it != m_secStash.end()) {   // ON again: the player's value back
+            if (q.iptr) *q.iptr = (int)std::lround(it->second); else if (q.ptr) *q.ptr = it->second;
+            m_secStash.erase(it);
+        }
+    }
+    m_uiDirty.store(true, std::memory_order_release);
+}
+namespace {
+
 float uiValueOf(const AmpEffect::UIParam& p) { return p.iptr ? (float)*p.iptr : (p.ptr ? *p.ptr : 0.f); }
 } // namespace
 
@@ -757,7 +821,7 @@ bool AmpEffect::createRaylibScreen() {
             else if (n == "power_model") FxUiHost::setParam(row, p.name, label, group, 0, 1, uiValueOf(p), fxui::Kind::Selector, {"Classic","Physical"});
             else if (n == "spk_load" || n == "mic1_flip" || n == "mic2_flip" || n == "mic_align")
                                          FxUiHost::setParam(row, p.name, label, group, 0, 1, uiValueOf(p), fxui::Kind::Toggle);
-            else if (n.find("_bypass") != std::string::npos || n == "cab_on")
+            else if (n.find("_bypass") != std::string::npos || n == "cab_on" || n.rfind("sec_", 0) == 0)   // (and the SECTION LEVERS)
                                          FxUiHost::setParam(row, p.name, label, group, 0, 1, uiValueOf(p), fxui::Kind::Toggle);
             else                         FxUiHost::setParam(row, p.name, label, group, p.lo, p.hi, uiValueOf(p));
             { const auto dit = kDefaults.find(p.name); row.def = dit != kDefaults.end() ? dit->second : row.value; }
@@ -825,23 +889,27 @@ bool AmpEffect::createRaylibScreen() {
             if (m_presetsDirty) {
                 m_presetsDirty = false;
                 const auto names = presetNames();
-                s.ampPresetCount = (int32_t)std::min<size_t>(names.size(), 40);
-                for (int k = 0; k < s.ampPresetCount; ++k) strncpy_s(s.presetList[k], sizeof(s.presetList[k]), names[(size_t)k].c_str(), _TRUNCATE);
+                // (22) only the WINDOW the UI asked for goes over (names only: a preset's settings are read when it is applied)
+                const auto window = [&](const std::vector<std::string>& v, int& off, char (*out)[64]) {
+                    off = std::clamp(off, 0, std::max(0, (int)v.size() - fxui::kPage));
+                    for (int k = 0; k < fxui::kPage && off + k < (int)v.size(); ++k) strncpy_s(out[k], 64, v[(size_t)(off + k)].c_str(), _TRUNCATE);
+                    return (int32_t)v.size(); };
+                s.ampPresetCount = window(names, m_pageOff[4], s.presetList); s.presetOffset = m_pageOff[4];
                 strncpy_s(s.presetStatus, sizeof(s.presetStatus), m_presetStatus.c_str(), _TRUNCATE);
                 strncpy_s(s.presetDir, sizeof(s.presetDir), presetDir().c_str(), _TRUNCATE);
-                {   const auto sn = superNames(); s.superCount = (int32_t)std::min<size_t>(sn.size(), 16);
+                {   // the DELETED tab (where the SUPER list was): the bin, newest first; superFitted = the days left
+                    const auto bn = binList(); s.superCount = (int32_t)std::min<size_t>(bn.size(), 16); s.superActive = -1; s.superKnobCount = 0;
+                    static const std::map<std::string, std::string> tag = { { "all", "ALL" }, { "amp", "AMP" }, { "cabinet", "CAB" }, { "pedals", "PED" }, { "rates", "SR" }, { "drums", "KIT" } };
                     for (int k = 0; k < s.superCount; ++k) {
-                        strncpy_s(s.superList[k], sizeof(s.superList[k]), sn[(size_t)k].c_str(), _TRUNCATE);
-                        std::ifstream f(std::filesystem::path(presetDir()) / "super" / (sn[(size_t)k] + ".json")); nlohmann::json j; s.superFitted[k] = 0;
-                        try { f >> j; s.superFitted[k] = j.value("status", std::string()) == "FITTED" ? 1 : 0; } catch (...) {}
+                        const auto t = tag.find(bn[(size_t)k].sub); const std::string nm = (t != tag.end() ? t->second : bn[(size_t)k].sub) + "  " + bn[(size_t)k].name;
+                        strncpy_s(s.superList[k], sizeof(s.superList[k]), nm.c_str(), _TRUNCATE); s.superFitted[k] = bn[(size_t)k].daysLeft;
                     } }
                 {   const auto cn = cabSuperNames(); s.cabSuperCount = (int32_t)std::min<size_t>(cn.size(), 16);
                     for (int k = 0; k < s.cabSuperCount; ++k) strncpy_s(s.cabSuperList[k], sizeof(s.cabSuperList[k]), cn[(size_t)k].c_str(), _TRUNCATE); }
                 for (int part = 0; part < 6; ++part) {   // TONE PRESETS: each part's own list (5: the DRUMS pedal's kits)
                     if (part == 4) continue;
                     const auto pn = partNames(part);
-                    s.partCount[part] = (int32_t)std::min<size_t>(pn.size(), 40);
-                    for (int k = 0; k < s.partCount[part]; ++k) strncpy_s(s.partList[part][k], sizeof(s.partList[part][k]), pn[(size_t)k].c_str(), _TRUNCATE);
+                    s.partCount[part] = window(pn, m_pageOff[part], s.partList[part]); s.partOffset[part] = m_pageOff[part];
                 }
                 s.presetSeq = s.presetSeq + 1;
             }
@@ -852,7 +920,7 @@ bool AmpEffect::createRaylibScreen() {
             const int sl = order[(size_t)k];
             strncpy_s(s.chainKey[k], sizeof(s.chainKey[k]), slotKey(sl), _TRUNCATE);
             s.srOn[k] = slotOn(sl) ? 1 : 0; s.srOwn[k] = slotOwnRate(sl); s.srUser[k] = m_srUser[(size_t)sl];
-            s.boardOn[k] = (sl == SAmp || m_board[(size_t)sl]) ? 1 : 0; s.pedalColor[k] = m_color[(size_t)sl];   // the rate unit, in chain order
+            s.boardOn[k] = (sl == SAmp ? ampOn > 0.5f : m_board[(size_t)sl]) ? 1 : 0;   // (the AMP tile leaves the board while the amp is powered off) s.pedalColor[k] = m_color[(size_t)sl];   // the rate unit, in chain order
             s.cpuSlot[k] = m_slotCpu[(size_t)sl];
             s.srNeedKind[k] = sl == SAmp ? LEPP_RATE_AT_LEAST : m_ped[(size_t)sl].needKind; s.srNeedHz[k] = sl == SAmp ? (float)(sr * osFactor) : m_ped[(size_t)sl].needVal;
         }
@@ -893,6 +961,12 @@ bool AmpEffect::createRaylibScreen() {
         if (c.kind == fxui::AmpSrCab) {   // the cabinet's own rate (0 = the host's): 2x / 4x of it, switched between blocks
             if (m_frozen.load()) { m_presetStatus = "Frozen: unfreeze first to change rates."; m_presetsDirty = true; return; }
             m_cabUserHz = std::max(0, c.b); m_cabUpWant.store(cabUpFor(m_cabUserHz)); return;
+        }
+        if (c.kind == fxui::AmpListPage) {   // (22) the UI scrolled: send the names from b
+            if (c.a >= 0 && c.a < 6 && m_pageOff[c.a] != c.b) { m_pageOff[c.a] = std::max(0, c.b); m_presetsDirty = true; } return;
+        }
+        if (c.kind == fxui::AmpSuperLoad && c.b == 2) {   // the DELETED tab: bring preset a back
+            std::string msg; restoreBinned(c.a, msg); m_presetStatus = msg; m_presetsDirty = true; return;
         }
         if (c.kind == fxui::AmpSuperLoad) {
             std::string msg;
@@ -946,6 +1020,9 @@ bool AmpEffect::createRaylibScreen() {
         {   static const std::map<std::string, std::string> ren = { { "neg_feedback", "negative_feedback" }, { "output_vol", "output_volume" }, { "cab_on", "cabinet_on" } };
             const auto rn = ren.find(p.name); if (!superClamp(rn != ren.end() ? rn->second : std::string(p.name), v)) return; }   // a SUPER: locked, or held in its range
         std::lock_guard<std::mutex> lk(m_uiMutex);
+        {   const int sec = secOfKey(p.name);
+            if (sec >= 0 && m_sec[sec] < 0.5f) { m_secStash[p.name] = std::clamp(v, p.lo, p.hi); return; }   // a greyed knob: remembered for when its lever is ON again
+            if (std::strncmp(p.name, "sec_", 4) == 0 && p.ptr) { *p.ptr = v >= 0.5f ? 1.0f : 0.0f; applySecLevers(); return; } }
         if (p.iptr) *p.iptr = (int)std::lround(std::clamp(v, p.lo, p.hi));
         else if (p.ptr) *p.ptr = std::clamp(v, p.lo, p.hi);
         m_uiDirty.store(true, std::memory_order_release);
@@ -1141,7 +1218,10 @@ void AmpEffect::rebuildFilters() {
     m_gridKc = bloom * (float)(1.0 - std::exp(-1.0 / (f * 0.0012)));
     {
         const double tight = 30.0 * std::pow(10.0, std::clamp((double)tightKnob, 0.0, 10.0) / 10.0), rest = (model == "bass") ? 25.0 : 35.0, later = std::max(rest, 0.9 * tight);
-        for (size_t k = 0; k < m_gridKd.size(); ++k) m_gridKd[k] = (float)(1.0 - std::exp(-2.0 * 3.14159265358979 * (k == 0 ? tight : later) / f));
+        // the charge a grid conduction leaves on a coupling cap drains through the GRID LEAK: tau = R_leak x C_coupling (1 M x 22 nF ~ 22 ms).
+        // That is its own time, not TIGHT's corner (TIGHT is the stages' low cut: the cathode bypass). Tied to TIGHT, at 270 Hz it drained in
+        // 0.6 ms: no bias shift survived a hit, the clipped tail of a palm mute filled the gap to the next one (the "chug" was gone).
+        (void)later; for (size_t k = 0; k < m_gridKd.size(); ++k) m_gridKd[k] = (float)(1.0 - std::exp(-1.0 / (0.022 * f)));
     }
     m_millerA = (float)(1.0 - std::exp(-2.0 * 3.14159265358979 * std::min(14000.0, 0.45 * f) / f));
     if (stageVoice > 0.5f) {   // the voiced preamp: its own plate low-pass, the two shelves at each grid, each stage's curve at rest
@@ -1156,7 +1236,7 @@ void AmpEffect::rebuildFilters() {
         if (cOn && !m_vCathOn) m_vZc.fill(0.0f);
         if (bOn && !m_vBleedOn) m_vZb.fill(0.0f);
         m_vCathOn = cOn; m_vBleedOn = bOn; m_vCath = shelf(cathHz, cathDb, false); m_vBleed = shelf(bleedHz, bleedDb, true);
-        const TriodeCurve& tc = TriodeCurve::shared();
+        const TriodeCurve& tc = tcurve();
         for (int s = 0; s < 5; ++s) m_vTb[(size_t)s] = tubeModel < 0.5f ? (float)tc.at(stageBias(s)) : AmpShape::fastTanh(stageBias(s));
     } else { m_vCathOn = m_vBleedOn = false; }
     m_millerAs.fill(m_millerA);
@@ -1259,6 +1339,16 @@ void AmpEffect::buildFlags() {
       m_presOn = p; m_resOn = r; }
 }
 
+// every tube stage at rest on its bias: starting anywhere else made a thump (a preset that moved the BIAS: up to -2 dBFS, echoed by delay/reverb)
+void AmpEffect::restTubes() {
+    for (auto& a : m_stageAdaa) a.resetAt(preampBias);
+    { const auto& tt = TriodeCurve::tanhCurve(); for (auto& a : m_softAdaa2) a.resetAt(tt, preampBias); }
+    { const auto& tc = tcurve(); for (auto& a : m_tubeAdaa) a.resetAt(tc, preampBias); }
+    if (stageVoice > 0.5f) {   // the voiced preamp: the last stage rests at its own bias
+        const int l = std::clamp((int)preampStages - 1, 0, 4);
+        m_stageAdaa[(size_t)l].resetAt(stageBias(l)); m_softAdaa2[(size_t)l].resetAt(TriodeCurve::tanhCurve(), stageBias(l)); m_tubeAdaa[(size_t)l].resetAt(tcurve(), stageBias(l)); }
+    m_tubeD = -1.0f;   // the resting level is computed again
+}
 void AmpEffect::reset() {
     m_ptPot = -1.0f; m_ptZb = 0.0f; m_ptZl = 0.0f;
     dcBlock.reset(); brightCap.reset();
@@ -1271,13 +1361,8 @@ void AmpEffect::reset() {
     os.reset();
     m_pa.reset(); m_paAcc = m_paHold = 0.0f; m_paCnt = 0; m_gridV.fill(0.0f); m_millerZ.fill(0.0f); m_clarPre.reset(); m_clarPost.reset(); m_pickF = m_pickS = 0.0f;
     m_vZc.fill(0.0f); m_vZb.fill(0.0f); m_presPost.reset(); m_resPost.reset();
-    m_rng = 0x9E3779B9u; m_pk[0] = m_pk[1] = m_pk[2] = 0.0f; m_brown = m_wPrev = m_buzzPh = m_flLp = 0.0f; m_humPh = 0.0f;
-    for (auto& a : m_stageAdaa) a.resetAt(preampBias);
-    { const auto& tt = TriodeCurve::tanhCurve(); for (auto& a : m_softAdaa2) a.resetAt(tt, preampBias); }
-    { const auto& tc = TriodeCurve::shared(); for (auto& a : m_tubeAdaa) a.resetAt(tc, preampBias); }   // at rest each stage sees its bias: starting from 0 made a click (echoed by delay/reverb)
-    if (stageVoice > 0.5f) {   // the voiced preamp: the last stage rests at its own bias
-        const int l = std::clamp((int)preampStages - 1, 0, 4);
-        m_stageAdaa[(size_t)l].resetAt(stageBias(l)); m_softAdaa2[(size_t)l].resetAt(TriodeCurve::tanhCurve(), stageBias(l)); m_tubeAdaa[(size_t)l].resetAt(TriodeCurve::shared(), stageBias(l)); }
+    m_rng = 0x9E3779B9u; m_pk[0] = m_pk[1] = m_pk[2] = 0.0f; m_brown = m_wPrev = m_pinkPrev = m_buzzPh = m_flLp = 0.0f; m_humPh = 0.0f;
+    restTubes(); m_restPending = true;   // (and again before the first block: the amp model may still move the BIAS)
     for (PedalSlot& ps : m_ped) if (ps.inst) ps.fn->reset(ps.inst);
 }
 
@@ -1337,8 +1422,8 @@ float AmpEffect::preamp(float x) {
         // per sample, not once per stage (tanh(bias) is a per-block constant).
         const float d = std::max(0.001f, 1.0f + drive * 0.6f);
         if (tubeModel < 0.5f) {   // the triode stage
-            const TriodeCurve& tc = TriodeCurve::shared();
-            if (d != m_tubeD) { m_tubeD = d; m_tubeBias = (float)tc.at(preampBias); m_tubeNorm = (float)tc.at((double)d + preampBias) - m_tubeBias; }
+            const TriodeCurve& tc = tcurve();
+            if (d != m_tubeD || preampBias != m_tubeBiasKey) { m_tubeD = d; m_tubeBiasKey = preampBias; m_tubeBias = (float)tc.at(preampBias); m_tubeNorm = (float)tc.at((double)d + preampBias) - m_tubeBias; }
             const float inv = std::fabs(m_tubeNorm) > 1e-6f ? 1.0f / m_tubeNorm : 1.0f;
             for (int s = 0; s < stages; ++s) { const double q = m_tubeAdaa[(size_t)s](tc, (double)gridIn(s, y * d + preampBias)); y = interStageHP[(size_t)s].process(miller(s, ((float)q - m_tubeBias) * inv * stageMakeup)); }
             return cathodeFollower(y);
@@ -1382,8 +1467,8 @@ void AmpEffect::coreBlock(float* v, int n) {
     else for (int i = 0; i < n; ++i) { const float q = v[i] * drive; y[i] = brightBypass > 0.0f ? brightMix(q) : q; }
     if (stages > 0 && stageVoice <= 0.5f) {
         const float d = std::max(0.001f, 1.0f + drive * 0.6f);
-        const bool tube = tubeModel < 0.5f; const TriodeCurve& tc = TriodeCurve::shared();
-        if (tube) { if (d != m_tubeD) { m_tubeD = d; m_tubeBias = (float)tc.at(preampBias); m_tubeNorm = (float)tc.at((double)d + preampBias) - m_tubeBias; } }
+        const bool tube = tubeModel < 0.5f; const TriodeCurve& tc = tcurve();
+        if (tube) { if (d != m_tubeD || preampBias != m_tubeBiasKey) { m_tubeD = d; m_tubeBiasKey = preampBias; m_tubeBias = (float)tc.at(preampBias); m_tubeNorm = (float)tc.at((double)d + preampBias) - m_tubeBias; } }
         else if (d != m_normD) { m_normD = d; m_norm = AmpShape::fastTanh(d + preampBias) - m_tanhBias; }
         const float norm = tube ? m_tubeNorm : m_norm, inv = std::fabs(norm) > 1e-6f ? 1.0f / norm : 1.0f;
         for (int s = 0; s < stages && tube; ++s) {   // the triode stage: its curve, antiderivative-antialiased
@@ -1426,7 +1511,7 @@ void AmpEffect::voicedStages(float* y, int n, float pot, int s0, int s1) {
     const int stages = std::clamp((int)preampStages, 1, 5), gp = (int)gainPos, post = stackAfter(), sp = stages - post;   // sp: the first stage after the stack
     s1 = std::min(s1, stages);
     const bool tube = tubeModel < 0.5f, bright = brightBypass > 0.0f, shelves = m_vCathOn || m_vBleedOn;
-    const TriodeCurve& tc = TriodeCurve::shared();
+    const TriodeCurve& tc = tcurve();
     const float inv = stageInvert > 0.5f ? -1.0f : 1.0f;
     if (gainSplit > 0.0f) {   // GAIN SPLIT: pot^split before the first grid, pot^(1-split) at GAIN POS (0: skipped, the old path)
         if (pot != m_gsPot || gainSplit != m_gsSplit) { m_gsPot = pot; m_gsSplit = gainSplit; const float p = std::max(pot, 1e-6f); m_gsPre = std::pow(p, gainSplit); m_gsPost = std::pow(p, 1.0f - gainSplit); }
@@ -1520,10 +1605,15 @@ float AmpEffect::powerAndStack(float x) {
         float drive = (sMaster.value() / 5.0f) / max(0.2f, powerScale);
         y *= drive;
 
+        // SAG (2026-12-07, physics): the supply's filter capacitor is drained by the power tubes' AVERAGE current and refilled through the
+        // rectifier: the B+ falls over B+ TIME (x2: the cap's own RC; default 15 ms -> 30 ms) and recovers ~6x slower. Full sag (1) is a
+        // tube rectifier's ~20 % drop at full power (-1.9 dB of headroom). Before, the reduction followed the signal within a sample
+        // (attack 0.6 per sample): a static squash, no droop in time (measured: 0 dB of droop on a held note).
         float a = std::fabs(y);
-        float sagRate = (a > sagEnv ? 0.6f : 0.02f) * envScale;
-        sagEnv += sagRate * (a - sagEnv);
-        y *= (1.0f - sSag.value() * min(1.0f, sagEnv));
+        {   const float tDown = std::max(0.004f, 0.002f * bplusMs), tUp = 6.0f * tDown, fsC = (float)coreFs;
+            const float k = 1.0f - std::exp(-1.0f / ((a > sagEnv ? tDown : tUp) * fsC));
+            sagEnv += k * (a - sagEnv); }
+        m_sagG = 1.0f - (0.25f * sSag.value() + 0.1f * std::clamp(rectifierF, 0.0f, 1.0f)) * min(1.0f, sagEnv);   // (+ a tube rectifier's own sag)   // the B+ now: it lowers the CEILING (applied after the clipper, below), not the drive
 
         static const float kTf[5] = { 1.0f, 1.2f, 1.4f, 0.8f, 0.75f };   // the classic clip's drive per tube; a fractional type blends
         const int ti = std::min((int)tubeTypeF, 3); const float tfr = tubeTypeF - (float)ti;
@@ -1543,6 +1633,7 @@ float AmpEffect::powerAndStack(float x) {
     } else {
         clipped = y;   // power section bypassed — no drive gain/sag/clipping
     }
+    if (powerBypass > 0.5f) clipped *= m_sagG;   // SAG: a sagging supply lowers how far the power tubes can swing
     if (m_presOn && m_resOn) clipped = (float)resonanceFilt.processD(presenceFilt.processD(clipped));
     else if (m_presOn) clipped = presenceFilt.process(clipped);   // at 5 it is 0 dB: skipped
     else if (m_resOn)  clipped = resonanceFilt.process(clipped);
@@ -1638,7 +1729,7 @@ namespace {
 std::string safeName(std::string n) {
     for (char& c : n) if (std::strchr("\\/:*?\"<>|", c)) c = '_';
     while (!n.empty() && (n.back() == ' ' || n.back() == '.')) n.pop_back();
-    return n.substr(0, 46);
+    return n.substr(0, 60);
 }
 // (20) PRESET FILES are .ini: a [preset] section (what it is: part, its pedals) and a [settings] section, one key=value a line, every
 // key the rig has. A .json preset from before is read too, and turned into an .ini the first time its folder is listed (the .json is
@@ -1687,10 +1778,51 @@ std::vector<std::string> listPresets(const std::filesystem::path& dir, const cha
     std::sort(v.begin(), v.end(), [](const std::string& a, const std::string& b) { return _stricmp(a.c_str(), b.c_str()) < 0; });
     return v;
 }
+// DELETED presets are not erased: the .ini moves to amp_presets/deleted/<its folder>/ (the root's: "all"), stamped with the time it was
+// deleted, and stays there 30 days (TONE PRESETS > DELETED brings it back). Older ones are erased when the bin is listed.
+std::filesystem::path binDir() { return std::filesystem::path(AmpEffect::presetDir()) / "deleted"; }
 bool removePreset(const std::filesystem::path& stem) {
     std::error_code ec; std::filesystem::path a = stem, b = stem; a += ".ini"; b += ".json";
-    const bool x = std::filesystem::remove(a, ec), y = std::filesystem::remove(b, ec); return x || y;
+    const std::filesystem::path root = AmpEffect::presetDir();
+    std::string sub = std::filesystem::relative(stem.parent_path(), root, ec).string(); if (sub.empty() || sub == ".") sub = "all";
+    const std::filesystem::path dir = binDir() / sub; std::filesystem::create_directories(dir, ec);
+    bool moved = false;
+    if (std::filesystem::exists(a)) {
+        std::filesystem::path to = dir / (stem.filename().string() + ".ini");
+        for (int k = 2; std::filesystem::exists(to); ++k) to = dir / (stem.filename().string() + " (" + std::to_string(k) + ").ini");
+        std::filesystem::rename(a, to, ec);
+        if (!ec) { std::filesystem::last_write_time(to, std::filesystem::file_time_type::clock::now(), ec); moved = true; }
+    }
+    const bool y = std::filesystem::remove(b, ec); return moved || y;
 }
+}
+std::vector<AmpEffect::Binned> AmpEffect::binList() {   // newest first; older than 30 days: erased now
+    std::vector<Binned> v; std::error_code ec; const auto now = std::filesystem::file_time_type::clock::now();
+    for (const auto& d : std::filesystem::directory_iterator(binDir(), ec)) {
+        if (!d.is_directory()) continue;
+        for (const auto& e : std::filesystem::directory_iterator(d.path(), ec)) {
+            if (e.path().extension() != ".ini") continue;
+            const auto t = std::filesystem::last_write_time(e.path(), ec);
+            const double days = std::chrono::duration<double>(now - t).count() / 86400.0;
+            if (days > 30.0) { std::filesystem::remove(e.path(), ec); continue; }
+            v.push_back({ d.path().filename().string(), e.path().stem().string(), (int)std::ceil(30.0 - days), t });
+        }
+    }
+    std::sort(v.begin(), v.end(), [](const Binned& a, const Binned& b) { return a.when > b.when; });
+    return v;
+}
+bool AmpEffect::restoreBinned(int index, std::string& msg) {
+    const auto v = binList();
+    if (index < 0 || index >= (int)v.size()) { msg = "Nothing selected."; return false; }
+    const Binned& b = v[(size_t)index]; std::error_code ec;
+    const std::filesystem::path dir = b.sub == "all" ? std::filesystem::path(presetDir()) : std::filesystem::path(presetDir()) / b.sub;
+    std::filesystem::create_directories(dir, ec);
+    std::filesystem::path to = dir / (b.name + ".ini");
+    for (int k = 2; std::filesystem::exists(to); ++k) to = dir / (b.name + " (restored " + std::to_string(k) + ").ini");
+    std::filesystem::rename(binDir() / b.sub / (b.name + ".ini"), to, ec);
+    if (ec) { msg = "Could not bring back \"" + b.name + "\"."; return false; }
+    msg = "Brought back \"" + to.stem().string() + "\".";
+    return true;
 }
 std::vector<std::string> AmpEffect::presetNames() const { return listPresets(presetDir(), "all"); }
 bool AmpEffect::storePreset(const std::string& raw, std::string& msg) {
@@ -1708,7 +1840,7 @@ static void fillAmpDefaults(std::map<std::string, std::string>& s, const std::st
     static const std::pair<const char*, const char*> d[] = { { "stage_voice", "0" }, { "gain_pos", "1" }, { "in_gain", "2" }, { "stage_gain", "8" }, { "stage_invert", "1" },
         { "last_bias", "0" }, { "miller_hz", "14000" }, { "cath_hz", "250" }, { "cath_db", "0" }, { "bleed_hz", "1500" }, { "bleed_db", "0" },
         { "spk_imp", "1" }, { "xfmr_low", "28" }, { "xfmr_drive", "0.3" }, { "pi_balance", "0.2" }, { "power_bias", "0.5" }, { "bias_x", "0.3" },
-        { "last_miller_hz", "0" }, { "clean_headroom", "1.5" }, { "gain_split", "0" }, { "pot_bright_hz", "0" }, { "pot_lp_hz", "0" }, { "xfmr_high", "16000" }, { "xfmr_q", "0.6" }, { "pi_hz", "16000" }, { "pres_hz", "3200" },
+        { "last_miller_hz", "0" }, { "clean_headroom", "1.5" }, { "tri_bplus", "250" }, { "tri_rp", "100" }, { "tri_rk", "1.5" }, { "gain_split", "0" }, { "pot_bright_hz", "0" }, { "pot_lp_hz", "0" }, { "xfmr_high", "16000" }, { "xfmr_q", "0.6" }, { "pi_hz", "16000" }, { "pres_hz", "3200" },
         { "stack_pos", "0" }, { "post_gain", "0" }, { "pres_post", "0" }, { "res_post", "0" } };
     for (const auto& kv : d) if (!s.count(kv.first)) s[kv.first] = kv.second;
     if (!s.count("preamp_bias")) {
@@ -1815,7 +1947,7 @@ bool AmpEffect::loadPart(int part, const std::string& name, std::string& msg) {
     return true;
 }
 std::vector<std::string> AmpEffect::superNames() const {
-    std::vector<std::string> v; std::error_code ec;
+    std::vector<std::string> v; std::error_code ec; if (true) return v;   // SUPER presets deprecated (docs/deprecated/SUPER_presets.md): none are listed or loaded
     for (const auto& e : std::filesystem::directory_iterator(std::filesystem::path(presetDir()) / "super", ec))
         if (e.path().extension() == ".json") v.push_back(e.path().stem().string());
     std::sort(v.begin(), v.end(), [](const std::string& a, const std::string& b) { return _stricmp(a.c_str(), b.c_str()) < 0; });
@@ -1834,6 +1966,7 @@ bool AmpEffect::loadSuper(int index, std::string& msg) {
     const auto put = [&](const nlohmann::json& o) { if (!o.is_object()) return; for (auto& el : o.items()) s[el.key()] = el.value().is_string() ? el.value().get<std::string>() : el.value().dump(); };
     put(j.value("base", nlohmann::json::object())); put(j.value("build", nlohmann::json::object())); put(j.value("fixed", nlohmann::json::object()));
     s.erase("cabinet_on");   // the cabinet is its own part: a super amp leaves it as it is
+    for (int k = 1; k < kSecs - 1; ++k) if (!s.count(secKey(k))) s[secKey(k)] = "1";   // (levers) the amp as fitted: every section ON unless the SUPER says otherwise (NOISE and CAB+ are not the amp's)
     fillAmpDefaults(s, model);   // a classic SUPER after a voiced one: the voiced keys go back to their defaults
     std::vector<SuperKnob> knobs;
     const nlohmann::json start = j.value("start", nlohmann::json::object());
@@ -1886,7 +2019,7 @@ void AmpEffect::superApply() {
     if (!s.empty()) applySettings(s);
 }
 std::vector<std::string> AmpEffect::cabSuperNames() const {
-    std::vector<std::string> v; std::error_code ec;
+    std::vector<std::string> v; std::error_code ec; if (true) return v;   // cabinet SUPERs deprecated too
     for (const auto& e : std::filesystem::directory_iterator(std::filesystem::path(presetDir()) / "super" / "cab", ec))
         if (e.path().extension() == ".json") v.push_back(e.path().stem().string());
     std::sort(v.begin(), v.end(), [](const std::string& a, const std::string& b) { return _stricmp(a.c_str(), b.c_str()) < 0; });
@@ -1900,7 +2033,7 @@ bool AmpEffect::loadCabSuper(int index, std::string& msg) {   // fit_gd_cab's _s
     try { f >> j; if (!j.is_object()) throw std::runtime_error("x"); } catch (...) { msg = "\"" + names[(size_t)index] + "\" could not be read."; return false; }
     std::map<std::string, std::string> s;
     for (auto& el : j.items()) if (el.value().is_string() && partOfKey(el.key()) == 1 && el.key() != "super_cab") s[el.key()] = el.value().get<std::string>();
-    s["cabinet_on"] = "1"; s["cab_mode"] = "0";   // the model (a cabinet SUPER is the fitted model, not an IR)
+    s["cabinet_on"] = "1"; s["cab_mode"] = "0";   // the model (a cabinet SUPER is the fitted model, not an IR) if (!s.count("sec_cabplus")) s["sec_cabplus"] = "1";
     m_cabRange.clear(); m_cabLocked.clear();
     if (j.contains("ranges") && j["ranges"].is_object())
         for (auto& el : j["ranges"].items()) if (el.value().is_array() && el.value().size() == 2 && el.key() != "output_volume" && el.key() != "width" && el.key() != "mic1_pan" && el.key() != "mic2_pan") {   // level and stereo: the player's (the fit took level out and is mono)
@@ -2091,6 +2224,8 @@ void AmpEffect::analyseTest() {
 }
 
 void AmpEffect::applySettings(const std::map<std::string, std::string>& s) {
+    const float restKey[4] = { preampBias, stageVoice, tubeModel, preampStages };   // (what the tubes' rest depends on)
+    unstashAll();   // the player's values back in their fields: the settings go over them, the levers are applied again at the end
     static const std::map<std::string, std::string> rename = { { "negative_feedback", "neg_feedback" }, { "output_volume", "output_vol" }, { "cabinet_on", "cab_on" } };
     { auto rt = s.find("sr_route"); if (rt != s.end()) srRouteParse(rt->second); }
     {   // (20) the SUPER amp / cabinet a preset was stored with (by name): put on first, the preset's own values then go over it
@@ -2128,6 +2263,11 @@ void AmpEffect::applySettings(const std::map<std::string, std::string>& s) {
         pick("amp_model", model, { "clean", "crunch", "lead", "hi_gain", "bass", "acoustic" });
         pick("tone_model", toneModel, { "american", "british", "modern", "twin", "vox", "princeton", "deluxe" });
         pick("power_class", powerClass, { "A", "AB" });
+        {   // the panel's AMP MODEL / CIRCUIT selectors follow the names (else the next rebuild put the OLD model back: a preset's amp_model was lost)
+            static const char* const am[6] = { "clean", "crunch", "lead", "hi_gain", "bass", "acoustic" }; static const char* const tm[7] = { "american", "british", "modern", "twin", "vox", "princeton", "deluxe" };
+            if (s.count("amp_model") && !s.count("amp_family")) for (int i = 0; i < 6; ++i) if (model == am[i]) ampModelIdx = i;
+            if (s.count("tone_model") && !s.count("stack_model")) for (int i = 0; i < 7; ++i) if (toneModel == tm[i]) toneModelIdx = i;
+        }
         { const auto f = s.find("cabinet_type"); static const char* key[] = { "1x12", "2x12", "4x12", "open_back", "bass_8x10", "4x12_big", "1x12_open", "4x10_open" };
           if (f != s.end() && s.find("cab_enclosure") == s.end()) for (int k = 0; k < 8; ++k) if (f->second == key[k]) cabEnc = k; }
         { const auto f = s.find("mic_axis"); if (f != s.end() && s.find("mic_pos") == s.end()) { try { micPos = 1.0f - std::clamp(std::stof(f->second), 0.0f, 1.0f); } catch (...) {} } }   // an old preset
@@ -2164,6 +2304,8 @@ void AmpEffect::applySettings(const std::map<std::string, std::string>& s) {
             superApply();
         }
     }
+    applySecLevers();
+    if (restKey[0] != preampBias || restKey[1] != stageVoice || restKey[2] != tubeModel || restKey[3] != preampStages) m_restPending = true;   // a new BIAS / TUBE / voicing: the tubes re-rest before the next block (only then: a knob turned while playing never jumps)
     retuneAll(false);   // a preset can change rates and TYPE switches: the pedals follow
 }
 
@@ -2367,6 +2509,7 @@ void AmpEffect::processTimed(float* buffer, size_t frameCount) {
     }
 }
 void AmpEffect::processOn(float* buffer, size_t frameCount) {
+    if (m_restPending) { m_restPending = false; restTubes(); }   // a fresh amp or a new preset: the tubes start at rest on the bias they have now
     if (cablePf > 0.5f) {   // CABLE / PICKUP: the guitar's own RLC load at the input (see AmpEffect.h); coefficients only when a knob moves
         if (cbKey[0] != cablePf || cbKey[1] != pickupH || cbKey[2] != loadK || cbKey[3] != (float)sr) {
             cbKey[0] = cablePf; cbKey[1] = pickupH; cbKey[2] = loadK; cbKey[3] = (float)sr;
@@ -2419,7 +2562,7 @@ void AmpEffect::processOn(float* buffer, size_t frameCount) {
         // ANTI-ALIAS = FAST halves it again (its second-order ADAA keeps the preamp's aliases down at half the rate)
         const int wantOrder = aaMode > 0.5f ? 2 : 1;
         const int wantOs = std::max(1, m_osHQ >> ((m_quality.load(std::memory_order_relaxed) == 1 ? 1 : 0) + (wantOrder == 2 ? 1 : 0)));
-        auto setOrder = [&] { if (m_aaOrder == wantOrder) return; m_aaOrder = wantOrder; const auto& tc = TriodeCurve::shared(); const auto& tt = TriodeCurve::tanhCurve();
+        auto setOrder = [&] { if (m_aaOrder == wantOrder) return; m_aaOrder = wantOrder; const auto& tc = tcurve(); const auto& tt = TriodeCurve::tanhCurve();
             for (auto& a : m_tubeAdaa) { a.order = wantOrder; a.resetAt(tc, preampBias); } for (auto& a : m_softAdaa2) a.resetAt(tt, preampBias); for (auto& a : m_stageAdaa) a.resetAt(preampBias); };
         if (wantOs == osFactor && m_dipG >= 1.0f) setOrder();
         // HQ <-> ECO changes the amp's own oversampling: its filters start again, so the amp dips (5 ms out, the switch, 5 ms in)
@@ -2605,14 +2748,17 @@ float AmpEffect::noiseW() {   // white, rms 1
     m_rng ^= m_rng << 13; m_rng ^= m_rng >> 17; m_rng ^= m_rng << 5;
     return ((float)(m_rng >> 8) * (1.0f / 8388608.0f) - 1.0f) * 1.7320508f;
 }
-float AmpEffect::hissSample() {   // HISS COLOUR: 0 brown (dark rumble) .. 0.33 pink (a real tube) .. 0.67 white .. 1 bright (fizzy); each rms 1
+float AmpEffect::hissSample() {   // HISS COLOUR, each at rms 1: 0 BROWN (-6 dB/oct, a dark rumble) .. 0.25 PINK (-3: a real tube, the default) .. 0.5 WHITE (flat)
+                                   // .. 0.75 BLUE (+3: airy) .. 1 VIOLET (+6: fizzy). Blue is the change of pink, violet the change of white
     const float w = noiseW();
     m_pk[0] = 0.99765f * m_pk[0] + 0.0990460f * w; m_pk[1] = 0.96300f * m_pk[1] + 0.2965164f * w; m_pk[2] = 0.57000f * m_pk[2] + 1.0526913f * w;
     const float pink = (m_pk[0] + m_pk[1] + m_pk[2] + 0.1848f * w) * (1.0f / 2.97f);
     m_brown = m_brA * m_brown + w; const float brown = m_brown * std::sqrt(1.0f - m_brA * m_brA);
-    const float bright = (w - m_wPrev) * 0.70710678f; m_wPrev = w;
-    const float c = hissColor * 3.0f;
+    const float violet = (w - m_wPrev) * 0.70710678f; m_wPrev = w;
+    const float blue = (pink - m_pinkPrev) * 1.659f; m_pinkPrev = pink;   // (1.659: diff(pink) has rms 0.603)
+    const float c = hissColor * 4.0f;
     if (c < 1.0f) return brown + c * (pink - brown);
     if (c < 2.0f) return pink + (c - 1.0f) * (w - pink);
-    return w + (c - 2.0f) * (bright - w);
+    if (c < 3.0f) return w + (c - 2.0f) * (blue - w);
+    return blue + (c - 3.0f) * (violet - blue);
 }

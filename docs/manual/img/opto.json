@@ -1,0 +1,46 @@
+{
+"w": 343,
+"h": 457,
+"controls": [
+{
+"key": "opto_peak",
+"label": "PEAK RED.",
+"kind": "k",
+"x": 69.5,
+"y": 93.1,
+"r": 32.6
+},
+{
+"key": "opto_gain",
+"label": "GAIN",
+"kind": "k",
+"x": 169.0,
+"y": 93.1,
+"r": 32.6
+},
+{
+"key": "opto_mode",
+"label": "MODE",
+"kind": "k",
+"x": 268.5,
+"y": 93.1,
+"r": 29.3
+},
+{
+"key": "opto_mix",
+"label": "MIX",
+"kind": "k",
+"x": 169.0,
+"y": 232.8,
+"r": 32.6
+},
+{
+"key": "opto_bypass",
+"label": "OPTO COMP",
+"kind": "f",
+"x": 178.3,
+"y": 408.1,
+"r": 20.2
+}
+]
+}

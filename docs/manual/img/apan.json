@@ -1,0 +1,46 @@
+{
+"w": 333,
+"h": 457,
+"controls": [
+{
+"key": "apan_rate",
+"label": "RATE",
+"kind": "k",
+"x": 67.8,
+"y": 92.8,
+"r": 31.0
+},
+{
+"key": "apan_depth",
+"label": "DEPTH",
+"kind": "k",
+"x": 164.0,
+"y": 92.8,
+"r": 31.0
+},
+{
+"key": "apan_shape",
+"label": "SHAPE",
+"kind": "k",
+"x": 260.2,
+"y": 92.8,
+"r": 27.9
+},
+{
+"key": "apan_level",
+"label": "LEVEL",
+"kind": "k",
+"x": 164.0,
+"y": 231.4,
+"r": 31.0
+},
+{
+"key": "apan_bypass",
+"label": "AUTO-PAN",
+"kind": "f",
+"x": 173.3,
+"y": 408.1,
+"r": 20.2
+}
+]
+}

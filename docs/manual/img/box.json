@@ -1,0 +1,62 @@
+{
+"w": 336,
+"h": 457,
+"controls": [
+{
+"key": "box_w",
+"label": "WIDTH m",
+"kind": "k",
+"x": 67.9,
+"y": 92.9,
+"r": 31.5
+},
+{
+"key": "box_d",
+"label": "DEPTH m",
+"kind": "k",
+"x": 165.0,
+"y": 92.9,
+"r": 31.5
+},
+{
+"key": "box_h",
+"label": "HEIGHT m",
+"kind": "k",
+"x": 262.1,
+"y": 92.9,
+"r": 31.5
+},
+{
+"key": "box_absorb",
+"label": "ABSORB",
+"kind": "k",
+"x": 67.9,
+"y": 231.8,
+"r": 31.5
+},
+{
+"key": "box_mix",
+"label": "MIX",
+"kind": "k",
+"x": 165.0,
+"y": 231.8,
+"r": 31.5
+},
+{
+"key": "box_level",
+"label": "LEVEL",
+"kind": "k",
+"x": 262.1,
+"y": 231.8,
+"r": 31.5
+},
+{
+"key": "box_bypass",
+"label": "ROOM",
+"kind": "f",
+"x": 174.3,
+"y": 408.1,
+"r": 20.2
+}
+]
+}

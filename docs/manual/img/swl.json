@@ -1,0 +1,38 @@
+{
+"w": 323,
+"h": 415,
+"controls": [
+{
+"key": "swl_sens",
+"label": "SENS",
+"kind": "k",
+"x": 65.9,
+"y": 101.1,
+"r": 29.5
+},
+{
+"key": "swl_rise",
+"label": "RISE",
+"kind": "k",
+"x": 159.0,
+"y": 101.1,
+"r": 29.5
+},
+{
+"key": "swl_curve",
+"label": "CURVE",
+"kind": "k",
+"x": 252.1,
+"y": 101.1,
+"r": 29.5
+},
+{
+"key": "swl_bypass",
+"label": "SWELL",
+"kind": "f",
+"x": 168.3,
+"y": 366.1,
+"r": 20.2
+}
+]
+}

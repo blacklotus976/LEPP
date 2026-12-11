@@ -1,0 +1,3921 @@
+[
+{
+"key": "sec_feel",
+"label": "FEEL",
+"group": "PREAMP+",
+"opts": [],
+"range": null,
+"help": "FEEL: touch and response (bloom, compression, pick attack). OFF = the plain amp's feel."
+},
+{
+"key": "sec_noise",
+"label": "NOISE",
+"group": "PREAMP+",
+"opts": [],
+"range": null,
+"help": "NOISE: hum, hiss and buzz of a real amp. OFF (the default) = silent amp. Turn it on only for realism."
+},
+{
+"key": "sec_supply",
+"label": "SUPPLY",
+"group": "SUPPLY",
+"opts": [],
+"range": null,
+"help": "SUPPLY: the power supply's character (rectifier, bias, ripple, sag speed). OFF = a plain supply."
+},
+{
+"key": "sec_output",
+"label": "OUTPUT",
+"group": "OUTPUT",
+"opts": [],
+"range": null,
+"help": "OUTPUT: transformer and speaker-load detail. OFF = a plain output stage."
+},
+{
+"key": "sec_voicing",
+"label": "VOICING",
+"group": "VOICING",
+"opts": [],
+"range": null,
+"help": "VOICING: how the preamp stages are built. OFF = the amp model's own voicing."
+},
+{
+"key": "sec_stages",
+"label": "STAGES",
+"group": "STAGES",
+"opts": [],
+"range": null,
+"help": "STAGES: fine parts inside each tube stage. OFF = standard values."
+},
+{
+"key": "sec_guitar",
+"label": "GUITAR",
+"group": "GUITAR",
+"opts": [],
+"range": null,
+"help": "GUITAR: the cable and pickup loading the input. OFF = no cable effect."
+},
+{
+"key": "sec_stack",
+"label": "PARTS",
+"group": "STACK PARTS",
+"opts": [],
+"range": null,
+"help": "PARTS: the tone stack's capacitor values. OFF = the circuit's stock values."
+},
+{
+"key": "sec_cabplus",
+"label": "CAB+",
+"group": "CAB+",
+"opts": [],
+"range": null,
+"help": "CAB+: speaker and mic fine detail. OFF = the plain cabinet."
+},
+{
+"key": "stage_voice",
+"label": "VOICED",
+"group": "VOICING",
+"opts": [],
+"range": [
+0.0,
+1.0
+],
+"help": "VOICED: the detailed preamp with real stage parts (used by the SUPER amps)."
+},
+{
+"key": "gain_pos",
+"label": "GAIN POS",
+"group": "VOICING",
+"opts": [],
+"range": [
+0.0,
+5.0
+],
+"help": "GAIN POS: where the GAIN pot sits between the stages."
+},
+{
+"key": "in_gain",
+"label": "IN GAIN",
+"group": "VOICING",
+"opts": [],
+"range": [
+0.05,
+100.0
+],
+"help": "IN GAIN: gain of the first stage."
+},
+{
+"key": "stage_gain",
+"label": "STAGE GAIN",
+"group": "VOICING",
+"opts": [],
+"range": [
+0.5,
+200.0
+],
+"help": "STAGE GAIN: gain of the later stages."
+},
+{
+"key": "stage_invert",
+"label": "INVERT",
+"group": "VOICING",
+"opts": [],
+"range": [
+0.0,
+1.0
+],
+"help": "INVERT: the stages flip the signal as real tubes do (changes how they clip)."
+},
+{
+"key": "gain_split",
+"label": "GAIN SPLIT",
+"group": "VOICING",
+"opts": [],
+"range": [
+0.0,
+1.0
+],
+"help": "GAIN SPLIT: how the gain is shared between stages."
+},
+{
+"key": "clean_headroom",
+"label": "HEADROOM",
+"group": "VOICING",
+"opts": [],
+"range": [
+1.0,
+40.0
+],
+"help": "HEADROOM: how loud the clean stage gets before it breaks up."
+},
+{
+"key": "post_gain",
+"label": "POST GAIN",
+"group": "VOICING",
+"opts": [],
+"range": [
+0.0,
+200.0
+],
+"help": "POST GAIN: gain after the tone stack."
+},
+{
+"key": "stack_pos",
+"label": "STACK POS",
+"group": "VOICING",
+"opts": [],
+"range": [
+0.0,
+4.0
+],
+"help": "STACK POS: where the tone stack sits between the stages."
+},
+{
+"key": "last_bias",
+"label": "LAST BIAS",
+"group": "STAGES",
+"opts": [],
+"range": [
+-1.5,
+1.0
+],
+"help": "LAST BIAS: the last stage's resting point (its clipping shape)."
+},
+{
+"key": "miller_hz",
+"label": "MILLER Hz",
+"group": "STAGES",
+"opts": [],
+"range": [
+1000.0,
+20000.0
+],
+"help": "MILLER Hz: the top-end roll-off of each tube stage."
+},
+{
+"key": "last_miller_hz",
+"label": "LAST MILLER",
+"group": "STAGES",
+"opts": [],
+"range": [
+0.0,
+40000.0
+],
+"help": "LAST MILLER: the last stage's top-end roll-off."
+},
+{
+"key": "cath_hz",
+"label": "CATH Hz",
+"group": "STAGES",
+"opts": [],
+"range": [
+20.0,
+3000.0
+],
+"help": "CATH Hz: where the cathode cap boosts (low = fatter, high = tighter)."
+},
+{
+"key": "cath_db",
+"label": "CATH dB",
+"group": "STAGES",
+"opts": [],
+"range": [
+-24.0,
+0.0
+],
+"help": "CATH dB: how much the cathode cap boosts."
+},
+{
+"key": "bleed_hz",
+"label": "BLEED Hz",
+"group": "STAGES",
+"opts": [],
+"range": [
+100.0,
+10000.0
+],
+"help": "BLEED Hz: a treble bleed between stages."
+},
+{
+"key": "bleed_db",
+"label": "BLEED dB",
+"group": "STAGES",
+"opts": [],
+"range": [
+-18.0,
+24.0
+],
+"help": "BLEED dB: how much treble bleeds through."
+},
+{
+"key": "pot_bright_hz",
+"label": "POT BRIGHT",
+"group": "STAGES",
+"opts": [],
+"range": [
+0.0,
+20000.0
+],
+"help": "POT BRIGHT: the gain pot's bright cap."
+},
+{
+"key": "pot_lp_hz",
+"label": "POT LP",
+"group": "STAGES",
+"opts": [],
+"range": [
+0.0,
+40000.0
+],
+"help": "POT LP: the gain pot's top-end loss."
+},
+{
+"key": "cable_pf",
+"label": "CABLE pF",
+"group": "GUITAR",
+"opts": [],
+"range": [
+0.0,
+2000.0
+],
+"help": "CABLE pF: your cable's length (more pF = longer cable = darker). 0 = off."
+},
+{
+"key": "pickup_h",
+"label": "PICKUP H",
+"group": "GUITAR",
+"opts": [],
+"range": [
+0.5,
+10.0
+],
+"help": "PICKUP H: the pickup's inductance (single coil low, humbucker high)."
+},
+{
+"key": "load_k",
+"label": "LOAD kOhm",
+"group": "GUITAR",
+"opts": [],
+"range": [
+20.0,
+1000.0
+],
+"help": "LOAD kOhm: the amp's input load on the pickup."
+},
+{
+"key": "stack_c1",
+"label": "TREBLE CAP",
+"group": "STACK PARTS",
+"opts": [],
+"range": null,
+"help": "TREBLE CAP: the tone stack's treble capacitor (x stock)."
+},
+{
+"key": "stack_c2",
+"label": "BASS CAP",
+"group": "STACK PARTS",
+"opts": [],
+"range": null,
+"help": "BASS CAP: the tone stack's bass capacitor (x stock)."
+},
+{
+"key": "stack_c3",
+"label": "MID CAP",
+"group": "STACK PARTS",
+"opts": [],
+"range": null,
+"help": "MID CAP: the tone stack's mid capacitor (x stock)."
+},
+{
+"key": "stack_r4",
+"label": "SLOPE R",
+"group": "STACK PARTS",
+"opts": [],
+"range": null,
+"help": "SLOPE R: the tone stack's slope resistor (x stock)."
+},
+{
+"key": "amp_bypass",
+"label": "AMP ON",
+"group": "PREAMP",
+"opts": [],
+"range": [
+0.0,
+1.0
+],
+"help": "POWER / AMP ON: the amp itself (the red lamp is the same switch). Off, the head and cabinet are off and the AMP tile leaves the board; every pedal and the drums keep working."
+},
+{
+"key": "ampstage_bypass",
+"label": "AMP STAGE",
+"group": "PREAMP",
+"opts": [],
+"range": [
+0.0,
+1.0
+],
+"help": "AMP STAGE: gain, tone and power as one block. Off, all three are skipped."
+},
+{
+"key": "amp_family",
+"label": "AMP MODEL",
+"group": "PREAMP",
+"opts": [
+"Clean",
+"Crunch",
+"Lead",
+"Hi-Gain",
+"Bass",
+"Acoustic"
+],
+"range": [
+0.0,
+5.0
+],
+"help": "AMP MODEL: the kind of preamp: clean, crunch, lead, high gain, bass, acoustic."
+},
+{
+"key": "preamp_bypass",
+"label": "PREAMP",
+"group": "PREAMP",
+"opts": [],
+"range": [
+0.0,
+1.0
+],
+"help": "PREAMP: the tube gain stages. Off, a clean preamp takes their place."
+},
+{
+"key": "drive",
+"label": "GAIN",
+"group": "PREAMP",
+"opts": [],
+"range": [
+0.1,
+10.0
+],
+"help": "GAIN: how hard the guitar hits the tubes. Low = clean, middle = crunch, high = distortion."
+},
+{
+"key": "bright_bypass",
+"label": "BRIGHT",
+"group": "PREAMP",
+"opts": [],
+"range": [
+0.0,
+1.0
+],
+"help": "BRIGHT: extra sparkle at low gain, like a bright switch. Fades as the gain goes up."
+},
+{
+"key": "preamp_stages",
+"label": "STAGES",
+"group": "PREAMP",
+"opts": [],
+"range": [
+1.0,
+5.0
+],
+"help": "STAGES: how many tube stages in a row. More = more gain and saturation (4-5 for metal)."
+},
+{
+"key": "preamp_bias",
+"label": "BIAS",
+"group": "PREAMP",
+"opts": [],
+"range": [
+0.0,
+0.5
+],
+"help": "BIAS: the tubes' resting point. Higher = more lopsided, fuzzier breakup."
+},
+{
+"key": "noise_gate",
+"label": "GATE",
+"group": "PREAMP",
+"opts": [],
+"range": [
+0.0,
+1.0
+],
+"help": "GATE: silences the noise between notes. Raise it until the hiss stops when you stop playing."
+},
+{
+"key": "gate_release",
+"label": "GATE REL",
+"group": "PREAMP",
+"opts": [],
+"range": [
+10.0,
+500.0
+],
+"help": "GATE REL: how fast the gate closes after a note. Short = choppy stops for metal."
+},
+{
+"key": "gate_hold",
+"label": "GATE HOLD",
+"group": "PREAMP",
+"opts": [],
+"range": [
+0.0,
+200.0
+],
+"help": "GATE HOLD: how long the gate waits before closing."
+},
+{
+"key": "tight",
+"label": "TIGHT",
+"group": "PREAMP",
+"opts": [],
+"range": [
+0.0,
+10.0
+],
+"help": "TIGHT: cuts low end before the distortion. Raise it for a tight metal chug, lower it for a big loose low end."
+},
+{
+"key": "tube_model",
+"label": "TUBE",
+"group": "PREAMP",
+"opts": [
+"Triode",
+"Soft clip"
+],
+"range": [
+0.0,
+1.0
+],
+"help": "TUBE: Soft clip (smooth, the tuned default) or Triode (a real 12AX7: hotter and rawer)."
+},
+{
+"key": "eq_bypass",
+"label": "TONE",
+"group": "TONE STACK",
+"opts": [],
+"range": [
+0.0,
+1.0
+],
+"help": "TONE: the tone stack (BASS, MIDDLE, TREBLE). Off, the sound is flat."
+},
+{
+"key": "tone_stack",
+"label": "STACK",
+"group": "TONE STACK",
+"opts": [
+"Interacting",
+"Shelves"
+],
+"range": [
+0.0,
+1.0
+],
+"help": "STACK: the tone stack's design."
+},
+{
+"key": "stack_model",
+"label": "CIRCUIT",
+"group": "TONE STACK",
+"opts": [
+"Bassman",
+"JCM800",
+"Rectifier",
+"Twin",
+"AC30",
+"Princeton",
+"Deluxe"
+],
+"range": [
+0.0,
+6.0
+],
+"help": "CIRCUIT: which amp's tone stack (American, British, modern ...). Each has its own way of shaping mids."
+},
+{
+"key": "bass",
+"label": "BASS",
+"group": "TONE STACK",
+"opts": [],
+"range": [
+0.0,
+10.0
+],
+"help": "BASS: the low end. Too much makes palm mutes muddy."
+},
+{
+"key": "mid",
+"label": "MIDDLE",
+"group": "TONE STACK",
+"opts": [],
+"range": [
+0.0,
+10.0
+],
+"help": "MIDDLE: the body of the guitar. Cut it for a scooped sound, raise it to cut through a band."
+},
+{
+"key": "treble",
+"label": "TREBLE",
+"group": "TONE STACK",
+"opts": [],
+"range": [
+0.0,
+10.0
+],
+"help": "TREBLE: brightness and attack."
+},
+{
+"key": "scoop",
+"label": "SCOOP",
+"group": "TONE STACK",
+"opts": [],
+"range": [
+0.0,
+10.0
+],
+"help": "SCOOP: takes out the middle (the classic metal V shape)."
+},
+{
+"key": "cut",
+"label": "CUT",
+"group": "TONE STACK",
+"opts": [],
+"range": [
+0.0,
+10.0
+],
+"help": "CUT: trims the low end after the tone stack."
+},
+{
+"key": "power_bypass",
+"label": "POWER",
+"group": "POWER AMP",
+"opts": [],
+"range": [
+0.0,
+1.0
+],
+"help": "POWER: the power amp's push, sag and clipping. Off, it stays clean."
+},
+{
+"key": "master",
+"label": "MASTER",
+"group": "POWER AMP",
+"opts": [],
+"range": [
+0.0,
+10.0
+],
+"help": "MASTER: how hard the power tubes are driven. Up = more power-tube crunch and compression."
+},
+{
+"key": "sag",
+"label": "SAG",
+"group": "POWER AMP",
+"opts": [],
+"range": [
+0.0,
+1.0
+],
+"help": "SAG: the power supply dipping on loud notes: a softer, spongier feel. Low for tight metal."
+},
+{
+"key": "neg_feedback",
+"label": "NFB",
+"group": "POWER AMP",
+"opts": [],
+"range": [
+0.0,
+1.0
+],
+"help": "NFB: negative feedback. Up = tighter and cleaner; down = looser, more raw and aggressive."
+},
+{
+"key": "power_scale",
+"label": "WATTS",
+"group": "POWER AMP",
+"opts": [],
+"range": [
+0.05,
+1.0
+],
+"help": "WATTS: the amp's power. Lower = it breaks up sooner, like a small amp turned up."
+},
+{
+"key": "presence",
+"label": "PRESENCE",
+"group": "POWER AMP",
+"opts": [],
+"range": [
+0.0,
+10.0
+],
+"help": "PRESENCE: upper treble bite from the power amp. Up = more sizzle and clarity."
+},
+{
+"key": "resonance",
+"label": "RESONANCE",
+"group": "POWER AMP",
+"opts": [],
+"range": [
+0.0,
+10.0
+],
+"help": "RESONANCE (DEPTH): low-end thump from the power amp. Up = bigger palm-mute punch."
+},
+{
+"key": "tube_type",
+"label": "TUBES",
+"group": "POWER AMP",
+"opts": [
+"6L6",
+"EL34",
+"KT88",
+"6V6",
+"EL84"
+],
+"range": [
+0.0,
+4.0
+],
+"help": "TUBES: the power tubes (EL34, 6L6, EL84 ...). EL34 = British mids, 6L6 = American clean and big lows."
+},
+{
+"key": "aa_mode",
+"label": "ANTI-ALIAS",
+"group": "POWER AMP",
+"opts": [
+"HQ",
+"Fast"
+],
+"range": [
+0.0,
+1.0
+],
+"help": "ANTI-ALIAS: HQ = cleanest top end; FAST = half the CPU."
+},
+{
+"key": "boost_type",
+"label": "TYPE",
+"group": "PEDALS",
+"opts": [
+"Off",
+"Mid-hump",
+"Blues",
+"Distort",
+"Treble"
+],
+"range": null,
+"help": null
+},
+{
+"key": "boost_gain",
+"label": "BOOST",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "boost_drive",
+"label": "DRIVE",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "boost_asym",
+"label": "ASYM",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "comp_bypass",
+"label": "COMP",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "comp_thresh",
+"label": "THRESH",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "comp_ratio",
+"label": "RATIO",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "comp_attack",
+"label": "ATK",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "comp_release",
+"label": "REL",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "comp_mix",
+"label": "MIX",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "comp_makeup",
+"label": "MAKEUP",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "comp_auto",
+"label": "AUTO",
+"group": "PEDALS",
+"opts": [
+"Off",
+"On"
+],
+"range": null,
+"help": null
+},
+{
+"key": "comp_knee",
+"label": "KNEE dB",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "wah_bypass",
+"label": "WAH",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "wah_depth",
+"label": "DEPTH",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "wah_rate",
+"label": "RATE",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "wah_auto",
+"label": "MODE",
+"group": "PEDALS",
+"opts": [
+"LFO",
+"Pick"
+],
+"range": null,
+"help": null
+},
+{
+"key": "wah_high",
+"label": "TOP",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "fuzz_bypass",
+"label": "FUZZ",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "fuzz_type",
+"label": "TYPE",
+"group": "PEDALS",
+"opts": [
+"Classic",
+"Sustain",
+"Germanium"
+],
+"range": null,
+"help": null
+},
+{
+"key": "fuzz_sustain",
+"label": "SUSTAIN",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "fuzz_tone",
+"label": "TONE",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "fuzz_level",
+"label": "LEVEL",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "fuzz_bass",
+"label": "BASS CUT",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "fuzz_clip",
+"label": "CLIP",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "fuzz_asym",
+"label": "ASYM",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "oct_bypass",
+"label": "OCTAVE",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "oct_down",
+"label": "-1",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "oct_down2",
+"label": "-2",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "oct_up",
+"label": "+1",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "oct_dry",
+"label": "DRY",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "oct_track",
+"label": "TRACK",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "oct_tone",
+"label": "SUB TONE",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "ngate_bypass",
+"label": "GATE",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "ngate_thresh",
+"label": "THRESH",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "ngate_release",
+"label": "REL",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "ngate_hyst",
+"label": "HYST dB",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "ngate_attack",
+"label": "ATTACK",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "cboost_bypass",
+"label": "BOOST",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "cboost_db",
+"label": "dB",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "tuner_bypass",
+"label": "TUNER",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "tuner_out",
+"label": "OUTPUT",
+"group": "PEDALS",
+"opts": [
+"Thru",
+"Mute"
+],
+"range": null,
+"help": null
+},
+{
+"key": "tuner_cal",
+"label": "CAL",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "vol_bypass",
+"label": "VOLUME",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "vol_level",
+"label": "LEVEL",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "whammy_bypass",
+"label": "PITCH",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "whammy_shift",
+"label": "SHIFT",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "whammy_mix",
+"label": "MIX",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "whammy_window",
+"label": "WINDOW",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "harm_bypass",
+"label": "HARMONY",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "harm_interval",
+"label": "STEP",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "harm_mix",
+"label": "MIX",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "harm_window",
+"label": "WINDOW",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "harm_pan",
+"label": "PAN",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "envf_bypass",
+"label": "ENV FILTER",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "envf_sens",
+"label": "SENS",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "envf_range",
+"label": "RANGE",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "envf_q",
+"label": "PEAK",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "envf_decay",
+"label": "DECAY",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "envf_low",
+"label": "LOW Hz",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "vibe_bypass",
+"label": "VIBE",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "vibe_rate",
+"label": "RATE",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "vibe_depth",
+"label": "DEPTH",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "vibe_mix",
+"label": "MIX",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "vibe_shape",
+"label": "SHAPE",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "rotary_bypass",
+"label": "ROTARY",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "rotary_fast",
+"label": "SPEED",
+"group": "PEDALS",
+"opts": [
+"Slow",
+"Fast"
+],
+"range": null,
+"help": null
+},
+{
+"key": "rotary_drive",
+"label": "DRIVE",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "rotary_mix",
+"label": "MIX",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "rotary_ramp",
+"label": "RAMP s",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "rotary_horn",
+"label": "HORN Hz",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "ring_bypass",
+"label": "RING MOD",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "ring_freq",
+"label": "FREQ",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "ring_mix",
+"label": "MIX",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "crush_bypass",
+"label": "CRUSHER",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "crush_bits",
+"label": "BITS",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "crush_down",
+"label": "DOWN",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "crush_mix",
+"label": "MIX",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "tape_bypass",
+"label": "TAPE ECHO",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "tape_time",
+"label": "TIME",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "tape_fb",
+"label": "RPT",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "tape_wow",
+"label": "WOW",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "tape_mix",
+"label": "MIX",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "tape_tone",
+"label": "TONE",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "tape_drive",
+"label": "SAT",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "shim_bypass",
+"label": "SHIMMER",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "shim_decay",
+"label": "DECAY",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "shim_amount",
+"label": "OCT UP",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "shim_mix",
+"label": "MIX",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "shim_tone",
+"label": "TONE",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "shim_shift",
+"label": "SHIFT",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "acou_bypass",
+"label": "ACOUSTIC",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "acou_body",
+"label": "BODY",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "acou_top",
+"label": "TOP",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "acou_level",
+"label": "LEVEL",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "acou_scoop",
+"label": "SCOOP dB",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "acou_room",
+"label": "ROOM",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "talk_bypass",
+"label": "TALK BOX",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "talk_vowel",
+"label": "VOWEL",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "talk_talk",
+"label": "TALK",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "talk_mouth",
+"label": "MOUTH",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "talk_level",
+"label": "LEVEL",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "talk_speed",
+"label": "SPEED",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "sinh_bypass",
+"label": "SINH-Z",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "sinh_mode",
+"label": "MODE",
+"group": "PEDALS",
+"opts": [
+"x",
+"z"
+],
+"range": null,
+"help": null
+},
+{
+"key": "sinh_type",
+"label": "SERIES",
+"group": "PEDALS",
+"opts": [
+"odd sinh",
+"even cosh",
+"all e^z"
+],
+"range": null,
+"help": null
+},
+{
+"key": "sinh_drive",
+"label": "A",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "sinh_harm",
+"label": "HARM",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "sinh_tame",
+"label": "TAME",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "sinh_mix",
+"label": "MIX",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "sinh_level",
+"label": "LEVEL",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "dop_bypass",
+"label": "DOPPLER",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "dop_mode",
+"label": "MODE",
+"group": "PEDALS",
+"opts": [
+"Capture by",
+"Follow by",
+"Capture hold",
+"Follow hold"
+],
+"range": null,
+"help": null
+},
+{
+"key": "dop_len",
+"label": "LEN",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "dop_far",
+"label": "FAR",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "dop_speed",
+"label": "SPEED",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "dop_near",
+"label": "NEAR",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "dop_mix",
+"label": "MIX",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "fshift_bypass",
+"label": "FREQ SHIFT",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "fshift_shift",
+"label": "SHIFT",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "fshift_feedback",
+"label": "FEEDBACK",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "fshift_mode",
+"label": "MODE",
+"group": "PEDALS",
+"opts": [
+"Up",
+"Down",
+"Both"
+],
+"range": null,
+"help": null
+},
+{
+"key": "fshift_mix",
+"label": "MIX",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "fshift_level",
+"label": "LEVEL",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "tzf_bypass",
+"label": "T-ZERO FLANGE",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "tzf_rate",
+"label": "RATE",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "tzf_depth",
+"label": "DEPTH",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "tzf_manual",
+"label": "MANUAL",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "tzf_feedback",
+"label": "FEEDBACK",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "tzf_width",
+"label": "WIDTH",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "tzf_shape",
+"label": "SHAPE",
+"group": "PEDALS",
+"opts": [
+"Sine",
+"Triangle"
+],
+"range": null,
+"help": null
+},
+{
+"key": "tzf_polarity",
+"label": "POLARITY",
+"group": "PEDALS",
+"opts": [
+"In-phase",
+"Inverted"
+],
+"range": null,
+"help": null
+},
+{
+"key": "tzf_blend",
+"label": "BLEND",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "tzf_level",
+"label": "LEVEL",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "apan_bypass",
+"label": "AUTO-PAN",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "apan_rate",
+"label": "RATE",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "apan_depth",
+"label": "DEPTH",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "apan_shape",
+"label": "SHAPE",
+"group": "PEDALS",
+"opts": [
+"Sine",
+"Triangle",
+"Square"
+],
+"range": null,
+"help": null
+},
+{
+"key": "apan_level",
+"label": "LEVEL",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "loop_bypass",
+"label": "LOOPER",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "loop_mode",
+"label": "MODE",
+"group": "PEDALS",
+"opts": [
+"Stop",
+"Rec",
+"Play",
+"Dub"
+],
+"range": null,
+"help": null
+},
+{
+"key": "loop_fb",
+"label": "FEEDBACK",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "loop_level",
+"label": "LEVEL",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "bbd_bypass",
+"label": "BBD DELAY",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "bbd_chip",
+"label": "CHIP",
+"group": "PEDALS",
+"opts": [
+"1024",
+"2048",
+"4096"
+],
+"range": null,
+"help": null
+},
+{
+"key": "bbd_time",
+"label": "TIME ms",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "bbd_fb",
+"label": "REPEATS",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "bbd_mix",
+"label": "MIX",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "bbd_tone",
+"label": "TONE",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "bbd_mod",
+"label": "MOD",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "bbd_level",
+"label": "LEVEL",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "opto_bypass",
+"label": "OPTO COMP",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "opto_peak",
+"label": "PEAK RED.",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "opto_gain",
+"label": "GAIN",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "opto_mode",
+"label": "MODE",
+"group": "PEDALS",
+"opts": [
+"Compress",
+"Limit"
+],
+"range": null,
+"help": null
+},
+{
+"key": "opto_mix",
+"label": "MIX",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "ph90_bypass",
+"label": "PHASE",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "ph90_speed",
+"label": "SPEED",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "ph90_depth",
+"label": "DEPTH",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "ph90_mix",
+"label": "MIX",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "box_bypass",
+"label": "ROOM",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "box_w",
+"label": "WIDTH m",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "box_d",
+"label": "DEPTH m",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "box_h",
+"label": "HEIGHT m",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "box_absorb",
+"label": "ABSORB",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "box_mix",
+"label": "MIX",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "box_level",
+"label": "LEVEL",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "ladder_bypass",
+"label": "LADDER",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "ladder_cutoff",
+"label": "CUTOFF",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "ladder_resonance",
+"label": "RESONANCE",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "ladder_drive",
+"label": "DRIVE",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "ladder_mode",
+"label": "MODE",
+"group": "PEDALS",
+"opts": [
+"LP 24",
+"LP 12",
+"BP",
+"HP 24"
+],
+"range": null,
+"help": null
+},
+{
+"key": "ladder_mix",
+"label": "MIX",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "ladder_level",
+"label": "LEVEL",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "chorus_bypass",
+"label": "CHORUS",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "chorus_rate",
+"label": "RATE",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "chorus_depth",
+"label": "DEPTH",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "chorus_delay",
+"label": "DELAY",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "chorus_voices",
+"label": "VOICES",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "chorus_width",
+"label": "WIDTH",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "chorus_shape",
+"label": "SHAPE",
+"group": "PEDALS",
+"opts": [
+"Sine",
+"Triangle"
+],
+"range": null,
+"help": null
+},
+{
+"key": "chorus_mode",
+"label": "MODE",
+"group": "PEDALS",
+"opts": [
+"Hi-Fi",
+"BBD"
+],
+"range": null,
+"help": null
+},
+{
+"key": "chorus_tone",
+"label": "TONE",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "chorus_mix",
+"label": "MIX",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "chorus_angle",
+"label": "ANGLE",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "chorus_dist",
+"label": "DIST",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "chorus_level",
+"label": "LEVEL",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "dist_bypass",
+"label": "DIST",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "dist_gain",
+"label": "GAIN",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "dist_tight",
+"label": "TIGHT",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "dist_mid",
+"label": "MID",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "dist_midf",
+"label": "MID Hz",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "dist_hicut",
+"label": "HI CUT",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "dist_diode",
+"label": "DIODE",
+"group": "PEDALS",
+"opts": [
+"Silicon",
+"Germanium"
+],
+"range": null,
+"help": null
+},
+{
+"key": "dist_level",
+"label": "LEVEL",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "fold_bypass",
+"label": "FOLD",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "fold_amount",
+"label": "FOLD",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "fold_sym",
+"label": "SYMM",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "fold_stages",
+"label": "STAGES",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "fold_shape",
+"label": "SHAPE",
+"group": "PEDALS",
+"opts": [
+"Sine",
+"Triangle"
+],
+"range": null,
+"help": null
+},
+{
+"key": "fold_mix",
+"label": "MIX",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "fold_level",
+"label": "LEVEL",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "cheb_bypass",
+"label": "HARMONIC",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "cheb_h2",
+"label": "H2",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "cheb_h3",
+"label": "H3",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "cheb_h4",
+"label": "H4",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "cheb_h5",
+"label": "H5",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "cheb_level",
+"label": "LEVEL",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "zpl_bypass",
+"label": "Z-PLANE",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "zpl_shape",
+"label": "MAP",
+"group": "PEDALS",
+"opts": [
+"z^p",
+"sin z",
+"Moebius"
+],
+"range": null,
+"help": null
+},
+{
+"key": "zpl_p",
+"label": "P",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "zpl_r",
+"label": "R",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "zpl_drive",
+"label": "A",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "zpl_mix",
+"label": "MIX",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "lor_bypass",
+"label": "LORENZ",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "lor_target",
+"label": "TARGET",
+"group": "PEDALS",
+"opts": [
+"Filter",
+"Pitch",
+"Volume",
+"Pan"
+],
+"range": null,
+"help": null
+},
+{
+"key": "lor_speed",
+"label": "SPEED",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "lor_chaos",
+"label": "CHAOS",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "lor_depth",
+"label": "DEPTH",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "gli_bypass",
+"label": "GLITCH",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "gli_mode",
+"label": "MODE",
+"group": "PEDALS",
+"opts": [
+"Stutter",
+"Reverse",
+"Tape stop"
+],
+"range": null,
+"help": null
+},
+{
+"key": "gli_size",
+"label": "SIZE",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "gli_chance",
+"label": "CHANCE",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "gli_mix",
+"label": "MIX",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "grn_bypass",
+"label": "GRAIN",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "grn_size",
+"label": "SIZE",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "grn_dens",
+"label": "DENS",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "grn_spread",
+"label": "SPREAD",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "grn_freeze",
+"label": "FREEZE",
+"group": "PEDALS",
+"opts": [
+"Live",
+"Freeze"
+],
+"range": null,
+"help": null
+},
+{
+"key": "grn_mix",
+"label": "MIX",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "spc_bypass",
+"label": "SPECTRA",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "spc_freeze",
+"label": "FREEZE",
+"group": "PEDALS",
+"opts": [
+"Live",
+"Freeze"
+],
+"range": null,
+"help": null
+},
+{
+"key": "spc_smear",
+"label": "SMEAR",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "spc_blur",
+"label": "BLUR",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "spc_mix",
+"label": "MIX",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "string_bypass",
+"label": "STRING",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "string_mode",
+"label": "MODE",
+"group": "PEDALS",
+"opts": [
+"String",
+"Bar",
+"Bell"
+],
+"range": null,
+"help": null
+},
+{
+"key": "string_pitch",
+"label": "PITCH",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "string_decay",
+"label": "DECAY",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "string_material",
+"label": "MATRL",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "string_mix",
+"label": "MIX",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "cor_bypass",
+"label": "CORRUPT",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "cor_bits",
+"label": "BITS",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "cor_chance",
+"label": "CHANCE",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "cor_which",
+"label": "WHICH",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "cor_mix",
+"label": "MIX",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "htr_bypass",
+"label": "HARM-TREM",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "htr_rate",
+"label": "RATE",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "htr_depth",
+"label": "DEPTH",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "htr_xover",
+"label": "XOVER",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "htr_shape",
+"label": "SHAPE",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "swl_bypass",
+"label": "SWELL",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "swl_sens",
+"label": "SENS",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "swl_rise",
+"label": "RISE",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "swl_curve",
+"label": "CURVE",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "revdly_bypass",
+"label": "REVERSE",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "revdly_time",
+"label": "TIME",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "revdly_fb",
+"label": "RPT",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "revdly_mix",
+"label": "MIX",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "drop_bypass",
+"label": "DROP",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "drop_semi",
+"label": "SEMI",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "drop_mix",
+"label": "MIX",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "drop_tight",
+"label": "TIGHT",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "mod_bypass",
+"label": "MOD",
+"group": "EFFECTS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "mod_type",
+"label": "TYPE",
+"group": "EFFECTS",
+"opts": [
+"Tremolo",
+"Chorus",
+"Flanger",
+"Phaser",
+"Vibrato"
+],
+"range": null,
+"help": null
+},
+{
+"key": "mod_rate",
+"label": "RATE",
+"group": "EFFECTS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "mod_depth",
+"label": "DEPTH",
+"group": "EFFECTS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "mod_feedback",
+"label": "FDBK",
+"group": "EFFECTS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "mod_mix",
+"label": "MIX",
+"group": "EFFECTS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "mod_stages",
+"label": "STAGES",
+"group": "EFFECTS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "mod_spread",
+"label": "SPRD",
+"group": "EFFECTS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "mod_voices",
+"label": "VOICE",
+"group": "EFFECTS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "mod_shape",
+"label": "SHAPE",
+"group": "EFFECTS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "delay_bypass",
+"label": "DELAY",
+"group": "EFFECTS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "delay_time",
+"label": "TIME",
+"group": "EFFECTS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "delay_fb",
+"label": "RPT",
+"group": "EFFECTS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "delay_mix",
+"label": "MIX",
+"group": "EFFECTS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "delay_tone",
+"label": "TONE",
+"group": "EFFECTS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "delay_taps",
+"label": "TAPS",
+"group": "EFFECTS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "reverb_bypass",
+"label": "REVERB",
+"group": "EFFECTS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "reverb_type",
+"label": "TYPE",
+"group": "EFFECTS",
+"opts": [
+"Spring",
+"Hall",
+"Plate",
+"Room"
+],
+"range": null,
+"help": null
+},
+{
+"key": "reverb_decay",
+"label": "DECAY",
+"group": "EFFECTS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "reverb_predelay",
+"label": "PRE",
+"group": "EFFECTS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "reverb_mix",
+"label": "MIX",
+"group": "EFFECTS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "reverb_tone",
+"label": "TONE",
+"group": "EFFECTS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "input_trim",
+"label": "INPUT dB",
+"group": "PREAMP+",
+"opts": [],
+"range": [
+-12.0,
+12.0
+],
+"help": "INPUT dB: matches your pickups' level. Hot pickups: lower it; weak pickups: raise it."
+},
+{
+"key": "bloom",
+"label": "BLOCKING",
+"group": "PREAMP+",
+"opts": [],
+"range": [
+0.0,
+1.0
+],
+"help": "BLOCKING: a hard hit makes the tubes conduct and briefly lowers their gain, so a palm mute stops dead and the next one starts clean. It is what keeps a fast chug tight. 0.8 is a real amp."
+},
+{
+"key": "cf_comp",
+"label": "CF COMP",
+"group": "PREAMP+",
+"opts": [],
+"range": [
+0.0,
+1.0
+],
+"help": "CF COMP: a gentle squeeze from the preamp, like a real amp's touch."
+},
+{
+"key": "pick",
+"label": "PICK",
+"group": "PREAMP+",
+"opts": [],
+"range": [
+-1.0,
+1.0
+],
+"help": "PICK: how much the pick's attack comes through. Up = sharper, down = softer."
+},
+{
+"key": "clarity",
+"label": "CLARITY",
+"group": "PREAMP+",
+"opts": [],
+"range": [
+0.0,
+1.0
+],
+"help": "CLARITY: keeps chords clear when the gain is high."
+},
+{
+"key": "hum",
+"label": "HUM",
+"group": "PREAMP+",
+"opts": [],
+"range": [
+0.0,
+1.0
+],
+"help": "HUM: mains hum of a real amp (needs NOISE on)."
+},
+{
+"key": "mains",
+"label": "MAINS",
+"group": "PREAMP+",
+"opts": [
+"60 Hz",
+"50 Hz"
+],
+"range": [
+0.0,
+1.0
+],
+"help": "MAINS: 50 Hz (Europe) or 60 Hz (America) hum."
+},
+{
+"key": "hiss",
+"label": "HISS",
+"group": "PREAMP+",
+"opts": [],
+"range": [
+0.0,
+1.0
+],
+"help": "HISS: tube hiss of a real amp (needs NOISE on)."
+},
+{
+"key": "hiss_color",
+"label": "HISS COLOUR",
+"group": "PREAMP+",
+"opts": [],
+"range": [
+0.0,
+1.0
+],
+"help": "HISS COLOUR: brown (dark rumble) - pink (a real tube, the default) - white - blue (airy) - violet (fizzy)."
+},
+{
+"key": "power_model",
+"label": "PHYSICAL",
+"group": "SUPPLY",
+"opts": [
+"Classic",
+"Physical"
+],
+"range": [
+0.0,
+1.0
+],
+"help": "PHYSICAL: the detailed power-amp model (more realistic, a bit more CPU)."
+},
+{
+"key": "power_bias",
+"label": "PWR BIAS",
+"group": "SUPPLY",
+"opts": [],
+"range": [
+0.0,
+1.0
+],
+"help": "PWR BIAS: power tubes hot (warmer, earlier breakup) or cold (cleaner, more crossover grit)."
+},
+{
+"key": "bplus_time",
+"label": "B+ TIME",
+"group": "SUPPLY",
+"opts": [],
+"range": [
+2.0,
+100.0
+],
+"help": "B+ TIME: how fast the supply recovers after a loud note."
+},
+{
+"key": "rectifier",
+"label": "RECTIFIER",
+"group": "SUPPLY",
+"opts": [
+"Silicon",
+"Tube"
+],
+"range": [
+0.0,
+1.0
+],
+"help": "RECTIFIER: tube (sag and bloom) or solid state (tight and fast)."
+},
+{
+"key": "power_mode",
+"label": "POWER MODE",
+"group": "SUPPLY",
+"opts": [
+"AB Fixed",
+"AB Cathode",
+"A Cathode"
+],
+"range": [
+0.0,
+2.0
+],
+"help": "POWER MODE: the power section's operating mode."
+},
+{
+"key": "bias_x",
+"label": "BIAS X",
+"group": "SUPPLY",
+"opts": [],
+"range": [
+0.0,
+1.0
+],
+"help": "BIAS X: how far the power tubes' bias shifts when pushed hard (the 'farting out' of a cranked amp)."
+},
+{
+"key": "ripple",
+"label": "RIPPLE",
+"group": "SUPPLY",
+"opts": [],
+"range": [
+0.0,
+1.0
+],
+"help": "RIPPLE: supply ripple under the notes, like an old amp."
+},
+{
+"key": "buzz",
+"label": "BUZZ",
+"group": "SUPPLY",
+"opts": [],
+"range": [
+0.0,
+1.0
+],
+"help": "BUZZ: rectifier buzz (needs NOISE on)."
+},
+{
+"key": "variac",
+"label": "VARIAC",
+"group": "SUPPLY",
+"opts": [],
+"range": [
+0.5,
+1.3
+],
+"help": "VARIAC: the mains voltage. Below 1 = the brown, saggy sound of a lowered-voltage amp."
+},
+{
+"key": "triode",
+"label": "TRIODE",
+"group": "SUPPLY",
+"opts": [],
+"range": [
+0.0,
+1.0
+],
+"help": "TRIODE: power tubes in triode mode: less power, smoother."
+},
+{
+"key": "damping",
+"label": "DAMPING",
+"group": "OUTPUT",
+"opts": [],
+"range": [
+0.25,
+4.0
+],
+"help": "DAMPING: how tightly the amp holds the speaker. More = tighter lows."
+},
+{
+"key": "bass_taper",
+"label": "BASS TAPER",
+"group": "TONE STACK",
+"opts": [],
+"range": [
+0.0,
+1.0
+],
+"help": "BASS TAPER: how the BASS knob spreads over its travel."
+},
+{
+"key": "pwr_hard",
+"label": "PWR HARD",
+"group": "OUTPUT",
+"opts": [],
+"range": [
+0.25,
+4.0
+],
+"help": "PWR HARD: how hard the power tubes clip. Up = harder edge."
+},
+{
+"key": "pi_balance",
+"label": "PI MISMATCH",
+"group": "OUTPUT",
+"opts": [],
+"range": [
+0.0,
+1.0
+],
+"help": "PI MISMATCH: imbalance in the phase inverter: adds even harmonics, a rawer edge."
+},
+{
+"key": "xfmr_drive",
+"label": "XFMR DRIVE",
+"group": "OUTPUT",
+"opts": [],
+"range": [
+0.0,
+1.0
+],
+"help": "XFMR DRIVE: the output transformer saturating: thicker lows when pushed."
+},
+{
+"key": "xfmr_low",
+"label": "XFMR LOW",
+"group": "OUTPUT",
+"opts": [],
+"range": [
+10.0,
+100.0
+],
+"help": "XFMR LOW: where the transformer loses the lowest lows."
+},
+{
+"key": "xfmr_high",
+"label": "XFMR HIGH",
+"group": "OUTPUT",
+"opts": [],
+"range": [
+5000.0,
+40000.0
+],
+"help": "XFMR HIGH: where the transformer rolls off the top."
+},
+{
+"key": "xfmr_q",
+"label": "XFMR Q",
+"group": "OUTPUT",
+"opts": [],
+"range": [
+0.3,
+3.0
+],
+"help": "XFMR Q: the transformer's resonance at the top."
+},
+{
+"key": "pi_hz",
+"label": "PI Hz",
+"group": "OUTPUT",
+"opts": [],
+"range": [
+4000.0,
+40000.0
+],
+"help": "PI Hz: the phase inverter's top end."
+},
+{
+"key": "pres_hz",
+"label": "PRES Hz",
+"group": "OUTPUT",
+"opts": [],
+"range": [
+500.0,
+10000.0
+],
+"help": "PRES Hz: where PRESENCE acts."
+},
+{
+"key": "pres_post",
+"label": "PRES POST",
+"group": "OUTPUT",
+"opts": [],
+"range": [
+0.0,
+15.0
+],
+"help": "PRES POST: extra presence after the power amp."
+},
+{
+"key": "res_post",
+"label": "DEPTH POST",
+"group": "OUTPUT",
+"opts": [],
+"range": [
+0.0,
+15.0
+],
+"help": "DEPTH POST: extra low punch after the power amp."
+},
+{
+"key": "spk_load",
+"label": "SPKR LOAD",
+"group": "OUTPUT",
+"opts": [],
+"range": [
+0.0,
+1.0
+],
+"help": "SPKR LOAD: how much the speaker's impedance shapes the power amp (more = more amp-and-speaker interaction)."
+},
+{
+"key": "spk_imp",
+"label": "SPKR IMP",
+"group": "OUTPUT",
+"opts": [],
+"range": [
+0.25,
+2.0
+],
+"help": "SPKR IMP: the speaker's impedance against the amp's output."
+},
+{
+"key": "noise_floor",
+"label": "FLOOR",
+"group": "OUTPUT",
+"opts": [],
+"range": [
+0.0,
+1.0
+],
+"help": "FLOOR: the amp's background noise floor (needs NOISE on)."
+},
+{
+"key": "cab_mode",
+"label": "CAB MODE",
+"group": "CAB+",
+"opts": [
+"Model",
+"IR",
+"Both"
+],
+"range": [
+0.0,
+2.0
+],
+"help": "CAB MODE: the modelled cabinet, an IR file, or both."
+},
+{
+"key": "ir_blend",
+"label": "IR A/B",
+"group": "CAB+",
+"opts": [],
+"range": [
+0.0,
+1.0
+],
+"help": "IR A/B: blend between the two IR files."
+},
+{
+"key": "ir_mix",
+"label": "IR MIX",
+"group": "CAB+",
+"opts": [],
+"range": [
+0.0,
+1.0
+],
+"help": "IR MIX: blend between the model and the IR files."
+},
+{
+"key": "mic1_flip",
+"label": "MIC1 POL",
+"group": "CAB+",
+"opts": [],
+"range": [
+0.0,
+1.0
+],
+"help": "MIC1 POL: flips mic 1's polarity (fixes thin-sounding mic blends)."
+},
+{
+"key": "mic2_flip",
+"label": "MIC2 POL",
+"group": "CAB+",
+"opts": [],
+"range": [
+0.0,
+1.0
+],
+"help": "MIC2 POL: flips mic 2's polarity."
+},
+{
+"key": "mic_align",
+"label": "AUTO ALIGN",
+"group": "CAB+",
+"opts": [],
+"range": [
+0.0,
+1.0
+],
+"help": "AUTO ALIGN: lines the two mics up in time so they never cancel."
+},
+{
+"key": "mic2_delay",
+"label": "MIC2 DELAY",
+"group": "CAB+",
+"opts": [],
+"range": [
+0.0,
+3.0
+],
+"help": "MIC2 DELAY: delays mic 2 a little (phase colour)."
+},
+{
+"key": "mic1_pan",
+"label": "MIC1 PAN",
+"group": "CAB+",
+"opts": [],
+"range": [
+-1.0,
+1.0
+],
+"help": "MIC1 PAN: where mic 1 sits left-right."
+},
+{
+"key": "mic2_pan",
+"label": "MIC2 PAN",
+"group": "CAB+",
+"opts": [],
+"range": [
+-1.0,
+1.0
+],
+"help": "MIC2 PAN: where mic 2 sits left-right."
+},
+{
+"key": "spk_comp",
+"label": "SPKR COMP",
+"group": "CAB+",
+"opts": [],
+"range": [
+0.0,
+1.0
+],
+"help": "SPKR COMP: the speaker compressing when loud."
+},
+{
+"key": "low_shift",
+"label": "LOW SHIFT",
+"group": "CAB+",
+"opts": [],
+"range": [
+-1.0,
+1.0
+],
+"help": "LOW SHIFT: moves the speaker's low resonance (more or less thump)."
+},
+{
+"key": "high_shift",
+"label": "HIGH SHIFT",
+"group": "CAB+",
+"opts": [],
+"range": [
+-1.0,
+1.0
+],
+"help": "HIGH SHIFT: moves the speaker's top-end peaks."
+},
+{
+"key": "air",
+"label": "AIR",
+"group": "CAB+",
+"opts": [],
+"range": [
+0.0,
+1.0
+],
+"help": "AIR: the air in front of the speaker."
+},
+{
+"key": "room_size",
+"label": "ROOM SIZE",
+"group": "CAB+",
+"opts": [],
+"range": [
+0.0,
+1.0
+],
+"help": "ROOM SIZE: the size of the room the mics are in."
+},
+{
+"key": "spk_drive",
+"label": "SPKR DRIVE",
+"group": "CAB+",
+"opts": [],
+"range": [
+0.0,
+1.0
+],
+"help": "SPKR DRIVE: the speaker breaking up when pushed."
+},
+{
+"key": "thump",
+"label": "THUMP",
+"group": "CAB+",
+"opts": [],
+"range": [
+0.0,
+1.0
+],
+"help": "THUMP: low-end punch of the cabinet (great for palm mutes)."
+},
+{
+"key": "box_res",
+"label": "BOX",
+"group": "CAB+",
+"opts": [],
+"range": [
+0.0,
+1.0
+],
+"help": "BOX: the cabinet's own resonance."
+},
+{
+"key": "load_fc",
+"label": "LOAD Fc",
+"group": "CAB+",
+"opts": [],
+"range": [
+0.5,
+2.0
+],
+"help": "LOAD Fc: the speaker's resonance the power amp feels."
+},
+{
+"key": "panel",
+"label": "PANEL",
+"group": "CAB+",
+"opts": [],
+"range": [
+0.0,
+1.0
+],
+"help": "PANEL: the cabinet panels vibrating."
+},
+{
+"key": "cab_on",
+"label": "CABINET",
+"group": "CABINET",
+"opts": [],
+"range": [
+0.0,
+1.0
+],
+"help": "CABINET: the speaker cabinet and microphone. Off only if you use your own speaker cabinet or IR."
+},
+{
+"key": "cab_enclosure",
+"label": "ENCLOSURE",
+"group": "CABINET",
+"opts": [
+"1x12",
+"2x12",
+"4x12",
+"Open back",
+"8x10 bass",
+"4x12 Big",
+"1x12 Open",
+"4x10 Open"
+],
+"range": [
+0.0,
+7.0
+],
+"help": "ENCLOSURE: the box: 1x12, 2x12, 4x12, open back ... Bigger closed boxes = more low thump."
+},
+{
+"key": "cab_speaker",
+"label": "SPEAKER",
+"group": "CABINET",
+"opts": [
+"Own",
+"Vintage 25",
+"Modern 60",
+"British 75",
+"Alnico blue",
+"Jazz 12",
+"Bass 10",
+"Fierce 30",
+"Scooped 75",
+"US Alnico",
+"F30 4x12 fit",
+"V25 4x12 fit",
+"Open 2x12 fit"
+],
+"range": [
+0.0,
+12.0
+],
+"help": "SPEAKER: the speaker type. Each has its own mids and top end."
+},
+{
+"key": "mic_type",
+"label": "MIC",
+"group": "CABINET",
+"opts": [],
+"range": [
+0.0,
+3.0
+],
+"help": "MIC: the microphone: dynamic (punchy), condenser (detailed), ribbon (smooth, dark)."
+},
+{
+"key": "mic_pos",
+"label": "POSITION",
+"group": "CABINET",
+"opts": [],
+"range": [
+0.0,
+1.0
+],
+"help": "POSITION: centre of the speaker = bright and aggressive; edge = darker and rounder."
+},
+{
+"key": "mic_dist",
+"label": "DISTANCE cm",
+"group": "CABINET",
+"opts": [],
+"range": [
+1.0,
+100.0
+],
+"help": "DISTANCE cm: close = more bass (proximity) and bite; far = more room, less bass."
+},
+{
+"key": "mic_angle",
+"label": "ANGLE",
+"group": "CABINET",
+"opts": [],
+"range": [
+0.0,
+70.0
+],
+"help": "ANGLE: turning the mic off-axis softens the top end."
+},
+{
+"key": "room",
+"label": "ROOM",
+"group": "CABINET",
+"opts": [],
+"range": [
+0.0,
+1.0
+],
+"help": "ROOM: how much of the room the mics hear."
+},
+{
+"key": "width",
+"label": "WIDTH",
+"group": "CABINET",
+"opts": [],
+"range": [
+0.0,
+1.0
+],
+"help": "WIDTH: stereo width."
+},
+{
+"key": "mic2_mode",
+"label": "MIC 2",
+"group": "CABINET",
+"opts": [
+"Off",
+"Blend",
+"Stereo"
+],
+"range": [
+0.0,
+2.0
+],
+"help": "MIC 2: a second microphone: off, blended, or on the other side."
+},
+{
+"key": "mic2_type",
+"label": "TYPE 2",
+"group": "CABINET",
+"opts": [
+"Dynamic",
+"Dyn large",
+"Ribbon",
+"Condenser"
+],
+"range": [
+0.0,
+3.0
+],
+"help": "TYPE 2: the second mic's type."
+},
+{
+"key": "mic2_level",
+"label": "LEVEL 2",
+"group": "CABINET",
+"opts": [],
+"range": [
+0.0,
+1.5
+],
+"help": "LEVEL 2: how loud the second mic is."
+},
+{
+"key": "mic2_dist",
+"label": "DIST 2 cm",
+"group": "CABINET",
+"opts": [],
+"range": [
+1.0,
+100.0
+],
+"help": "DIST 2 cm: the second mic's distance."
+},
+{
+"key": "mic2_angle",
+"label": "ANGLE 2",
+"group": "CABINET",
+"opts": [],
+"range": [
+0.0,
+70.0
+],
+"help": "ANGLE 2: the second mic's angle."
+},
+{
+"key": "low_cut",
+"label": "LOW CUT",
+"group": "CABINET",
+"opts": [],
+"range": [
+20.0,
+400.0
+],
+"help": "LOW CUT: removes rumble below this. Raise it to tighten the low end in a mix."
+},
+{
+"key": "high_cut",
+"label": "HIGH CUT",
+"group": "CABINET",
+"opts": [],
+"range": [
+1500.0,
+12000.0
+],
+"help": "HIGH CUT: removes fizz above this. Lower it if the distortion sounds harsh."
+},
+{
+"key": "fx_order",
+"label": "FX ORDER",
+"group": "CABINET",
+"opts": [
+"Pre-Cab",
+"Post-Cab"
+],
+"range": [
+0.0,
+1.0
+],
+"help": "FX ORDER: the pedals after the amp go before the cabinet (Pre-Cab) or after it (Post-Cab)."
+},
+{
+"key": "output_vol",
+"label": "VOLUME",
+"group": "CABINET",
+"opts": [],
+"range": [
+0.0,
+3.0
+],
+"help": "VOLUME: the final output level."
+}
+]

@@ -1,0 +1,54 @@
+{
+"w": 323,
+"h": 457,
+"controls": [
+{
+"key": "talk_vowel",
+"label": "VOWEL",
+"kind": "k",
+"x": 65.9,
+"y": 92.5,
+"r": 29.5
+},
+{
+"key": "talk_talk",
+"label": "TALK",
+"kind": "k",
+"x": 159.0,
+"y": 92.5,
+"r": 29.5
+},
+{
+"key": "talk_mouth",
+"label": "MOUTH",
+"kind": "k",
+"x": 252.1,
+"y": 92.5,
+"r": 29.5
+},
+{
+"key": "talk_level",
+"label": "LEVEL",
+"kind": "k",
+"x": 112.5,
+"y": 230.1,
+"r": 29.5
+},
+{
+"key": "talk_speed",
+"label": "SPEED",
+"kind": "k",
+"x": 205.5,
+"y": 230.1,
+"r": 29.5
+},
+{
+"key": "talk_bypass",
+"label": "TALK BOX",
+"kind": "f",
+"x": 168.3,
+"y": 408.1,
+"r": 20.2
+}
+]
+}

@@ -1,0 +1,86 @@
+{
+"w": 339,
+"h": 581,
+"controls": [
+{
+"key": "tzf_rate",
+"label": "RATE",
+"kind": "k",
+"x": 68.7,
+"y": 90.7,
+"r": 32.1
+},
+{
+"key": "tzf_depth",
+"label": "DEPTH",
+"kind": "k",
+"x": 167.0,
+"y": 90.7,
+"r": 32.1
+},
+{
+"key": "tzf_manual",
+"label": "MANUAL",
+"kind": "k",
+"x": 265.3,
+"y": 90.7,
+"r": 32.1
+},
+{
+"key": "tzf_feedback",
+"label": "FEEDBACK",
+"kind": "k",
+"x": 68.7,
+"y": 226.2,
+"r": 32.1
+},
+{
+"key": "tzf_width",
+"label": "WIDTH",
+"kind": "k",
+"x": 167.0,
+"y": 226.2,
+"r": 32.1
+},
+{
+"key": "tzf_shape",
+"label": "SHAPE",
+"kind": "k",
+"x": 265.3,
+"y": 226.2,
+"r": 28.9
+},
+{
+"key": "tzf_polarity",
+"label": "POLARITY",
+"kind": "k",
+"x": 68.7,
+"y": 361.7,
+"r": 28.9
+},
+{
+"key": "tzf_blend",
+"label": "BLEND",
+"kind": "k",
+"x": 167.0,
+"y": 361.7,
+"r": 32.1
+},
+{
+"key": "tzf_level",
+"label": "LEVEL",
+"kind": "k",
+"x": 265.3,
+"y": 361.7,
+"r": 32.1
+},
+{
+"key": "tzf_bypass",
+"label": "T-ZERO FLANGE",
+"kind": "f",
+"x": 176.3,
+"y": 532.1,
+"r": 20.2
+}
+]
+}

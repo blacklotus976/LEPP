@@ -1,0 +1,70 @@
+{
+"w": 333,
+"h": 581,
+"controls": [
+{
+"key": "bbd_chip",
+"label": "CHIP",
+"kind": "k",
+"x": 67.8,
+"y": 90.6,
+"r": 27.9
+},
+{
+"key": "bbd_time",
+"label": "TIME ms",
+"kind": "k",
+"x": 164.0,
+"y": 90.6,
+"r": 31.0
+},
+{
+"key": "bbd_fb",
+"label": "REPEATS",
+"kind": "k",
+"x": 260.2,
+"y": 90.6,
+"r": 31.0
+},
+{
+"key": "bbd_mix",
+"label": "MIX",
+"kind": "k",
+"x": 67.8,
+"y": 225.6,
+"r": 31.0
+},
+{
+"key": "bbd_tone",
+"label": "TONE",
+"kind": "k",
+"x": 164.0,
+"y": 225.6,
+"r": 31.0
+},
+{
+"key": "bbd_mod",
+"label": "MOD",
+"kind": "k",
+"x": 260.2,
+"y": 225.6,
+"r": 31.0
+},
+{
+"key": "bbd_level",
+"label": "LEVEL",
+"kind": "k",
+"x": 164.0,
+"y": 360.5,
+"r": 31.0
+},
+{
+"key": "bbd_bypass",
+"label": "BBD DELAY",
+"kind": "f",
+"x": 173.3,
+"y": 532.1,
+"r": 20.2
+}
+]
+}

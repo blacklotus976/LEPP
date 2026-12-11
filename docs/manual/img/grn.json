@@ -1,0 +1,54 @@
+{
+"w": 333,
+"h": 457,
+"controls": [
+{
+"key": "grn_size",
+"label": "SIZE",
+"kind": "k",
+"x": 67.8,
+"y": 92.8,
+"r": 31.0
+},
+{
+"key": "grn_dens",
+"label": "DENS",
+"kind": "k",
+"x": 164.0,
+"y": 92.8,
+"r": 31.0
+},
+{
+"key": "grn_spread",
+"label": "SPREAD",
+"kind": "k",
+"x": 260.2,
+"y": 92.8,
+"r": 31.0
+},
+{
+"key": "grn_freeze",
+"label": "FREEZE",
+"kind": "k",
+"x": 115.9,
+"y": 231.4,
+"r": 27.9
+},
+{
+"key": "grn_mix",
+"label": "MIX",
+"kind": "k",
+"x": 212.1,
+"y": 231.4,
+"r": 31.0
+},
+{
+"key": "grn_bypass",
+"label": "GRAIN",
+"kind": "f",
+"x": 173.3,
+"y": 408.1,
+"r": 20.2
+}
+]
+}

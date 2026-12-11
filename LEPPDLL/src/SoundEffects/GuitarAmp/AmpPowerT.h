@@ -126,7 +126,9 @@ public:
         const float h = 1e-3f; const F s0 = (lawRaw(F(h)) - lawRaw(F(-h))) / (2 * h);
         norm = 1.0f / max(F(1e-4f), 2.0f * s0);
         const float rc_ = std::clamp(p.rectifier, 0.0f, 1.0f);
-        rs = 0.2f + 2.0f * clamp(p.sag, F(0.0f), F(1.0f)) + (rc_ >= 1.0f ? 0.9f : 0.9f * rc_);
+        // (2026-12-07) the supply's source resistance: SAG 1 with a tube rectifier now drops B+ ~20 % at full power (-1.5 to -2 dB of headroom,
+        // a GZ34/5U4 supply); before, SAG 1 gave 0.34 dB: barely heard
+        rs = 0.2f + 1.4f * clamp(p.sag, F(0.0f), F(1.0f)) + (rc_ >= 1.0f ? 0.9f : 0.9f * rc_);
         const D tb = max(D(1.0), cv<D>(p.bplusMs)) * (rc_ >= 1.0f ? 2.5 : 1.0 + 1.5 * (double)rc_) * 1e-3;
         kb = cv<F>(1.0 - exp(-1.0 / (fs * tb)));
         ks = cv<F>(1.0 - exp(-1.0 / (fs * (0.6 * tb + 0.004))));

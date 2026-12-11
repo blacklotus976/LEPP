@@ -21,7 +21,8 @@
 namespace fxui {
 
 constexpr uint32_t kMagic   = 0x5546584Cu;   // "LXFU"
-constexpr uint32_t kVersion = 21;   // 21: the RPM pedal's revs (rpmNow, rpmShow); 20: 20: SUPER locked ranges, cabinet SUPER presets, the cabinet's own rate, .ini presets; 19: SUPER presets (an amp becomes one real amp); 18: the DRUMS pedal's playhead and hits; 17: TONE PRESETS (presets by part); 16: the cabinet's IR slots; 15: ECO / HQ, pedals made on demand
+constexpr int kPage = 64;   // (22) preset names sent at a time (the UI asks for the window it shows)
+constexpr uint32_t kVersion = 22;   // 22: the DELETED tab (in the SUPER slots), PAGED preset lists (a window of kPage names, any number of presets); 21: the RPM pedal's revs (rpmNow, rpmShow); 20: 20: SUPER locked ranges, cabinet SUPER presets, the cabinet's own rate, .ini presets; 19: SUPER presets (an amp becomes one real amp); 18: the DRUMS pedal's playhead and hits; 17: TONE PRESETS (presets by part); 16: the cabinet's IR slots; 15: ECO / HQ, pedals made on demand
 constexpr int kMaxParams  = 640;   // the amp (~110 with its advanced pages) and every pedal's controls
 constexpr int kMaxChain   = 64;     // pedal slots + the amp
 constexpr int kMaxOptions = 12;
@@ -58,7 +59,7 @@ enum FretCmd { FretPress = 10, FretAddString, FretRemoveString, FretAddFret, Fre
 enum KeyCmd { KeyNote = 30, KeyBind, MidiPort, MidiRefresh, MidiNote };
 enum SoundCardCmd { ScDevice = 60, ScRefresh, ScResetStats, ScPause, ScA4 };
 enum SfCmd { SfPreset = 50, SfVolume, SfMute, SfPan, SfDrums, SfPlayChannel, SfPick };   // SfPick: a channel, b = bank * 128 + program
-enum AmpCmd { AmpMove = 80, AmpPresetStore, AmpPresetLoad, AmpPresetDelete, AmpPresetImport, AmpPresetExport, AmpFreeze, AmpSrSet, AmpSrReset, AmpSrTest, AmpBoard, AmpColor, AmpQuality, AmpIrPick, AmpIrClear, AmpPartStore, AmpPartLoad, AmpPartDelete, AmpSuperLoad, AmpSuperKnob, AmpSrCab };   // (20) SuperLoad: b = 0 amp, 1 cabinet; a = -1 unlocks that part. PartStore for pedals (a = 2): b = chain position + 1 of the ONE pedal to store (0: every pedal on). SrCab: b = Hz (0 = the host's)   // SuperLoad: a = index (-1 = CUSTOM: unlocked); SuperKnob: a = knob, f = 0..10   // Part*: a = part (0 amp, 1 cabinet, 2 pedals, 3 rates, 4 all), b = index; store: the name in ampPresetName   // AmpIrPick / AmpIrClear: a = 0 slot A, 1 slot B   // AmpQuality: b = 0 HQ, 1 ECO   // SrSet: a = chain position, b = Hz (0 = the pedal's default)   // import/export: a file dialog; freeze: b = 1 on, 0 off   // move: a from, b to. store: the name in presetName. load/delete: a = index
+enum AmpCmd { AmpMove = 80, AmpPresetStore, AmpPresetLoad, AmpPresetDelete, AmpPresetImport, AmpPresetExport, AmpFreeze, AmpSrSet, AmpSrReset, AmpSrTest, AmpBoard, AmpColor, AmpQuality, AmpIrPick, AmpIrClear, AmpPartStore, AmpPartLoad, AmpPartDelete, AmpSuperLoad, AmpSuperKnob, AmpSrCab, AmpListPage };   // (22) ListPage: a = part (4 = whole rigs), b = the first name of the window the UI wants   // (20) SuperLoad: b = 0 amp, 1 cabinet; a = -1 unlocks that part. PartStore for pedals (a = 2): b = chain position + 1 of the ONE pedal to store (0: every pedal on). SrCab: b = Hz (0 = the host's)   // SuperLoad: a = index (-1 = CUSTOM: unlocked); SuperKnob: a = knob, f = 0..10   // Part*: a = part (0 amp, 1 cabinet, 2 pedals, 3 rates, 4 all), b = index; store: the name in ampPresetName   // AmpIrPick / AmpIrClear: a = 0 slot A, 1 slot B   // AmpQuality: b = 0 HQ, 1 ECO   // SrSet: a = chain position, b = Hz (0 = the pedal's default)   // import/export: a file dialog; freeze: b = 1 on, 0 off   // move: a from, b to. store: the name in presetName. load/delete: a = index
 enum DeckCmd { DeckLoad = 70, DeckPlay, DeckStop, DeckLoop, DeckSeek, DeckLoopA, DeckLoopB };   // Seek/LoopA/LoopB: f = seconds
 enum DrumCmd { DrumHit = 40, DrumBind, DrumAdd, DrumRemove, DrumGeometry };
 
@@ -172,7 +173,7 @@ struct Shared {
     // Presets: UI -> host the name to store; host -> UI what is stored, and what happened.
     char    ampPresetName[48];
     int32_t ampPresetCount;
-    char    presetList[40][48];
+    char    presetList[64][64];   // (22) a WINDOW of kPage names from presetOffset; ampPresetCount = ALL of them
     char    presetStatus[96];
     char    presetDir[160];
     GtrLive gtr;                      // the headless Floyd screen
@@ -195,14 +196,15 @@ struct Shared {
     char irName[2][64];                // the cabinet's IR slots A and B: the file names ("" = empty)
     // TONE PRESETS: the presets of each part (0 amp, 1 cabinet, 2 pedals, 3 rates; the whole rig is presetList), host -> UI
     int32_t partCount[6];              // [4] unused (the whole rig is presetList); [5] the DRUMS pedal's kits
-    char    partList[6][40][40];
+    char    partList[6][64][64];   // (22) each a WINDOW of kPage names from partOffset[part]; partCount = ALL of them
+    int32_t partOffset[6], presetOffset;
     int32_t presetSeq;                 // ++ each time the host answers a preset command
     // DRUMS: the step playing (-1 = stopped), each drum slot's hit (1 at the hit, falling away) and the metronome's
     int32_t drumStep;
     float   drumHit[8], drumClickHit;
     // SUPER presets (TONE PRESETS' SUPER tab): the list, which is on (-1 = none: the amp is CUSTOM), and the real amp's own knobs
     int32_t superCount, superActive, superKnobCount;
-    char    superList[16][40];
+    char    superList[16][64];
     int32_t superFitted[16];
     char    superKnobName[8][12];
     float   superKnobVal[8];

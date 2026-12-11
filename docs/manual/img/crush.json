@@ -1,0 +1,38 @@
+{
+"w": 323,
+"h": 415,
+"controls": [
+{
+"key": "crush_bits",
+"label": "BITS",
+"kind": "k",
+"x": 65.9,
+"y": 101.1,
+"r": 29.5
+},
+{
+"key": "crush_down",
+"label": "DOWN",
+"kind": "k",
+"x": 159.0,
+"y": 101.1,
+"r": 29.5
+},
+{
+"key": "crush_mix",
+"label": "MIX",
+"kind": "k",
+"x": 252.1,
+"y": 101.1,
+"r": 29.5
+},
+{
+"key": "crush_bypass",
+"label": "CRUSHER",
+"kind": "f",
+"x": 168.3,
+"y": 366.1,
+"r": 20.2
+}
+]
+}

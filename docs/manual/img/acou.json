@@ -1,0 +1,54 @@
+{
+"w": 336,
+"h": 457,
+"controls": [
+{
+"key": "acou_body",
+"label": "BODY",
+"kind": "k",
+"x": 67.9,
+"y": 92.9,
+"r": 31.5
+},
+{
+"key": "acou_top",
+"label": "TOP",
+"kind": "k",
+"x": 165.0,
+"y": 92.9,
+"r": 31.5
+},
+{
+"key": "acou_level",
+"label": "LEVEL",
+"kind": "k",
+"x": 262.1,
+"y": 92.9,
+"r": 31.5
+},
+{
+"key": "acou_scoop",
+"label": "SCOOP dB",
+"kind": "k",
+"x": 116.4,
+"y": 231.8,
+"r": 31.5
+},
+{
+"key": "acou_room",
+"label": "ROOM",
+"kind": "k",
+"x": 213.6,
+"y": 231.8,
+"r": 31.5
+},
+{
+"key": "acou_bypass",
+"label": "ACOUSTIC",
+"kind": "f",
+"x": 174.3,
+"y": 408.1,
+"r": 20.2
+}
+]
+}

@@ -1,0 +1,46 @@
+{
+"w": 341,
+"h": 457,
+"controls": [
+{
+"key": "under_add",
+"label": "ADD",
+"kind": "k",
+"x": 69.3,
+"y": 93.1,
+"r": 29.0
+},
+{
+"key": "under_level",
+"label": "LEVEL",
+"kind": "k",
+"x": 168.0,
+"y": 93.1,
+"r": 32.3
+},
+{
+"key": "under_env",
+"label": "ENVELOPE",
+"kind": "k",
+"x": 266.7,
+"y": 93.1,
+"r": 32.3
+},
+{
+"key": "under_tone",
+"label": "TONE",
+"kind": "k",
+"x": 168.0,
+"y": 232.5,
+"r": 32.3
+},
+{
+"key": "under_bypass",
+"label": "UNDERTONE",
+"kind": "f",
+"x": 177.3,
+"y": 408.1,
+"r": 20.2
+}
+]
+}

@@ -1,0 +1,86 @@
+{
+"w": 333,
+"h": 581,
+"controls": [
+{
+"key": "mod_type",
+"label": "TYPE",
+"kind": "k",
+"x": 67.8,
+"y": 90.6,
+"r": 27.9
+},
+{
+"key": "mod_rate",
+"label": "RATE",
+"kind": "k",
+"x": 164.0,
+"y": 90.6,
+"r": 31.0
+},
+{
+"key": "mod_depth",
+"label": "DEPTH",
+"kind": "k",
+"x": 260.2,
+"y": 90.6,
+"r": 31.0
+},
+{
+"key": "mod_feedback",
+"label": "FDBK",
+"kind": "k",
+"x": 67.8,
+"y": 225.6,
+"r": 31.0
+},
+{
+"key": "mod_mix",
+"label": "MIX",
+"kind": "k",
+"x": 164.0,
+"y": 225.6,
+"r": 31.0
+},
+{
+"key": "mod_stages",
+"label": "STAGES",
+"kind": "k",
+"x": 260.2,
+"y": 225.6,
+"r": 31.0
+},
+{
+"key": "mod_spread",
+"label": "SPRD",
+"kind": "k",
+"x": 67.8,
+"y": 360.5,
+"r": 31.0
+},
+{
+"key": "mod_voices",
+"label": "VOICE",
+"kind": "k",
+"x": 164.0,
+"y": 360.5,
+"r": 31.0
+},
+{
+"key": "mod_shape",
+"label": "SHAPE",
+"kind": "k",
+"x": 260.2,
+"y": 360.5,
+"r": 31.0
+},
+{
+"key": "mod_bypass",
+"label": "MOD",
+"kind": "f",
+"x": 173.3,
+"y": 532.1,
+"r": 20.2
+}
+]
+}

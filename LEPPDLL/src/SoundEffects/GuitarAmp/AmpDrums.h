@@ -354,7 +354,9 @@ struct DrumMachine {
     int exhaustSlot() const { const int e = (int)(ctl[kMore + 3] + 0.5f); return e >= 1 && e <= drumkit::kSlots && ctl[kExtra + 1] > 0.0f ? e - 1 : -1; }
     void process(float* b, size_t n) {
         struct Ftz { unsigned c = _mm_getcsr(); Ftz() { _mm_setcsr(c | 0x8040u); } ~Ftz() { _mm_setcsr(c); } } ftz;   // denormals to zero while the kit runs: dying rings get no slower
-        const bool on = ctl[0] >= 0.5f || force;
+        // the host's fade (force) keeps a PLAYING kit going for its 12 ms; it never starts a switched-off one again (that restarted the bar,
+        // hit beat one, rang, faded again ... forever: a DRUMS switched off kept playing)
+        const bool on = ctl[0] >= 0.5f || (force && wasOn);
         // a drum whose kind or note changed is rebuilt (between blocks: the hit in flight stops)
         for (int s = 0; s < drumkit::kSlots; ++s) {
             const float* c = ctl + kGlobal + s * kPer;

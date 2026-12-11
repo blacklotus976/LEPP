@@ -1,0 +1,22 @@
+{
+"w": 193,
+"h": 415,
+"controls": [
+{
+"key": "vol_level",
+"label": "LEVEL",
+"kind": "k",
+"x": 94.0,
+"y": 104.3,
+"r": 32.6
+},
+{
+"key": "vol_bypass",
+"label": "VOLUME",
+"kind": "f",
+"x": 103.3,
+"y": 366.1,
+"r": 20.2
+}
+]
+}

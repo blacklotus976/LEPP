@@ -25,6 +25,8 @@
 // harmless (mono-amp colour) on a stereo engine. Leave it out of the chain to
 // bypass entirely.
 #pragma once
+#include <filesystem>
+#include <chrono>
 #include "ISoundEffect.h"
 #include "AmpDsp.h"
 #include "AntiAlias.h"
@@ -37,6 +39,7 @@
 #include "AmpPlate.h"
 #include "CabMic.h"
 #include <array>
+#include <map>
 #include <vector>
 #include <memory>
 #include <mutex>
@@ -71,6 +74,15 @@ public:
     // (a real bug the previous version had — selecting anything but option 0
     // silently corrupted the backing int and the DSP stayed stuck on option 0).
     struct UIParam { const char* name; float* ptr; float lo, hi; int* iptr = nullptr; };
+    // (2026-12-05) SECTION LEVERS: each deeper part of the amp can be switched OFF: its knobs go to the plain amp's values (NOISE: silent) and
+    // are greyed; what the player set is kept (m_secStash) and comes back when the lever is ON again. The fitters try each lever ON and OFF.
+    static constexpr int kSecs = 9;
+    float m_sec[kSecs] = { 0.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f };   // NOISE starts OFF
+    std::map<std::string, float> m_secStash;
+    static int secOfKey(const std::string& key);    // the lever a key belongs to (-1: none)
+    static const char* secKey(int s);               // "sec_noise", ...
+    void applySecLevers();                          // the fields follow the levers (stash / restore)
+    void unstashAll();
     std::vector<UIParam> uiParams();                 // the tweakable knobs
     std::string voicingSummary() const;              // header text
     std::map<std::string, std::string> currentSettings() const override;   // every knob, as init() params
@@ -112,6 +124,11 @@ public:
     struct SuperMap { std::string ours; bool log = false; double at0 = 0, at10 = 0, taper = 1; std::vector<double> low; };   // low: a correction at GAIN 0,1,2.. (0 at the next whole number and above)
     struct SuperKnob { std::string name; std::vector<SuperMap> maps; float val = 5.0f; };
     std::vector<SuperKnob> m_superKnobs; int m_superActive = -1; std::string m_superName; bool m_superFitted = false;
+    // DELETED presets: 30 days in amp_presets/deleted/<folder>/ before they are erased (TONE PRESETS > DELETED brings them back)
+    struct Binned { std::string sub, name; int daysLeft; std::filesystem::file_time_type when; };
+    static std::vector<Binned> binList();
+    int m_pageOff[6] = {};   // (22) the first preset name sent to the UI, per list (4: whole rigs)
+    bool restoreBinned(int index, std::string& msg);
     std::vector<std::string> superNames() const;
     bool loadSuper(int index, std::string& msg);
     // (20) a SUPER's locked ranges: every build key the box found, held inside [lo, hi]; the keys a real knob drives are locked outright
@@ -207,7 +224,8 @@ private:
     float cablePf = 0.0f, pickupH = 2.5f, loadK = 200.0f;
     double cbB[3] = {}, cbA[3] = {}, cbZ[2][2] = {}; float cbKey[4] = { -1, -1, -1, -1 };   // STACK C1 / C2 / C3 / R4: the tone stack's parts x (fitted per amp; 1 = the published values)
     float tubeModel = 0.0f;   // 0 the Koren 12AX7 stage (AmpTube.h), 1 the old tanh soft clip
-    TubeAdaa m_tubeAdaa[5]; float m_tubeBias = 0.0f, m_tubeNorm = 1.0f, m_tubeD = -1.0f;
+    const TriodeCurve& tcurve() const { return m_tc ? *m_tc : TriodeCurve::shared(); }
+    TubeAdaa m_tubeAdaa[5]; float m_tubeBias = 0.0f, m_tubeNorm = 1.0f, m_tubeD = -1.0f, m_tubeBiasKey = -99.0f; bool m_restPending = true; float m_sagG = 1.0f; void restTubes();   // (the resting level follows BIAS too: a preset that moved only BIAS started off-centre: a loud thump)
     // per-block constants of the per-sample core (set at the top of process())
     bool  m_blockCore = true;   // the AVX block core (0 = the per-sample reference)
     bool  m_adaa = true;        // antiderivative anti-aliasing on the preamp stages (on top of oversampling)
@@ -248,7 +266,7 @@ private:
     float  buzz = 0.0f;          // BUZZ: rectifier ripple at twice the mains leaking to the output (more when the supply sags, more with a tube rectifier)
     float  noiseFloor = 0.0f;    // FLOOR: the power amp's own hiss, independent of GAIN
     int    mains = 0;            // MAINS: 0 = 60 Hz, 1 = 50 Hz (HUM, BUZZ, RIPPLE)
-    uint32_t m_rng = 0x9E3779B9u; float m_pk[3] = {0, 0, 0}, m_brown = 0, m_brA = 0.99f, m_wPrev = 0, m_buzzPh = 0, m_buzzW = 0, m_flLp = 0, m_flA = 0.5f;
+    uint32_t m_rng = 0x9E3779B9u; float m_pk[3] = {0, 0, 0}, m_brown = 0, m_brA = 0.99f, m_wPrev = 0, m_pinkPrev = 0, m_buzzPh = 0, m_buzzW = 0, m_flLp = 0, m_flA = 0.5f;
     float  m_humG = 0, m_hissG = 0;   // HUM, HISS as gains (from their dB knobs, in prepare)
     float  noiseW(); float hissSample();
     float  piBalance   = 0.2f;      // PI MISMATCH: the phase inverter's two halves unequal (even harmonics)
@@ -487,4 +505,5 @@ private:
     long long m_silentFrames = 0;
     FxUiHost m_ui;
     std::vector<UIParam> m_uiTable;   // uiParams() snapshot, same order as the screen's table
+    const TriodeCurve* m_tc = nullptr; float triBp = 250.0f, triRp = 100.0f, triRk = 1.5f;   // the preamp triode's operating point (preset keys tri_bplus V, tri_rp k, tri_rk k)
 };

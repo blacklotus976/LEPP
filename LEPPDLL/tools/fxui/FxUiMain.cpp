@@ -34,6 +34,8 @@
 
 fxui::Shared* fxuiOpenShared(const char* name);
 bool fxuiParentAlive(unsigned long pid);
+bool fxuiOpenManual();   // FxUiShm.cpp: the HTML manual in its own window (false: none found)
+static const bool gManualDry = [] { if (const char* d = std::getenv("LEPP_FXUI_MANUAL_DRY")) if (*d == '1') fxuiOpenManual(); return true; }();   // tests: the help button's path, nothing opened
 
 namespace {
 
@@ -46,6 +48,7 @@ float gLocal[fxui::kMaxParams];          // value shown while the user drags
 int   gActive = -1;                      // param being dragged
 float gDragAccum = 0.f;
 int   gHot = -1;                         // hovered param (tooltip)
+bool  gCtrlView = false; float gViewZoom = 1.0f;   // the view: Ctrl held (nothing takes a click), the zoom
 bool  gUiHot = false;                    // hovering a UI-only control (the LIGHTS lever): not a param, but the pedal is not grabbed
 
 // ── Colours ──────────────────────────────────────────────────────────────────
@@ -74,18 +77,48 @@ int findParam(const char* name) {
 // The screen's font is a distance field (FONT_SDF): every letter is sharp at any size and any zoom (the window scales the whole
 // canvas, the large views magnify it 2x and more; a plain bitmap atlas went soft and grey there). Drawn through a small shader.
 Shader gSdf{}; bool gSdfOn = false;
+// (2026-12-04) small text (under 30 px on screen) is drawn with a font RASTERISED AT THAT PIXEL SIZE (hinted, like the system's own text)
+// and placed on whole pixels: the distance field made thin, soft letters there. Each size is made once (a few ms) and kept.
+std::vector<int> gGlyphSet;
+Font pixelFont(int px) {
+    static std::map<int, Font> cache; static bool failed = false;
+    auto it = cache.find(px); if (it != cache.end()) return it->second;
+    Font f{}; if (!failed && !gGlyphSet.empty()) { f = LoadFontEx("C:/Windows/Fonts/segoeuib.ttf", px, gGlyphSet.data(), (int)gGlyphSet.size()); if (f.texture.id == 0) failed = true; else SetTextureFilter(f.texture, TEXTURE_FILTER_BILINEAR); }
+    cache[px] = f; return f;
+}
 void fontDraw(Font f, const char* s, Vector2 p, float size, float spacing, Color c) {
+    if (f.texture.id == gFont.texture.id && gCam.zoom > 0.f) {
+        const float spx = size * gCam.zoom;
+        if (spx >= 5.f && spx < 30.f) {
+            const Font pf = pixelFont((int)std::lround(spx));
+            if (pf.texture.id) {
+                const Vector2 sp = GetWorldToScreen2D(p, gCam), snapped{ std::round(sp.x), std::round(sp.y) };
+                DrawTextEx(pf, s, GetScreenToWorld2D(snapped, gCam), size, spacing, c);
+                return;
+            }
+        }
+    }
     const bool sdf = gSdfOn && f.texture.id == gFont.texture.id;
     if (sdf) BeginShaderMode(gSdf);
     DrawTextEx(f, s, p, size, spacing, c);
     if (sdf) EndShaderMode();
 }
 void text(const char* s, float x, float y, float size, Color c, int align = 0 /*-1 left 0 centre 1 right*/) {
+    if (gCam.zoom > 0.f && size * gCam.zoom < 9.f) { const float grow = 9.f / gCam.zoom - size; y -= grow * 0.5f; size += grow; }   // never under 9 px on screen: readable on a small window too
     const Vector2 m = MeasureTextEx(gFont, s, size, size * 0.06f);
     float px = align < 0 ? x : align > 0 ? x - m.x : x - m.x * 0.5f;
     fontDraw(gFont, s, Vector2{ px, y }, size, size * 0.06f, c);
 }
 
+// (22) a name too long for its row SLIDES: it runs through the row a letter at a time (a pause at the start), so every name can be read
+void slideText(const char* s, float x, float y, float size, Color c, float maxW) {
+    if (maxW <= 0 || MeasureTextEx(gFont, s, size, size * 0.06f).x <= maxW) { text(s, x, y, size, c, -1); return; }
+    const std::string loop = std::string(s) + "     " + s; const size_t len = std::strlen(s) + 5;
+    const double t = GetTime() * 4.0; const size_t step = (size_t)std::fmod(t, (double)len + 8.0);   // 8 steps of pause at the start
+    std::string w = loop.substr(step > 8 ? step - 8 : 0);
+    while (w.size() > 1 && MeasureTextEx(gFont, w.c_str(), size, size * 0.06f).x > maxW) w.pop_back();
+    text(w.c_str(), x, y, size, c, -1);
+}
 // a control's name under it: at most `maxW` wide (0 = any), the type shrinking to fit so neighbours never meet
 float gLabelW = 0.f;
 void label(const char* s, float x, float y, float size, Color c) {
@@ -114,8 +147,8 @@ std::string fmtValue(const fxui::Param& p, float v) {
 // ── Input helpers (design-canvas coordinates) ───────────────────────────────
 bool gNoInput = false;                 // a pedal being dragged is drawn, never clicked
 Rectangle gDeckShield{};  bool gDrawingDeck = false;   // the open MIDI drawer covers what is under it
-bool hit(Rectangle r) { return !gNoInput && CheckCollisionPointRec(gMouse, r) && (gDrawingDeck || !CheckCollisionPointRec(gMouse, gDeckShield)); }
-bool hitCircle(Vector2 c, float r) { return !gNoInput && CheckCollisionPointCircle(gMouse, c, r); }
+bool hit(Rectangle r) { return !gNoInput && !gCtrlView && CheckCollisionPointRec(gMouse, r) && (gDrawingDeck || !CheckCollisionPointRec(gMouse, gDeckShield)); }
+bool hitCircle(Vector2 c, float r) { return !gNoInput && !gCtrlView && CheckCollisionPointCircle(gMouse, c, r); }
 
 // Vertical drag / wheel / right-click on a continuous control. Returns true if it moved.
 void continuousInput(int i, bool hovered, float pixelsForFullRange) {
@@ -145,6 +178,15 @@ bool inertNow(int i) {
         { "dist_midf", "dist_mid", 0.0f, false }, { "mic2_", "mic2_mode", 0.0f, true }, { "mic_align", "mic2_mode", 0.0f, false },
         { "ir_blend", "cab_mode", 0.0f, false }, { "ir_mix", "cab_mode", 0.0f, false }, { "gate_release", "noise_gate", 0.0f, false }, { "gate_hold", "noise_gate", 0.0f, false } };
     const std::string n = g->params[i].name;
+    {   // a SECTION LEVER that is OFF greys every knob of its section (the engine holds them at the plain amp's values)
+        static const char* const noise[] = { "hum", "mains", "hiss", "hiss_color", "buzz", "noise_floor" };
+        const char* lever = nullptr;
+        for (const char* q : noise) if (n == q) lever = "sec_noise";
+        if (!lever && n.rfind("sec_", 0) != 0) { const std::string gr = g->params[i].group;
+            lever = gr == "PREAMP+" ? "sec_feel" : gr == "SUPPLY" ? "sec_supply" : gr == "OUTPUT" ? "sec_output" : gr == "VOICING" ? "sec_voicing" : gr == "STAGES" ? "sec_stages"
+                  : gr == "GUITAR" ? "sec_guitar" : gr == "STACK PARTS" ? "sec_stack" : gr == "CAB+" ? "sec_cabplus" : nullptr; }
+        if (lever) { const int j = findParam(lever); if (j >= 0 && valueOf(j) < 0.5f) return true; }
+    }
     for (const auto& r : rules) {
         if (r.prefix ? n.rfind(r.knob, 0) != 0 || n == "mic2_mode" : n != r.knob) continue;
         const int j = findParam(r.by); if (j < 0) return false;
@@ -187,7 +229,19 @@ void cylinder3D(Vector2 c, float r, float h, Color body, int ridges) {
     DrawRing(c, r - 1.2f, r, 10, 120, 24, Fade(BLACK, 0.45f));    // and is in shade opposite
 }
 // (20) a SUPER's lock on a control: a blue arc = the range it is held in, a red ring = locked (a real amp knob drives it)
+// a control that is not heard right now (inertNow): dimmed with a panel of ITS OWN cell's width (gLabelW), never wider: the old disc
+// (r + 13) covered the neighbour's knob and name
+void dimCell(Vector2 c, float r, float above, float below, Color plate) {
+    const float w = gLabelW > 0.f ? std::min(gLabelW, 2.f * r + 36.f) : 2.f * r + 24.f;
+    DrawRectangleRounded(Rectangle{ c.x - w * 0.5f, c.y - r - above, w, 2.f * r + above + below }, 0.35f, 8, Color{ plate.r, plate.g, plate.b, 150 });
+}
+bool inertNow(int i);
+// test hook LEPP_FXUI_RECTS=<file>: while a pedal is open large, every control's place on the screenshot is written down (the manual's
+// numbered pictures are made from it). kind: k knob/selector/toggle, f footswitch, b button.
+struct CtlMark { int i; char kind; float x, y, r; }; std::vector<CtlMark> gCtlLog; bool gCtlLogOn = false;
+void ctlMark(int i, char kind, Vector2 c, float r) { if (!gCtlLogOn) return; const Vector2 s = GetWorldToScreen2D(c, gCam); gCtlLog.push_back({ i, kind, s.x, s.y, r * gCam.zoom }); }
 void lockMark(int i, Vector2 c, float r) {
+    ctlMark(i, 'k', c, r);
     if (i < 0 || i >= g->paramCount || g->lockKind[i] == 0) return;
     const fxui::Param& p = g->params[i];
     if (g->lockKind[i] == 2) { DrawRing(c, r + 1, r + 4, 0, 360, 48, rgb(230, 90, 60, 200)); return; }
@@ -206,7 +260,7 @@ void knob3D(int i, Vector2 c, float r, Color plate) {
     for (int k = 0; k <= 10; ++k) {   // the printed scale on the panel
         const float a = (135.f + 27.f * k) * DEG2RAD; const Vector2 d{ std::cos(a), std::sin(a) };
         DrawLineEx(Vector2{ c.x + d.x * tick0, c.y + d.y * tick0 }, Vector2{ c.x + d.x * (tick1 + (k % 5 ? 0 : 2)), c.y + d.y * (tick1 + (k % 5 ? 0 : 2)) }, k % 5 ? 1.f : 1.8f, ink);
-        if (gKnobNumbers && k % 2 == 0) { char b[4]; sprintf_s(b, "%d", k); text(b, c.x + d.x * (r + 17), c.y + d.y * (r + 17) - 5, 10, ink); }
+        if (gKnobNumbers && k % 2 == 0 && !((k == 2 || k == 8) && gLabelW > 0.f && gLabelW < 84.f)) { char b[4]; sprintf_s(b, "%d", k); text(b, c.x + d.x * (r + 17), c.y + d.y * (r + 17) - 5, 10, ink); }   // (narrow cells: the side marks 2 and 8 would meet the neighbour's)
     }
     const float h = std::max(2.f, r * 0.22f);   // the skirt's height
     cylinder3D(c, r, h, rgb(34, 34, 37), 0);
@@ -224,7 +278,7 @@ void knob3D(int i, Vector2 c, float r, Color plate) {
     DrawCircleGradient(Vector2{ cc.x - r * 0.2f, cc.y - r * 0.24f }, r * 0.26f, rgb(255, 255, 255, 70), rgb(255, 255, 255, 0));   // specular
     if (gActive == i || gHot == i) DrawRing(c, r + 1.f, r + 2.2f, 0, 360, 40, Fade(rgb(255, 210, 120), 0.6f));
     label(p.label, c.x, c.y + r + (gKnobNumbers ? 20.f : 10.f), 12, ink);
-    if (inertNow(i)) DrawCircleV(Vector2{ c.x, c.y + 2 }, r + (gKnobNumbers ? 13 : 8), Color{ plate.r, plate.g, plate.b, 150 });
+    if (inertNow(i)) dimCell(c, r, gKnobNumbers ? 16.f : 6.f, gKnobNumbers ? 30.f : 18.f, plate);
 }
 void toggle3D(int i, Vector2 c, Color plate) {   // a chrome bat-handle toggle on a hex nut, and the jewel lamp
     const bool on = valueOf(i) >= 0.5f;
@@ -282,7 +336,7 @@ void knob(int i, Vector2 c, float r, Color plate, bool numbers = true) {
     DrawLineEx(Vector2{ c.x + std::cos(a) * r * 0.25f, c.y + std::sin(a) * r * 0.25f }, tip, 3.f, rgb(240, 236, 220));
     DrawCircleV(Vector2{ c.x - r * 0.25f, c.y - r * 0.3f }, r * 0.18f, rgb(255, 255, 255, 40)); // specular
     label(p.label, c.x, c.y + r + 20, 12, ink);
-    if (inertNow(i)) DrawCircleV(c, r + 11, Color{ plate.r, plate.g, plate.b, 150 });   // dimmed: not heard right now (see inertNow)
+    if (inertNow(i)) dimCell(c, r, 16.f, 30.f, plate);   // dimmed: not heard right now (see inertNow)
 }
 
 // Chrome bat-handle toggle + red jewel lamp (faceplate).
@@ -565,7 +619,7 @@ void screw(Vector2 c) {
 }
 
 // ── The amp ──────────────────────────────────────────────────────────────────
-constexpr float AW = 1900, AH = 1560;   // the pedal menu on the left, the rate unit and the head on top, the board and the cabinet below
+float AW = 1900, AH = 1560;   // (2026-12-04) the amp canvas grows with the window: at least 1900 x 1560, the rest of the window's shape added (more board, more room)   // the pedal menu on the left, the rate unit and the head on top, the board and the cabinet below
 
 // A pattern for each pedal's body, made once (192 x 288, white with alpha) and cached; drawn tinted over the body colour
 // (black on a light body, a lighter shade on a dark one). Twelve families of fractals, handed out down the pedal list so
@@ -833,6 +887,8 @@ void controlDraw(int i, Vector2 c, Color plate, float r) {
         case fxui::Kind::Selector: selector(i, c, r * 0.75f, plate); break;
         default:                   knob(i, c, r, plate); break;
     }
+    if ((fxui::Kind)g->params[i].kind != fxui::Kind::Knob && inertNow(i))   // a switch or selector in a section that is OFF: greyed like the knobs
+        dimCell(c, r * 0.9f, 4.f, 22.f, plate);
     if (g->lockKind[i] == 2 && (fxui::Kind)g->params[i].kind != fxui::Kind::Knob) {   // a locked switch / selector: a red frame and a tag
         const Rectangle fr{ c.x - r * 2.1f, c.y - r * 0.95f, r * 4.2f, r * 1.9f };
         DrawRectangleRoundedLinesEx(fr, 0.3f, 6, 2.f, rgb(230, 90, 60, 220));
@@ -1373,6 +1429,7 @@ void drawPedal(const Unit& u, Rectangle r, Color body, bool tuner = false, const
             DrawRectangleRec(lcd, rgb(40, 8, 6)); char t[32]; std::snprintf(t, sizeof t, "%4.0f  x%.2f", rv, g->rpmNow); text(t, lcd.x + lcd.width * 0.5f, lcd.y + 3, 10, rgb(255, 140, 70)); }
         if (thr >= 0) {   // the GAS pedal: a ribbed plate that sinks while held
             const bool now = valueOf(thr) >= 0.5f;
+            ctlMark(thr, 'b', Vector2{ win.x + win.width * 0.825f, win.y + win.height * 0.5f }, win.width * 0.14f);
             const Rectangle pad{ win.x + win.width * 0.70f, win.y + 12, win.width * 0.25f, win.height - 24 };
             const bool hot = hit(pad), held = (hot && IsMouseButtonDown(MOUSE_BUTTON_LEFT)) || (!gNoInput && IsKeyDown(KEY_G)); if (hot) gUiHot = true;
             const float sink = (held || now) ? 4.f : 0.f; const Rectangle pp{ pad.x + sink * 0.5f, pad.y + sink, pad.width - sink, pad.height - sink };
@@ -1388,7 +1445,7 @@ void drawPedal(const Unit& u, Rectangle r, Color body, bool tuner = false, const
             text("LINK", r.x + r.width * 0.5f, knobTop, 9, rgb(240, 210, 200)); knobTop += 13;
             const float bw = (W - 16) / 3.f;
             for (int j = 0; j < 3; ++j) { if (lk[j] < 0) continue;
-                const Rectangle bt{ r.x + 8 + j * (bw + 8), knobTop, bw, 24 }; const bool on2 = valueOf(lk[j]) >= 0.5f, hot = hit(bt); if (hot) gUiHot = true;
+                const Rectangle bt{ r.x + 8 + j * (bw + 8), knobTop, bw, 24 }; ctlMark(lk[j], 'b', Vector2{ bt.x + bt.width * 0.5f, bt.y + 12 }, bw * 0.5f); const bool on2 = valueOf(lk[j]) >= 0.5f, hot = hit(bt); if (hot) gUiHot = true;
                 DrawRectangleRounded(bt, 0.3f, 6, on2 ? rgb(60, 20, 18) : rgb(34, 30, 30)); DrawRectangleRoundedLinesEx(bt, 0.3f, 6, 1.f, hot ? rgb(255, 200, 160) : rgb(120, 90, 84));
                 DrawCircleV(Vector2{ bt.x + 10, bt.y + 12 }, 4, on2 ? rgb(255, 70, 40) : rgb(70, 30, 26));
                 text(lkLab[j], bt.x + bt.width * 0.5f + 5, bt.y + 6, 10, on2 ? rgb(255, 225, 210) : rgb(150, 130, 126));
@@ -1484,6 +1541,7 @@ void drawPedal(const Unit& u, Rectangle r, Color body, bool tuner = false, const
     if (on) DrawCircleGradient(Vector2{ led.x, led.y }, 11, rgb(255, 30, 20, 120), rgb(255, 0, 0, 0));
     DrawCircleV(led, 4.f, on ? rgb(255, 50, 30) : rgb(70, 10, 10));
     const Vector2 fs{ r.x + r.width * 0.5f + 6, r.y + r.height - 20 };
+    ctlMark(toggle >= 0 ? toggle : (isOd ? u.params[0] : -1), 'f', fs, 13.f);
     stompSwitch(fs, 1.f, body, hitCircle(fs, 13), hitCircle(fs, 13) && IsMouseButtonDown(MOUSE_BUTTON_LEFT));
     if (hitCircle(fs, 13) && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
         if (toggle >= 0) send(toggle, on ? 0.f : 1.f);
@@ -1548,10 +1606,18 @@ void drawPresets(float W, float Hh) {
     // the list
     float y = p.y + 118;
     if (g->ampPresetCount == 0) text("No presets yet.", p.x + 20, y + 6, 14, rgb(130, 132, 140), -1);
-    for (int k = 0; k < g->ampPresetCount && y < p.y + p.height - 70; ++k, y += 34) {
+    // (22) the list scrolls (the wheel) through ALL the presets; the engine sends the window of names around what is shown
+    static int top = 0; static int asked = -1;
+    const int rows = std::max(1, (int)((p.y + p.height - 70 - y) / 34));
+    if (hit(p)) { const float wh = GetMouseWheelMove(); if (wh > 0) --top; else if (wh < 0) ++top; }
+    top = std::clamp(top, 0, std::max(0, g->ampPresetCount - rows));
+    {   const int want = std::clamp(top - fxui::kPage / 4, 0, std::max(0, g->ampPresetCount - fxui::kPage));
+        if ((top < g->presetOffset || top + rows > g->presetOffset + fxui::kPage) && asked != want) { asked = want; pushCmd(fxui::AmpListPage, 4, want); } }
+    for (int k = top; k < g->ampPresetCount && k < top + rows; ++k, y += 34) {
         const Rectangle row{ p.x + 14, y, p.width - 28, 30 };
         if (hit(row)) DrawRectangleRounded(row, 0.2f, 6, rgb(38, 40, 46));
-        text(g->presetList[k], row.x + 8, row.y + 7, 15, rgb(225, 225, 230), -1);
+        const int w = k - g->presetOffset; const char* nm = w >= 0 && w < fxui::kPage ? g->presetList[w] : "...";
+        slideText(nm, row.x + 8, row.y + 7, 15, rgb(225, 225, 230), row.width - 210);
         if (pillButton(Rectangle{ row.x + row.width - 190, row.y + 2, 90, 26 }, "LOAD", false, rgb(120, 200, 255))) pushCmd(fxui::AmpPresetLoad, k);
         if (pillButton(Rectangle{ row.x + row.width - 94, row.y + 2, 90, 26 }, "DELETE", false, rgb(230, 90, 80))) pushCmd(fxui::AmpPresetDelete, k);
     }
@@ -1560,6 +1626,27 @@ void drawPresets(float W, float Hh) {
 }
 
 #include "FxUiGuide.inl"
+#include "FxUiHelp.inl"
+// the help line of the control the mouse rests on (0.35 s), in a box beside it, over everything
+void drawHelp(float W, float H) {
+    static int last = -1; static double since = 0.0;
+    int i = gHot;
+    if (const char* e = std::getenv("LEPP_FXUI_HELP")) { i = findParam(e); if (i >= 0) { last = i; since = -10.0; gMouse = Vector2{ W * 0.3f, H * 0.12f }; } }   // test hook (screenshots)
+    if (i != last) { last = i; since = GetTime(); }
+    if (i < 0 || i >= g->paramCount || GetTime() - since < 0.35 || IsMouseButtonDown(MOUSE_BUTTON_LEFT)) return;
+    const char* t = helpFor(g->params[i].name); if (!t) return;
+    const float fs = std::max(14.f, 13.f / std::max(0.2f, gCam.zoom) * 0.75f), maxW = 420.f; std::vector<std::string> lines; std::string cur, word; const std::string all = t;
+    const auto width = [&](const std::string& q) { return MeasureTextEx(gFont, q.c_str(), fs, fs * 0.06f).x; };
+    for (size_t k = 0; k <= all.size(); ++k) { const char ch = k < all.size() ? all[k] : ' ';
+        if (ch == ' ') { const std::string tryL = cur.empty() ? word : cur + " " + word; if (width(tryL) > maxW && !cur.empty()) { lines.push_back(cur); cur = word; } else cur = tryL; word.clear(); } else word += ch; }
+    if (!cur.empty()) lines.push_back(cur);
+    float w = 0; for (const auto& l : lines) w = std::max(w, width(l));
+    const float lh = fs * 1.25f, bw = w + 24, bh = lh * lines.size() + 16;
+    float x = gMouse.x + 18, y = gMouse.y + 22; if (x + bw > W - 8) x = gMouse.x - 18 - bw; if (y + bh > H - 8) y = gMouse.y - 12 - bh;
+    DrawRectangleRounded(Rectangle{ x + 3, y + 4, bw, bh }, 0.12f, 6, rgb(0, 0, 0, 140));
+    DrawRectangleRounded(Rectangle{ x, y, bw, bh }, 0.12f, 6, rgb(24, 26, 32, 245)); DrawRectangleRoundedLinesEx(Rectangle{ x, y, bw, bh }, 0.12f, 6, 1.5f, rgb(255, 200, 90));
+    for (size_t k = 0; k < lines.size(); ++k) text(lines[k].c_str(), x + 12, y + 8 + lh * k, fs, k == 0 ? rgb(255, 225, 160) : rgb(230, 230, 236), -1);
+}
 
 // ── The rate unit: a vintage digital box at the top right ─────────────────────
 // Left screen: the control panel. IN / OUT (the module's rate, the last block), then every pedal that is ON with the rate it
@@ -1808,26 +1895,37 @@ void drawRateUnit(Rectangle u) {
 //      ALL     whole presets: everything loaded (amp, cabinet, every pedal, the order, the rates, the SUPERs on). A start: nothing is locked.
 //      PEDALS  one pedal each ("DRUMS - name"): applied to that pedal only (put on the board if it is not), nothing else changes.
 //      AMP / CAB   the head / the cabinet only.
-//      SUPER   the real amps and cabinets ("Inspired by ..."): applied, they hold the head / cabinet inside the ranges their fits found.
-//              OK on the one that is on: REAPPLY (back to its start) or UNLOCK (every knob free, the sound kept).
+//      DELETED the presets deleted in the last 30 days (newest first, the days left on the right): OK brings one back to its list.
+//              (This slot was SUPER presets until 2026-12-08: docs/deprecated/SUPER_presets.md.)
 //      SR      the rate unit's choices.    TUNE  the fitter's home (later).
 //    Row 0 of ALL / PEDALS / AMP / CAB / SR is FREEZE: store what is loaded now as a preset (PEDALS first asks which pedal). Every
 //    preset is an .ini file. The red button deletes the selected preset after a confirm (CANCEL chosen first).
 void drawTonePresets(Rectangle u) {
     enum { TAll, TPed, TAmp, TCab, TSuper, TSr, TTune, NTabs };
-    static const char* const tabName[NTabs] = { "ALL", "PEDALS", "AMP", "CAB", "SUPER", "SR", "TUNE" };
+    static const char* const tabName[NTabs] = { "ALL", "PEDALS", "AMP", "CAB", "DELETED", "SR", "TUNE" };
     static const int partOf[NTabs] = { 4, 2, 0, 1, -1, 3, -1 };            // the engine's part for each list tab
     static const char* const freezeWhat[NTabs] = { "EVERYTHING LOADED", "ONE PEDAL", "THE AMP", "THE CABINET", "", "THE RATES", "" };
     static int tab = TAll, sel[NTabs] = {}, top[NTabs] = {};
     static int mode = 0;            // 0 browse, 1 confirm a delete, 2 type a name, 3 choose the pedal to freeze, 4 a SUPER that is on: REAPPLY / UNLOCK
     static int choice = 0;          // the confirm: 0 CANCEL (first), 1 CONFIRM; mode 4: 0 REAPPLY, 1 UNLOCK, 2 CANCEL
     static int freezeTab = TAll, freezePos = 0, pedSel = 0; static char name[40] = "";
+    static bool pendOk = false; static int pendTab = -1, pendChoice = -1;   // the mouse on the screen (last frame): a row clicked twice = OK, a tab, a choice box
     if (const char* e = std::getenv("LEPP_FXUI_TONETAB")) { static bool once = false; if (!once) { once = true; tab = std::clamp(std::atoi(e), 0, NTabs - 1); } }   // test hook
     const bool listTab = partOf[tab] >= 0;
     const auto presetsOf = [&](int t) { return partOf[t] == 4 ? g->ampPresetCount : g->partCount[partOf[t]]; };
-    const auto presetName = [&](int t, int i) -> const char* { return partOf[t] == 4 ? g->presetList[i] : g->partList[partOf[t]][i]; };
+    // (22) the lists are PAGED: the engine sends a window of kPage names (from its offset); a row outside it reads "..." until the
+    // window the UI asks for (around what it shows) arrives. Counts are of ALL the presets, so a list can be any length.
+    const auto presetName = [&](int t, int i) -> const char* {
+        const int off = partOf[t] == 4 ? g->presetOffset : g->partOffset[partOf[t]], k = i - off;
+        if (k < 0 || k >= fxui::kPage) return "...";
+        return partOf[t] == 4 ? g->presetList[k] : g->partList[partOf[t]][k]; };
+    const auto wantPage = [&](int t, int around) {   // ask for the window around row 'around' (once per change)
+        static int asked[6] = { -1, -1, -1, -1, -1, -1 }; const int pt = partOf[t]; if (pt < 0) return;
+        const int want = std::clamp(around - fxui::kPage / 2, 0, std::max(0, presetsOf(t) - fxui::kPage));
+        const int have = pt == 4 ? g->presetOffset : g->partOffset[pt];
+        if (want != have && std::abs(around - (have + fxui::kPage / 2)) > fxui::kPage / 4 && asked[pt] != want) { asked[pt] = want; pushCmd(fxui::AmpListPage, pt, want); } };
     // SUPER rows: the amps, the cabinets, then (while an amp SUPER is on) its real knobs
-    const int nAmpS = g->superCount, nCabS = g->cabSuperCount, superKnobs = g->superActive >= 0 ? g->superKnobCount : 0;
+    const int nAmpS = g->superCount, nCabS = 0, superKnobs = 0;   // (the DELETED tab: the engine's bin list in the old SUPER slots)
     const int superRows = nAmpS + nCabS;
     // the pedals that can be frozen: on the board, not the amp, not the tuner (chain positions)
     std::vector<int> peds; for (int k = 0; k < g->chainCount && k < fxui::kMaxChain; ++k) if (g->boardOn[k] && std::strcmp(g->chainKey[k], "amp") != 0 && std::strcmp(g->chainKey[k], "tuner") != 0) peds.push_back(k);
@@ -1874,20 +1972,25 @@ void drawTonePresets(Rectangle u) {
         text(lab, c.x, c.y + r + 4, 10, rgb(130, 160, 220));
         return hot && IsMouseButtonPressed(MOUSE_BUTTON_LEFT); };
     // test hook: LEPP_FXUI_TONEKEYS = "r,d,ok,..." presses the unit's buttons, one every 10 frames (u d l r ok can)
-    bool tU = false, tD = false, tL = false, tR = false, tOk = false, tCan = false;
+    bool tU = false, tD = false, tL = false, tR = false, tOk = false, tCan = false, tDel = false;
     if (const char* e = std::getenv("LEPP_FXUI_TONEKEYS")) {
         static std::vector<std::string> script; static bool parsed = false; static int fr = 0;
         if (!parsed) { parsed = true; std::string t; for (const char* q = e;; ++q) { if (*q == ',' || !*q) { if (!t.empty()) script.push_back(t); t.clear(); if (!*q) break; } else t += *q; } }
-        if (++fr >= 20 && fr % 10 == 0 && (size_t)(fr / 10 - 2) < script.size()) { const std::string& k = script[(size_t)(fr / 10 - 2)]; tU = k == "u"; tD = k == "d"; tL = k == "l"; tR = k == "r"; tOk = k == "ok"; tCan = k == "can"; }
+        if (++fr >= 20 && fr % 10 == 0 && (size_t)(fr / 10 - 2) < script.size()) { const std::string& k = script[(size_t)(fr / 10 - 2)]; tU = k == "u"; tD = k == "d"; tL = k == "l"; tR = k == "r"; tOk = k == "ok"; tCan = k == "can"; tDel = k == "del"; }
     }
-    const bool del = roundBtn(Vector2{ u.x + u.width * 0.5f - 18, cy + 8 }, 13, "DELETE", rgb(200, 40, 36)) || (keys && mode == 0 && IsKeyPressed(KEY_DELETE));
+    const bool del = roundBtn(Vector2{ u.x + u.width * 0.5f - 18, cy + 8 }, 13, "DELETE", rgb(200, 40, 36)) || (keys && mode == 0 && IsKeyPressed(KEY_DELETE)) || tDel;
     const bool can = roundBtn(Vector2{ u.x + u.width - 118, cy + 6 }, 20, "CANCEL", rgb(70, 80, 110)) || (keys && IsKeyPressed(KEY_ESCAPE)) || (keys && mode != 2 && IsKeyPressed(KEY_BACKSPACE)) || tCan;
-    const bool ok = roundBtn(Vector2{ u.x + u.width - 58, cy - 6 }, 22, "OK", rgb(40, 130, 210)) || (keys && (IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_KP_ENTER))) || tOk;
+    const bool ok = roundBtn(Vector2{ u.x + u.width - 58, cy - 6 }, 22, "OK", rgb(40, 130, 210)) || (keys && (IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_KP_ENTER))) || tOk || pendOk;
+    pendOk = false;
+    if (pendTab >= 0 && mode == 0) { tab = pendTab; } pendTab = -1;
+    if (pendChoice >= 0 && (mode == 1 || mode == 4)) choice = pendChoice; pendChoice = -1;
+    if (hov && mode == 0) { const float wh = GetMouseWheelMove(); if (wh > 0) up = true; else if (wh < 0) dn = true; }   // the wheel moves the selection
     up = up || tU; dn = dn || tD; lf = lf || tL; rt = rt || tR;
 
     // ── what the buttons do ──
     const int n = count(tab);
     sel[tab] = std::clamp(sel[tab], 0, std::max(0, n - 1));
+    if (listTab) wantPage(tab, sel[tab] - 1);
     const bool onKnob = tab == TSuper && sel[TSuper] >= superRows;   // an amp SUPER's real knob: < > turn it
     const auto startName = [&](const char* base) {   // a name not taken yet: "AMP 3"
         const int have = presetsOf(freezeTab);
@@ -1904,9 +2007,7 @@ void drawTonePresets(Rectangle u) {
         const float step = IsKeyDown(KEY_LEFT_SHIFT) ? 0.1f : 0.5f;
         pushCmd(fxui::AmpSuperKnob, k, 0, std::clamp(g->superKnobVal[k] + (rt ? step : -step), 0.f, 10.f));
     } else if (mode == 0 && tab == TSuper && ok && !onKnob && superRows > 0) {
-        const int r = sel[TSuper]; const bool cab = r >= nAmpS; const int idx = cab ? r - nAmpS : r;
-        if ((cab ? g->cabSuperActive : g->superActive) == idx) { mode = 4; choice = 0; }    // the one on: REAPPLY or UNLOCK
-        else pushCmd(fxui::AmpSuperLoad, idx, cab ? 1 : 0);
+        pushCmd(fxui::AmpSuperLoad, sel[TSuper], 2);   // DELETED: bring it back
     } else if (mode == 0) {
         if (lf) { tab = (tab + NTabs - 1) % NTabs; }
         else if (rt) { tab = (tab + 1) % NTabs; }
@@ -1957,12 +2058,13 @@ void drawTonePresets(Rectangle u) {
         for (int t = 0; t < NTabs; ++t) {
             const float tw = MeasureTextEx(gFont, tabName[t], 10, 0.6f).x;
             if (t == tab) DrawRectangleRec(Rectangle{ x - 3, L.y + 2, tw + 6, 14 }, ink);
+            { const Rectangle tr{ x - 4, L.y + 1, tw + 8, 16 }; if (hit(tr)) { gUiHot = true; if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) pendTab = t; } }
             text(tabName[t], x, L.y + 3, 10, t == tab ? lcd : dim, -1);
             x += tw + gap;
         }
         DrawLineEx(Vector2{ L.x + 2, L.y + 18 }, Vector2{ L.x + L.width - 2, L.y + 18 }, 1.f, dim); }
     // what is on now: the SUPER amp and cabinet (always shown, every tab)
-    {   char t[96];
+    if (false) {   char t[96];   // (SUPER deprecated: no "Inspired by" amp / cabinet line)
         std::snprintf(t, sizeof t, "AMP  %s%s", g->superActive >= 0 && g->superActive < nAmpS ? "Inspired by " : "", g->superActive >= 0 && g->superActive < nAmpS ? g->superList[g->superActive] : "custom (free)");
         text(t, L.x + 6, L.y + 21, 9, g->superActive >= 0 ? good : dim, -1);
         std::snprintf(t, sizeof t, "CAB  %s%s", g->cabSuperActive >= 0 && g->cabSuperActive < nCabS ? "Inspired by " : "", g->cabSuperActive >= 0 && g->cabSuperActive < nCabS ? g->cabSuperList[g->cabSuperActive] : "custom (free)");
@@ -1973,16 +2075,20 @@ void drawTonePresets(Rectangle u) {
     const auto scrollRows = [&](int nn, int& sl, int& tp, const std::function<void(int, float, bool)>& row) {
         if (sl < tp) tp = sl; if (sl >= tp + vis) tp = sl - vis + 1;
         for (int i = tp; i < std::min(nn, tp + vis); ++i) { const float y = bodyY + (i - tp) * rowH; const bool on = i == sl;
-            if (on) DrawRectangleRec(Rectangle{ L.x + 2, y - 1, L.width - 4, rowH }, ink); row(i, y, on); }
+            if (on) DrawRectangleRec(Rectangle{ L.x + 2, y - 1, L.width - 4, rowH }, ink);
+            { const Rectangle rr{ L.x + 2, y - 1, L.width - 4, rowH }; if (hit(rr)) { gUiHot = true; if (!on) DrawRectangleLinesEx(rr, 1, Fade(ink, 0.5f));
+                  if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) { if (on) pendOk = true; else sl = i; } } }   // click: choose; click the chosen one: OK
+            row(i, y, on); }
         if (nn > vis) { const float h = bodyH * vis / nn, y0 = bodyY + bodyH * tp / nn; DrawRectangleRec(Rectangle{ L.x + L.width - 3, y0, 2, h }, dim); } };
     if (mode == 1) {
         char q[80]; std::snprintf(q, sizeof q, "DELETE \"%s\" ?", sel[tab] > 0 ? presetName(tab, sel[tab] - 1) : "");
         text(q, L.x + L.width * 0.5f, bodyY + 6, 12, warn);
-        text("it cannot be undone", L.x + L.width * 0.5f, bodyY + 22, 10, dim);
+        text("kept 30 days in DELETED", L.x + L.width * 0.5f, bodyY + 22, 10, dim);
         for (int k = 0; k < 2; ++k) {
             const Rectangle b{ L.x + L.width * (k ? 0.56f : 0.14f), bodyY + 42, L.width * 0.3f, 18 };
             if (choice == k) DrawRectangleRec(b, k ? warn : ink); else DrawRectangleLinesEx(b, 1, dim);
             text(k ? "CONFIRM" : "CANCEL", b.x + b.width * 0.5f, b.y + 3, 11, choice == k ? lcd : ink);
+            if (hit(b)) { gUiHot = true; if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) { pendChoice = k; pendOk = true; } }
         }
     } else if (mode == 2) {
         char q[80];
@@ -2008,18 +2114,15 @@ void drawTonePresets(Rectangle u) {
             const Rectangle b{ L.x + 8 + k * (L.width - 16) / 3.f + 3, bodyY + 40, (L.width - 16) / 3.f - 6, 18 };
             if (choice == k) DrawRectangleRec(b, k == 1 ? warn : ink); else DrawRectangleLinesEx(b, 1, dim);
             text(lab[k], b.x + b.width * 0.5f, b.y + 3, 11, choice == k ? lcd : ink);
+            if (hit(b)) { gUiHot = true; if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) { pendChoice = k; pendOk = true; } }
         }
     } else if (tab == TSuper) {
         scrollRows(n, sel[tab], top[tab], [&](int i, float y, bool on) {
             const Color c = on ? lcd : ink;
             if (i < superRows) {
-                const bool cab = i >= nAmpS; const int idx = cab ? i - nAmpS : i;
-                const bool active = (cab ? g->cabSuperActive : g->superActive) == idx;
-                char t[64]; std::snprintf(t, sizeof t, "Inspired by %s", cab ? g->cabSuperList[idx] : g->superList[idx]);
-                text(cab ? "CAB" : "AMP", L.x + 12, y + 1, 9, on ? lcd : dim, -1);
-                text(t, L.x + 36, y, 11, c, -1);
-                if (active) DrawCircleV(Vector2{ L.x + 6, y + 6 }, 3, on ? lcd : good);
-                if (!cab) text(g->superFitted[idx] ? "FIT" : "EST", L.x + L.width - 8, y + 1, 9, on ? lcd : dim, 1);
+                slideText(g->superList[i], L.x + 12, y, 11, c, L.width - 50);   // "AMP  name": its list, its name
+                char d[16]; std::snprintf(d, sizeof d, "%dd", g->superFitted[i]);   // the days before it is gone for good
+                text(d, L.x + L.width - 8, y + 1, 9, on ? lcd : dim, 1);
             } else {   // the real amp's own knob: its name, a bar, its value
                 const int k = i - superRows; const float v = g->superKnobVal[k];
                 text(g->superKnobName[k], L.x + 14, y, 12, c, -1);
@@ -2035,14 +2138,14 @@ void drawTonePresets(Rectangle u) {
     } else {
         scrollRows(n, sel[tab], top[tab], [&](int i, float y, bool on) {
             if (i == 0) { char t[48]; std::snprintf(t, sizeof t, "+ FREEZE %s", freezeWhat[tab]); text(t, L.x + 8, y, 12, on ? lcd : good, -1); if (on) text("OK: name it", L.x + L.width - 8, y + 1, 10, lcd, 1); return; }
-            text(presetName(tab, i - 1), L.x + 8, y, 12, on ? lcd : ink, -1);
+            slideText(presetName(tab, i - 1), L.x + 8, y, 12, on ? lcd : ink, L.width - 80);
             if (on) text("OK: apply", L.x + L.width - 8, y + 1, 10, lcd, 1); });
         if (n == 1) text("no presets yet", L.x + L.width * 0.5f, bodyY + rowH + 6, 11, dim);
     }
     const char* hint = mode == 1 ? "< >  choose    OK  do it    CANCEL  back"
                      : mode == 3 ? "^ v  the pedal    OK  name it    CANCEL  back"
                      : mode == 4 ? (choice == 0 ? "REAPPLY: back to its starting settings" : choice == 1 ? "UNLOCK: every knob free, the sound kept" : "CANCEL: leave it as it is")
-                     : tab == TTune ? "not yet" : tab == TSuper ? (onKnob ? "^ v  knobs    < >  turn it (Shift: fine)" : "^ v  choose    OK  apply / reapply / unlock    < >  tabs")
+                     : tab == TTune ? "not yet" : tab == TSuper ? (superRows ? "^ v  choose    OK  bring it back    kept 30 days" : "nothing deleted in the last 30 days")
                      : "< >  tabs    ^ v  choose    OK  freeze / apply    red  delete";
     static int seenSeq = 0; static double shownAt = -10.0;
     if (g->presetSeq != seenSeq) { seenSeq = g->presetSeq; shownAt = GetTime(); }
@@ -2114,11 +2217,26 @@ void drawAmp() {
     const auto zoomOnClick = [&](int id, Rectangle r) {
         if (!panelZoom && !zoomOpen && gActive < 0 && gHot < 0 && !gUiHot && hit(r) && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) panelZoom = id;
     };
+    // the rate unit and TONE PRESETS: their screens take every click (rows, tabs, buttons), so their TOP STRIP (the name) opens them large,
+    // with a magnifier drawn there to say so
+    const auto zoomByTitle = [&](int id, Rectangle d, float srcH) {
+        const Rectangle strip{ d.x, d.y, d.width, d.height * 34.f / srcH };
+        const Vector2 m{ strip.x + strip.width - 16, strip.y + strip.height * 0.5f }; const float rr = std::max(4.f, strip.height * 0.22f);
+        const bool hot = !panelZoom && !zoomOpen && hit(strip) && gActive < 0;
+        DrawRing(m, rr - 1.5f, rr, 0, 360, 24, hot ? rgb(255, 220, 120) : rgb(150, 150, 160)); DrawLineEx(Vector2{ m.x + rr * 0.7f, m.y + rr * 0.7f }, Vector2{ m.x + rr * 1.5f, m.y + rr * 1.5f }, 2.f, hot ? rgb(255, 220, 120) : rgb(150, 150, 160));
+        if (hot) { gUiHot = true; text("click: open large", strip.x + strip.width - 30, strip.y + strip.height + 2, 10, rgb(255, 220, 120), 1); if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) panelZoom = id; }
+        // anywhere on the unit: a RIGHT-click, or a DOUBLE-click, opens it large too
+        static double lastClick[8] = {}; 
+        if (!panelZoom && !zoomOpen && hit(d)) {
+            if (IsMouseButtonPressed(MOUSE_BUTTON_RIGHT)) panelZoom = id;
+            else if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) { const double now = GetTime(); if (now - lastClick[id] < 0.35) panelZoom = id; lastClick[id] = now; }
+        }
+    };
     drawScaled(unitR, unitD, [&](Rectangle r) { drawRateUnit(r); });
-    zoomOnClick(3, unitD);
+    zoomByTitle(3, unitD, unitR.height);
     drawScaled(toneR, toneD, [&](Rectangle r) { drawTonePresets(r); });
-    zoomOnClick(4, toneD);
-    const Rectangle headR{ x0, topY, colX - 14 - x0, 440 + (headDepth - 1) * kHeadPlate };
+    zoomByTitle(4, toneD, toneR.height);
+    const Rectangle headR{ x0, topY, colX - 14 - x0, 440 + (headDepth - 1) * (kHeadPlate + 12) };   // (+12 a plate: the last row's names were cut off by the frame)
     const auto drawHead = [&](const Rectangle head) {
     DrawRectangleRounded(Rectangle{ head.x + 6, head.y + 10, head.width, head.height }, 0.04f, 8, rgb(0, 0, 0, 160));
     tile(gTolex, head);
@@ -2151,11 +2269,17 @@ void drawAmp() {
     plate(face);
 
     // pilot light + meters on the left
+    // the POWER lamp is the amp's master switch (AMP ON): click it. Off, the lamp is dark, the head and the cabinet are off and the AMP
+    // tile leaves the pedalboard (the pedals and the drums keep playing)
     const Vector2 pilot{ face.x + 44, face.y + 60 };
-    DrawCircleGradient(Vector2{ (float)(pilot.x), (float)(pilot.y) }, 30, rgb(255, 60, 20, 120), rgb(255, 0, 0, 0));
+    const int pw = findParam("amp_bypass"); const bool powered = pw < 0 || valueOf(pw) >= 0.5f;
+    const bool pHot = pw >= 0 && hitCircle(pilot, 18); if (pHot) { gHot = pw; gUiHot = true; if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) send(pw, powered ? 0.f : 1.f); }
+    if (powered) DrawCircleGradient(Vector2{ (float)(pilot.x), (float)(pilot.y) }, 30, rgb(255, 60, 20, 120), rgb(255, 0, 0, 0));
+    DrawCircleV(pilot, 15, pHot ? rgb(120, 110, 100) : rgb(40, 36, 32));   // the bezel
     DrawCircleV(pilot, 13, rgb(60, 0, 0));
-    DrawCircleGradient(Vector2{ (float)(pilot.x - 2), (float)(pilot.y - 2) }, 11, rgb(255, 120, 80), rgb(200, 20, 10));
-    text("POWER", pilot.x, pilot.y + 24, 11, rgb(60, 40, 15));
+    if (powered) DrawCircleGradient(Vector2{ (float)(pilot.x - 2), (float)(pilot.y - 2) }, 11, rgb(255, 120, 80), rgb(200, 20, 10));
+    else DrawCircleGradient(Vector2{ (float)(pilot.x - 2), (float)(pilot.y - 2) }, 11, rgb(110, 40, 34), rgb(50, 8, 6));
+    text(powered ? "POWER" : "POWER OFF", pilot.x, pilot.y + 24, 11, powered ? rgb(60, 40, 15) : rgb(150, 50, 25));
     vuMeter(Rectangle{ face.x + 18, face.y + 110, 92, 46 }, "IN", g->meterIn);
     vuMeter(Rectangle{ face.x + 18, face.y + 164, 92, 46 }, "OUT", g->meterOut);
 
@@ -2171,17 +2295,36 @@ void drawAmp() {
         std::vector<int> row[3];
         int total = 0;
         for (int s = 0; s < 3; ++s) { for (const Unit& u : unitsOf(headGroups[s], false)) row[s] = u.params; if (page == 2 && s == 2) for (const Unit& u : unitsOf(guitarGroup, false)) row[s].insert(row[s].begin(), u.params.begin(), u.params.end()); total += ((int)row[s].size() + 1) / 2; }
+        // every section is a padded area: its knobs, their scale numbers (they reach 38 px out from a 20 px knob) and their names all stay
+        // inside it, with a clear gap to the next section
+        constexpr float pad = 16.f, gap = 10.f;
         float x = xs;
-        const float cell = (f.x + f.width - 20 - xs) / std::max(1, total);
+        const float cell = (f.x + f.width - 20 - xs - 3 * (2 * pad) - 2 * gap) / std::max(1, total);
         gLabelW = cell - 6.f;   // 3D controls; a name never wider than its cell
+        // each section's switch: OFF washes its whole area darker (its knobs are held at the plain amp's values)
+        const auto leverOf = [&](const std::string& gname) -> const char* {
+            if (gname == "PREAMP") return "preamp_bypass"; if (gname == "TONE STACK") return "eq_bypass"; if (gname == "POWER AMP") return "power_bypass";
+            if (gname == "PREAMP+") return "sec_feel"; if (gname == "SUPPLY") return "sec_supply"; if (gname == "OUTPUT") return "sec_output";
+            if (gname == "VOICING") return "sec_voicing"; if (gname == "STAGES") return "sec_stages"; return nullptr; };
         for (int s = 0; s < 3; ++s) {
+            bool sectionOff = false;
             const float x0 = x;
             const int cols = ((int)row[s].size() + 1) / 2;
+            const Rectangle area{ x0, f.y + 24, cell * cols + 2 * pad, f.height - 30 };
+            DrawRectangleRounded(area, 0.05f, 6, rgb(120, 85, 30, 26));                                        // the section: a slightly deeper panel in the plate
+            DrawRectangleRoundedLinesEx(area, 0.05f, 6, 1.2f, rgb(140, 105, 45, 90));
+            DrawRectangleRounded(Rectangle{ area.x + 3, area.y + 2, area.width - 6, 2 }, 0.5f, 4, rgb(255, 240, 200, 60));   // its top edge catches the light
             for (size_t k = 0; k < row[s].size(); ++k)
-                control(row[s][k], Vector2{ x + cell * ((int)k % std::max(1, cols) + 0.5f), f.y + ((int)k < cols ? 66.f : 164.f) }, gold, 20);
-            x += cell * cols;
-            text(page == 2 && s == 2 ? "GUITAR + STACK" : headGroups[s], (x0 + x) * 0.5f - (page == 0 && s == 2 ? 40.f : 0.f), f.y + 14, 14, rgb(70, 45, 15));   // left of the depth switch
-            if (s < 2) DrawLineEx(Vector2{ x, f.y + 22 }, Vector2{ x, f.y + f.height - 22 }, 1.5f, rgb(120, 90, 40, 160));
+                control(row[s][k], Vector2{ x0 + pad + cell * ((int)k % std::max(1, cols) + 0.5f), f.y + ((int)k < cols ? 66.f : 164.f) }, gold, 20);
+            {   const char* lv = leverOf(headGroups[s]); const int li = lv ? findParam(lv) : -1;
+                const bool off = li >= 0 && valueOf(li) < 0.5f;
+                if (off) DrawRectangleRounded(area, 0.06f, 6, rgb(60, 40, 10, 70));
+                sectionOff = off; }
+            x += cell * cols + 2 * pad;
+            {   const char* nm = page == 2 && s == 2 ? "GUITAR + STACK" : headGroups[s]; const float cx = (x0 + x) * 0.5f - (page == 0 && s == 2 ? 40.f : 0.f);
+                text(nm, cx, f.y + 14, 14, rgb(70, 45, 15));   // left of the depth switch
+                if (sectionOff) text("OFF", cx + MeasureTextEx(gFont, nm, 14, 0.84f).x * 0.5f + 20, f.y + 15, 11, rgb(160, 55, 25)); }   // its switch is off
+            if (s < 2) x += gap;   // the gap between two sections (their panels make the line between them)
         }
     };
     knobs(face, 0, face.x + 140);
@@ -2207,6 +2350,10 @@ void drawAmp() {
     drawHeadL(headR);
     zoomOnClick(1, headR);
 
+    // a right-click menu or the colour palette over the board: under the mouse, they take the click (nothing beneath it reacts)
+    const bool overPopup = (gBoardMenuFor >= 0 && CheckCollisionPointRec(gMouse, Rectangle{ gBoardMenuAt.x - 4, gBoardMenuAt.y - 4, 208, 82 }))
+                        || (gPalFor >= 0 && CheckCollisionPointRec(gMouse, Rectangle{ gPalAt.x - 4, gPalAt.y - 4, 4 * 30 + 20, 4 * 30 + 52 }));
+    const bool keepNoInput = gNoInput; if (overPopup) gNoInput = true;
     // ── Pedalboard: the whole signal chain, in order, the amp a card in it ──
     const float cabW = colW;      // 18 controls, three a row
     const Rectangle board{ x0, head.y + head.height + 16, head.width, AH - 16 - (head.y + head.height + 16) };
@@ -2230,7 +2377,7 @@ void drawAmp() {
             const std::string key = g->chainKey[k];
             int unit = -1;
             for (size_t u = 0; u < all.size(); ++u) if (keyOf(all[u]) == key) unit = (int)u;
-            if (key == "amp" || unit >= 0) { every.push_back({ key, unit, k }); if (key == "amp" || g->boardOn[k]) chain.push_back({ key, unit, k }); }
+            if (key == "amp" || unit >= 0) { every.push_back({ key, unit, k }); if (g->boardOn[k]) chain.push_back({ key, unit, k }); }
         }
     } else for (size_t u = 0; u < all.size(); ++u) { chain.push_back({ keyOf(all[u]), (int)u, (int)u }); every.push_back(chain.back()); }
     { static bool once = false;   // test hook: LEPP_FXUI_ZOOM=<pedal key> opens that pedal large at start (screenshots)
@@ -2333,14 +2480,15 @@ void drawAmp() {
         drawSlot(shown[k], r);
         {   // right-click a pedal's body (not a control): a menu with REMOVE FROM PEDALBOARD (on or off; the amp stays)
             const Slot& s = chain[(size_t)shown[k]];
-            if (dragFrom < 0 && gActive < 0 && gHot < 0 && !gUiHot && s.key != "amp" && hit(r) && IsMouseButtonPressed(MOUSE_BUTTON_RIGHT)) { gBoardMenuFor = s.full; gBoardMenuAt = gMouse; }
+            if (dragFrom < 0 && gActive < 0 && gHot < 0 && !gUiHot && gPalFor < 0 && s.key != "amp" && hit(r) && IsMouseButtonPressed(MOUSE_BUTTON_RIGHT)) { gBoardMenuFor = s.full; gBoardMenuAt = gMouse; }
         }
         // grab a pedal by its body: not on a knob, a selector or a footswitch
-        if (dragFrom < 0 && gActive < 0 && gHot < 0 && !gUiHot && hit(r) && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
+        if (dragFrom < 0 && gActive < 0 && gHot < 0 && !gUiHot && gBoardMenuFor < 0 && gPalFor < 0 && hit(r) && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {   // (a menu or the palette open: its click is its own)
             dragFrom = shown[k]; grabOff = gMouse; moved = false;
         }
     }
     if (const char* e = std::getenv("LEPP_FXUI_BOARDMENU")) { static bool once = false; if (!once && n > 2) { once = true; gBoardMenuFor = chain[(size_t)std::min(n - 1, std::atoi(e))].full; const Rectangle r0 = slotRect(std::min(n - 1, std::atoi(e))); gBoardMenuAt = Vector2{ r0.x + r0.width * 0.5f, r0.y + 40 }; } }   // test hook (screenshots)
+    gNoInput = keepNoInput;
     if (gSideDropFull >= 0) DrawRectangleRounded(gSideDropRect, 0.5f, 4, rgb(255, 200, 80));   // where the dragged mini pedal will land
     if (dragFrom >= 0) {
         const Rectangle home = slotRect(dragFrom);
@@ -2455,12 +2603,14 @@ void drawAmp() {
     const float base = cab.y + 560;   // where depth 1 ends
     {   const Rectangle cp{ cab.x + 12, cloth.y + cloth.height + 34, cab.width - 24, base - (cloth.y + cloth.height + 34) - 12 };
         DrawRectangleRec(cp, cabPlate);
-        grid(cabParams, cp, cabParams.size() > 12 ? 3 : 2, 0.45f); }
+        grid(cabParams, cp, cabParams.size() > 12 ? 3 : 2, 0.45f);
+        { const int li = findParam("cab_on"); if (li >= 0 && valueOf(li) < 0.5f) { DrawRectangleRec(cp, rgb(40, 34, 24, 80)); text("CABINET OFF", cp.x + cp.width * 0.5f, cp.y + cp.height - 16, 12, rgb(150, 55, 25)); } } }   // its switch off: the area washed
     if (cabDepth >= 2) {
         const Rectangle cp{ cab.x + 12, base - 2, cab.width - 24, kCabPlate2 - 10 };
         DrawRectangleRec(cp, cabPlate);
         DrawLineEx(Vector2{ cp.x + 8, cp.y + 1 }, Vector2{ cp.x + cp.width - 8, cp.y + 1 }, 1.f, rgb(150, 140, 120));
         grid(cabMore, cp, cabMore.size() > 16 ? 5 : 4, 0.45f);
+        { const int li = findParam("sec_cabplus"); if (li >= 0 && valueOf(li) < 0.5f) { DrawRectangleRec(cp, rgb(40, 34, 24, 80)); text("CAB+ OFF", cp.x + cp.width * 0.5f, cp.y + cp.height - 16, 12, rgb(150, 55, 25)); } }
     }
     if (cabDepth >= 3) {   // the two IR slots: LOAD opens a file picker (in the amp), the name shows what is loaded, x empties the slot
         Rectangle cp{ cab.x + 12, base + kCabPlate2 - 2, cab.width - 24, kCabPlate3 - 10 };
@@ -2542,7 +2692,8 @@ void drawAmp() {
     // presets and the guide
     const float bw = (sw.width - 24) * 0.5f;
     if (pillButton(Rectangle{ sw.x + 8, sw.y + 10, bw, 26 }, gPresetsOpen ? "CLOSE PRESETS" : "PRESETS", gPresetsOpen, rgb(120, 200, 255))) { gPresetsOpen = !gPresetsOpen; searchFocus = false; }
-    if (pillButton(Rectangle{ sw.x + 16 + bw, sw.y + 10, bw, 26 }, "GUIDE / HELP", false, rgb(255, 210, 110))) { gGuideOpen = true; gGuideScroll = 0.f; gPresetsOpen = false; searchFocus = false; }
+    if (pillButton(Rectangle{ sw.x + 16 + bw, sw.y + 10, bw, 26 }, "GUIDE / HELP", false, rgb(255, 210, 110))) { if (!fxuiOpenManual()) gGuideOpen = true;   // the full manual in its own window; the built-in guide if it is missing
+         gGuideScroll = 0.f; gPresetsOpen = false; searchFocus = false; }
     text("PEDALS", sw.x + sw.width * 0.5f, sw.y + 46, 16, rgb(235, 235, 240));
     // the search field: click it and type; Esc clears
     const Rectangle sf{ sw.x + 8, sw.y + 70, sw.width - 16, 26 };
@@ -2698,8 +2849,10 @@ void drawAmp() {
             EndMode2D(); BeginMode2D(zc);
             const Vector2 keepMouse = gMouse; const Camera2D keepCam = gCam;
             gMouse = GetScreenToWorld2D(GetMousePosition(), zc); gCam = zc;   // drawPedal's clipping uses gCam too
+            gCtlLogOn = std::getenv("LEPP_FXUI_RECTS") != nullptr; gCtlLog.clear();
+            { const Vector2 p0 = GetWorldToScreen2D(Vector2{ 0, 0 }, gCam), p1 = GetWorldToScreen2D(Vector2{ lw, lh }, gCam); if (gCtlLogOn) { gCtlLog.push_back({ -1, 'P', p0.x, p0.y, 0 }); gCtlLog.push_back({ -1, 'Q', p1.x, p1.y, 0 }); } }
             gPedalPitch = 80.f; drawPedal(zu, Rectangle{ 0, 0, lw, lh }, colorFor(*z), z->key == "tuner", z->key.c_str());
-            gPedalPitch = 62.f;
+            gPedalPitch = 62.f; gCtlLogOn = false;
             gMouse = keepMouse; gCam = keepCam;
             EndMode2D(); BeginMode2D(gCam);
             // no close button: a click on the dark background (or Esc) folds it back
@@ -2718,7 +2871,10 @@ void drawAmp() {
         EndMode2D(); BeginMode2D(zc);
         const Vector2 keepMouse = gMouse; const Camera2D keepCam = gCam;
         gMouse = GetScreenToWorld2D(GetMousePosition(), zc); gCam = zc;
+        gCtlLogOn = std::getenv("LEPP_FXUI_RECTS") != nullptr; gCtlLog.clear();
+        { const Vector2 p0 = GetWorldToScreen2D(Vector2{ zr.x, zr.y }, keepCam), p1 = GetWorldToScreen2D(Vector2{ zr.x + zr.width, zr.y + zr.height }, keepCam); if (gCtlLogOn) { gCtlLog.push_back({ -1, 'P', p0.x, p0.y, 0 }); gCtlLog.push_back({ -1, 'Q', p1.x, p1.y, 0 }); } }
         if (panelZoom == 1) drawHeadL(src); else if (panelZoom == 2) drawCab(src); else if (panelZoom == 3) drawRateUnit(src); else drawTonePresets(src);
+        gCtlLogOn = false;
         gMouse = keepMouse; gCam = keepCam;
         EndMode2D(); BeginMode2D(gCam);
         if (IsKeyPressed(KEY_ESCAPE) || (!CheckCollisionPointRec(gMouse, zr) && IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && gActive < 0)) panelZoom = 0;
@@ -2869,7 +3025,7 @@ int main(int argc, char** argv) {
     if (g->deckPresent) DH += kDeckH;   // the screen's own canvas stays as it was, the strip goes below it
     for (int i = 0; i < g->paramCount; ++i) gDefault[i] = gLocal[i] = g->params[i].value;
 
-    SetConfigFlags(FLAG_MSAA_4X_HINT | FLAG_WINDOW_RESIZABLE);
+    SetConfigFlags(FLAG_MSAA_4X_HINT | FLAG_WINDOW_RESIZABLE | FLAG_WINDOW_HIGHDPI);   // HIGHDPI: drawn at the screen's real resolution (Windows no longer stretches a smaller picture)
     SetTraceLogLevel(LOG_WARNING);
     InitWindow((int)(DW * (DH > 760 ? 0.85f : 1.f)), (int)(DH * (DH > 760 ? 0.85f : 1.f)), g->title);
     SetWindowMinSize(480, 300);
@@ -2877,6 +3033,7 @@ int main(int argc, char** argv) {
         const int mon = GetCurrentMonitor(), mw = GetMonitorWidth(mon), mh = GetMonitorHeight(mon);
         const float k = std::min({ 1.0f, mh > 0 ? 0.88f * mh / (float)GetScreenHeight() : 1.0f, mw > 0 ? 0.95f * mw / (float)GetScreenWidth() : 1.0f });
         if (k < 1.0f) { SetWindowSize((int)(GetScreenWidth() * k), (int)(GetScreenHeight() * k)); SetWindowPosition((int)((mw - GetScreenWidth()) / 2), 30); }
+        if (const char* ws = std::getenv("LEPP_FXUI_WINSIZE")) { int w = 0, h = 0; if (std::sscanf(ws, "%dx%d", &w, &h) == 2 && w > 0 && h > 0) SetWindowSize(w, h); }   // test hook: screenshots at a chosen size
     }
     SetTargetFPS(60);
     {   // ASCII, accents and Greek: device names can be in any of them
@@ -2884,6 +3041,7 @@ int main(int argc, char** argv) {
         for (int c = 32; c < 127; ++c) cp.push_back(c);
         for (int c = 0xA0; c < 0x180; ++c) cp.push_back(c);
         for (int c = 0x370; c < 0x400; ++c) cp.push_back(c);
+        gGlyphSet = cp;
         // a distance-field atlas (sharp at every size); the plain one if that fails
         int bytes = 0; unsigned char* ttf = LoadFileData("C:/Windows/Fonts/segoeuib.ttf", &bytes);
         if (ttf && bytes > 0) {
@@ -2955,7 +3113,15 @@ int main(int argc, char** argv) {
             else if (screen == "sf") { pushCmd(fxui::SfPreset, 0, 29); pushCmd(fxui::SfPreset, 1, 33); pushCmd(fxui::SfMute, 3, 1); pushCmd(fxui::SfVolume, 2, 0, 0.4f); pushCmd(fxui::SfPan, 2, 0, 0.2f); pushCmd(fxui::SfPlayChannel, 1); }
         }
         if (demo && frame == 30 && std::getenv("LEPP_FXUI_SWITCH")) g->switchRequest = g->switchRequest + 1;
-        if (shot && frame == (std::getenv("LEPP_FXUI_SHOTFRAME") ? std::atoi(std::getenv("LEPP_FXUI_SHOTFRAME")) : 40)) { Image im = LoadImageFromScreen(); ExportImage(im, shot); UnloadImage(im); break; }
+        // test hook LEPP_FXUI_SHOTSIZE=WxH: the frame is drawn into an offscreen picture of that size (any size, whatever the monitor allows)
+        static RenderTexture2D shotRT{}; static bool shotRTOn = false;
+        if (!shotRTOn && shot) if (const char* ss = std::getenv("LEPP_FXUI_SHOTSIZE")) { int w = 0, h = 0; if (std::sscanf(ss, "%dx%d", &w, &h) == 2 && w > 0 && h > 0) { shotRT = LoadRenderTexture(w, h); SetTextureFilter(shotRT.texture, TEXTURE_FILTER_BILINEAR); shotRTOn = shotRT.id != 0; } }
+        if (shot && frame == (std::getenv("LEPP_FXUI_SHOTFRAME") ? std::atoi(std::getenv("LEPP_FXUI_SHOTFRAME")) : 40)) {
+            Image im = shotRTOn ? LoadImageFromTexture(shotRT.texture) : LoadImageFromScreen(); if (shotRTOn) ImageFlipVertical(&im);
+            if (const char* rf = std::getenv("LEPP_FXUI_RECTS")) if (FILE* f = std::fopen(rf, "w")) {
+                for (const CtlMark& m : gCtlLog) std::fprintf(f, "%s|%s|%c|%.1f|%.1f|%.1f\n", m.i >= 0 ? g->params[m.i].name : "-", m.i >= 0 ? g->params[m.i].label : "-", m.kind, m.x, m.y, m.r);
+                std::fclose(f); }
+            ExportImage(im, shot); UnloadImage(im); break; }
         // Full 60 fps only while the user is touching it; 20 fps otherwise
         // (meters still move, CPU drops to a third).
         const Vector2 mp = GetMousePosition();
@@ -2967,10 +3133,38 @@ int main(int argc, char** argv) {
         g->uiAlive = g->uiAlive + 1;
 
         // fit the design canvas into the window, letterboxed
-        const float sw = (float)GetScreenWidth(), sh = (float)GetScreenHeight();
+        const float sw = shotRTOn ? (float)shotRT.texture.width : (float)GetScreenWidth(), sh = shotRTOn ? (float)shotRT.texture.height : (float)GetScreenHeight();
+        if (isAmp) {   // the amp uses the whole window: the base canvas fits, and whatever the window has beyond its shape becomes canvas too
+            const float deck = g->deckPresent ? kDeckH : 0.f, z = std::min(sw / 1900.f, sh / (1560.f + deck));
+            AW = sw / z; AH = sh / z - deck; DW = AW; DH = AH + deck;
+        }
         gCam.zoom = std::min(sw / DW, sh / DH);
         gCam.offset = Vector2{ (sw - DW * gCam.zoom) * 0.5f, (sh - DH * gCam.zoom) * 0.5f };
         gCam.target = Vector2{ 0, 0 };
+        {   // THE VIEW: Ctrl + wheel zooms in and out around the mouse (100 % .. 400 %), Ctrl + left-drag moves it, Ctrl+0 puts it back.
+            // Only with Ctrl: without it the wheel turns knobs and clicks play as always. While Ctrl is held nothing on screen takes a click.
+            static float vz = std::getenv("LEPP_FXUI_VIEWZOOM") ? std::clamp((float)std::atof(std::getenv("LEPP_FXUI_VIEWZOOM")), 1.0f, 4.0f) : 1.0f; static Vector2 pan{ 0, 0 };   // (test hook: a starting zoom)
+            const bool ctrl = IsKeyDown(KEY_LEFT_CONTROL) || IsKeyDown(KEY_RIGHT_CONTROL);
+            gCtrlView = ctrl;
+            const float zb = gCam.zoom; const Vector2 ob = gCam.offset, m = GetMousePosition();
+            if (ctrl) {
+                if (IsKeyPressed(KEY_ZERO) || IsKeyPressed(KEY_KP_0)) { vz = 1.0f; pan = Vector2{ 0, 0 }; }
+                const float wh = GetMouseWheelMove();
+                if (wh != 0.0f) {   // the point under the mouse stays under it
+                    const float z0 = zb * vz, nz = std::clamp(vz * std::pow(1.15f, wh), 1.0f, 4.0f), z1 = zb * nz;
+                    const Vector2 o0{ ob.x + pan.x, ob.y + pan.y }, w{ (m.x - o0.x) / z0, (m.y - o0.y) / z0 };
+                    pan = Vector2{ m.x - w.x * z1 - ob.x, m.y - w.y * z1 - ob.y }; vz = nz;
+                }
+                if (IsMouseButtonDown(MOUSE_BUTTON_LEFT)) { const Vector2 dl = GetMouseDelta(); pan.x += dl.x; pan.y += dl.y; }
+            }
+            if (vz <= 1.0001f) pan = Vector2{ 0, 0 };
+            else {   // the canvas always covers the window: no empty space dragged in
+                const float cw = DW * zb * vz, chh = DH * zb * vz;
+                pan.x = std::clamp(pan.x, std::min(0.0f, sw - cw) - ob.x, -ob.x); pan.y = std::clamp(pan.y, std::min(0.0f, sh - chh) - ob.y, -ob.y);
+            }
+            gCam.zoom = zb * vz; gCam.offset = Vector2{ ob.x + pan.x, ob.y + pan.y };
+            gViewZoom = vz;
+        }
         gMouse = GetScreenToWorld2D(GetMousePosition(), gCam);
         gHot = -1; gUiHot = false;
 
@@ -2978,6 +3172,7 @@ int main(int argc, char** argv) {
         if (isAmp && !gPresetsOpen && IsKeyPressed(KEY_SPACE)) g->tapCount = g->tapCount + 1;   // not while a name is typed
 
         BeginDrawing(); gNumberN = 0;
+        if (shotRTOn) BeginTextureMode(shotRT);
         ClearBackground(rgb(8, 8, 9));
         BeginMode2D(gCam);
         if (isAmp) drawAmp();
@@ -2995,10 +3190,18 @@ int main(int argc, char** argv) {
         if (isAmp || screen == "eq") classicSwitch(DW - 158, 4);
         gSideButtons = isAmp;
         if ((isAmp || screen == "eq") && !gGuideOpen) drawPresets(DW, DH);
+        if (isAmp && !gGuideOpen) drawHelp(DW, DH);   // the hovered control's help line
+        if (gViewZoom > 1.001f || gCtrlView) {   // the view's own badge, in screen space (it does not zoom)
+            EndMode2D(); char vb[128]; std::snprintf(vb, sizeof vb, "VIEW %d %%   Ctrl + wheel zoom   Ctrl + drag move   Ctrl+0 reset", (int)std::lround(gViewZoom * 100));
+            const Font pf0 = pixelFont(16); const Font& pf = pf0.texture.id ? pf0 : gFont;
+            const Vector2 ms = MeasureTextEx(pf, vb, 16, 0.9f); const Rectangle bx{ 12, sh - ms.y - 20, ms.x + 24, ms.y + 12 };   // measured with the font it is drawn in
+            DrawRectangleRounded(bx, 0.4f, 6, rgb(10, 12, 16, 220)); DrawTextEx(pf, vb, Vector2{ bx.x + 12, bx.y + 6 }, 16, 0.9f, rgb(255, 210, 120));
+            BeginMode2D(gCam); }
         if (isAmp) { drawGuide(DW, DH); if (gGuideOpen) gNoInput = false; }   // the manual: modal, drawn last
         if (g->deckPresent) { gDrawingDeck = true; drawMidiDeck(Rectangle{ 0, DH - kDeckH, DW, kDeckH }); gDrawingDeck = false; }
         drawTooltip();
         EndMode2D();
+        if (shotRTOn) EndTextureMode();
         EndDrawing();
     }
     if (!g->closeRequest) g->uiClosed = 1;   // the user closed it (not the host)

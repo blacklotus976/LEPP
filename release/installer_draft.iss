@@ -34,6 +34,7 @@ Source: "{#Rel}\fftw3f.dll";              DestDir: "{app}"; Flags: ignoreversion
 ; our fitted speakers and mics (numbers of our own model)
 Source: "{#Rel}\speakers\*.txt";          DestDir: "{app}\speakers"; Flags: ignoreversion
 Source: "{#Rel}\mics\*.txt";              DestDir: "{app}\mics"; Flags: ignoreversion
+Source: "..\docs\manual\LEPP_Manual.html"; DestDir: "{app}\docs"; Flags: ignoreversion
 ; factory presets (amp, cab, rigs, SUPER) -> the user's preset folder, without overwriting the user's own changes
 Source: "..\data\presets\*";              DestDir: "{userappdata}\LEPP\amp_presets"; Flags: recursesubdirs onlyifdoesntexist
 ; the VST3 bundle, once it is built:

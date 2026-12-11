@@ -1,0 +1,190 @@
+{
+"w": 617,
+"h": 829,
+"controls": [
+{
+"key": "engine_cyl",
+"label": "CYL",
+"kind": "k",
+"x": 131.1,
+"y": 77.6,
+"r": 28.5
+},
+{
+"key": "engine_idle",
+"label": "IDLE",
+"kind": "k",
+"x": 247.7,
+"y": 77.6,
+"r": 28.5
+},
+{
+"key": "engine_track",
+"label": "TRACK",
+"kind": "k",
+"x": 364.3,
+"y": 77.6,
+"r": 28.5
+},
+{
+"key": "engine_throttle",
+"label": "THROTTLE",
+"kind": "k",
+"x": 480.9,
+"y": 77.6,
+"r": 28.5
+},
+{
+"key": "engine_exhaust",
+"label": "EXHAUST",
+"kind": "k",
+"x": 131.1,
+"y": 188.8,
+"r": 28.5
+},
+{
+"key": "engine_intake",
+"label": "INTAKE",
+"kind": "k",
+"x": 247.7,
+"y": 188.8,
+"r": 28.5
+},
+{
+"key": "engine_backfire",
+"label": "BACKFIRE",
+"kind": "k",
+"x": 364.3,
+"y": 188.8,
+"r": 28.5
+},
+{
+"key": "engine_chop",
+"label": "CHOP",
+"kind": "k",
+"x": 480.9,
+"y": 188.8,
+"r": 28.5
+},
+{
+"key": "engine_mix",
+"label": "MIX",
+"kind": "k",
+"x": 131.1,
+"y": 300.0,
+"r": 28.5
+},
+{
+"key": "engine_cam",
+"label": "CAM",
+"kind": "k",
+"x": 247.7,
+"y": 300.0,
+"r": 28.5
+},
+{
+"key": "engine_turbo",
+"label": "TURBO",
+"kind": "k",
+"x": 364.3,
+"y": 300.0,
+"r": 28.5
+},
+{
+"key": "engine_shift",
+"label": "SHIFT",
+"kind": "k",
+"x": 480.9,
+"y": 300.0,
+"r": 28.5
+},
+{
+"key": "engine_tone",
+"label": "TONE",
+"kind": "k",
+"x": 131.1,
+"y": 411.1,
+"r": 28.5
+},
+{
+"key": "engine_width",
+"label": "WIDTH",
+"kind": "k",
+"x": 247.7,
+"y": 411.1,
+"r": 28.5
+},
+{
+"key": "engine_level",
+"label": "LEVEL",
+"kind": "k",
+"x": 364.3,
+"y": 411.1,
+"r": 28.5
+},
+{
+"key": "engine_bov",
+"label": "BOV",
+"kind": "k",
+"x": 480.9,
+"y": 411.1,
+"r": 25.8
+},
+{
+"key": "engine_fl_rate",
+"label": "SURGE RATE",
+"kind": "k",
+"x": 131.1,
+"y": 522.3,
+"r": 28.5
+},
+{
+"key": "engine_fl_len",
+"label": "SURGE LEN",
+"kind": "k",
+"x": 247.7,
+"y": 522.3,
+"r": 28.5
+},
+{
+"key": "engine_fl_stu",
+"label": "STU",
+"kind": "k",
+"x": 364.3,
+"y": 522.3,
+"r": 28.5
+},
+{
+"key": "engine_fl_breath",
+"label": "BREATH",
+"kind": "k",
+"x": 480.9,
+"y": 522.3,
+"r": 28.5
+},
+{
+"key": "engine_ext",
+"label": "RPM LINK",
+"kind": "k",
+"x": 247.7,
+"y": 633.5,
+"r": 28.5
+},
+{
+"key": "engine_ext_mult",
+"label": "RPM IN",
+"kind": "k",
+"x": 364.3,
+"y": 633.5,
+"r": 28.5
+},
+{
+"key": "engine_bypass",
+"label": "ENGINE",
+"kind": "f",
+"x": 315.3,
+"y": 780.2,
+"r": 20.2
+}
+]
+}

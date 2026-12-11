@@ -1,0 +1,46 @@
+{
+"w": 333,
+"h": 457,
+"controls": [
+{
+"key": "spc_freeze",
+"label": "FREEZE",
+"kind": "k",
+"x": 67.8,
+"y": 92.8,
+"r": 27.9
+},
+{
+"key": "spc_smear",
+"label": "SMEAR",
+"kind": "k",
+"x": 164.0,
+"y": 92.8,
+"r": 31.0
+},
+{
+"key": "spc_blur",
+"label": "BLUR",
+"kind": "k",
+"x": 260.2,
+"y": 92.8,
+"r": 31.0
+},
+{
+"key": "spc_mix",
+"label": "MIX",
+"kind": "k",
+"x": 164.0,
+"y": 231.4,
+"r": 31.0
+},
+{
+"key": "spc_bypass",
+"label": "SPECTRA",
+"kind": "f",
+"x": 173.3,
+"y": 408.1,
+"r": 20.2
+}
+]
+}

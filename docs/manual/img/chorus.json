@@ -1,0 +1,110 @@
+{
+"w": 429,
+"h": 581,
+"controls": [
+{
+"key": "chorus_rate",
+"label": "RATE",
+"kind": "k",
+"x": 83.8,
+"y": 73.8,
+"r": 16.7
+},
+{
+"key": "chorus_depth",
+"label": "DEPTH",
+"kind": "k",
+"x": 212.0,
+"y": 73.8,
+"r": 16.7
+},
+{
+"key": "chorus_delay",
+"label": "DELAY",
+"kind": "k",
+"x": 340.2,
+"y": 73.8,
+"r": 16.7
+},
+{
+"key": "chorus_voices",
+"label": "VOICES",
+"kind": "k",
+"x": 83.8,
+"y": 176.1,
+"r": 16.7
+},
+{
+"key": "chorus_width",
+"label": "WIDTH",
+"kind": "k",
+"x": 212.0,
+"y": 176.1,
+"r": 16.7
+},
+{
+"key": "chorus_shape",
+"label": "SHAPE",
+"kind": "k",
+"x": 340.2,
+"y": 176.1,
+"r": 15.0
+},
+{
+"key": "chorus_mode",
+"label": "MODE",
+"kind": "k",
+"x": 83.8,
+"y": 278.3,
+"r": 15.0
+},
+{
+"key": "chorus_tone",
+"label": "TONE",
+"kind": "k",
+"x": 212.0,
+"y": 278.3,
+"r": 16.7
+},
+{
+"key": "chorus_mix",
+"label": "MIX",
+"kind": "k",
+"x": 340.2,
+"y": 278.3,
+"r": 16.7
+},
+{
+"key": "chorus_angle",
+"label": "ANGLE",
+"kind": "k",
+"x": 83.8,
+"y": 380.5,
+"r": 16.7
+},
+{
+"key": "chorus_dist",
+"label": "DIST",
+"kind": "k",
+"x": 212.0,
+"y": 380.5,
+"r": 16.7
+},
+{
+"key": "chorus_level",
+"label": "LEVEL",
+"kind": "k",
+"x": 340.2,
+"y": 380.5,
+"r": 16.7
+},
+{
+"key": "chorus_bypass",
+"label": "CHORUS",
+"kind": "f",
+"x": 221.3,
+"y": 532.1,
+"r": 20.2
+}
+]
+}
