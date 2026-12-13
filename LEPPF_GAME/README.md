@@ -1,7 +1,5 @@
 <div align="center">
 
-<div align="center">
-
 <br>
 
 <!-- 🎬 YouTube Thumbnail with Play Button -->
@@ -21,13 +19,6 @@
 <br>
 <hr>
 <br>
-
-# 🎹 LEPPF — LEPP Piano Visual Game
-
-**Piano skins, stackable visualizer plugins and screen transformations —
-all reacting live to every note you play.**
-
-</div>
 
 # 🎹 LEPPF — LEPP Piano Visual Game
 
