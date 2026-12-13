@@ -1,10 +1,17 @@
 <div align="center">
 
+<div align="center">
+
 <br>
 
-<!-- 🎬 Showcase Video -->
+<!-- 🎬 YouTube Thumbnail with Play Button -->
 <a href="https://youtu.be/xRzMlm2MxtM">
-  <img src="https://img.youtube.com/vi/xRzMlm2MxtM/maxresdefault.jpg" alt="Watch the LEPPF Showcase" width="85%" style="border-radius: 12px; box-shadow: 0 8px 24px rgba(0,0,0,0.5); border: 2px solid #333;">
+  <img src="https://img.youtube.com/vi/xRzMlm2MxtM/maxresdefault.jpg" 
+       alt="Watch the LEPPF Showcase" 
+       width="85%" 
+       style="border-radius: 12px; 
+              border: 2px solid #30363d; 
+              box-shadow: 0 8px 24px rgba(0,0,0,0.5);">
 </a>
 
 <br><br>
@@ -14,6 +21,13 @@
 <br>
 <hr>
 <br>
+
+# 🎹 LEPPF — LEPP Piano Visual Game
+
+**Piano skins, stackable visualizer plugins and screen transformations —
+all reacting live to every note you play.**
+
+</div>
 
 # 🎹 LEPPF — LEPP Piano Visual Game
 
