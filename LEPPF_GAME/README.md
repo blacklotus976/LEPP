@@ -1,5 +1,20 @@
 <div align="center">
 
+<br>
+
+<!-- 🎬 Showcase Video -->
+<a href="https://youtu.be/xRzMlm2MxtM">
+  <img src="https://img.youtube.com/vi/xRzMlm2MxtM/maxresdefault.jpg" alt="Watch the LEPPF Showcase" width="85%" style="border-radius: 12px; box-shadow: 0 8px 24px rgba(0,0,0,0.5); border: 2px solid #333;">
+</a>
+
+<br><br>
+
+🎵 &nbsp; **[▶️ Watch the LEPPF Showcase](https://youtu.be/xRzMlm2MxtM)** &nbsp; 🎵
+
+<br>
+<hr>
+<br>
+
 # 🎹 LEPPF — LEPP Piano Visual Game
 
 **Piano skins, stackable visualizer plugins and screen transformations —
