@@ -37,6 +37,15 @@ Every one of those is a **slot you can replace at runtime**, with a built-in com
 
 ---
 
+## 🎸 LEPP Amp: the guitar rig
+
+An amp head, a physical cabinet and 58 pedals, modelled from circuit equations and the papers behind them (no neural networks).
+**[Read the LEPP Amp README →](LEPPDLL/src/SoundEffects/GuitarAmp/README.md)** · 📖 **[User manual](docs/manual/LEPP_Manual.html)**
+
+![LEPP Amp](docs/img/readme/head.png)
+
+---
+
 ## Quickstart
 
 ```bat
