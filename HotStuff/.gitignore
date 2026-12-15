@@ -12,3 +12,6 @@ tools/assets/gnm/
 
 # Speech models for tools (make_phrase.py): downloaded, not ours to commit.
 tools/models/
+
+# Waveform videos made for dragging into the GitHub editor (not part of the repo)
+docs/media/for_upload/

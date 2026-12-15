@@ -159,3 +159,12 @@ Rebuild:
 tools/assets/split_obj.py EyesMouth_High.obj <dir>
 tools/assets/build_mouth.py gnm_head.npz <dir> assets/mouth.hsm
 ```
+
+## A note on the crackles in the demo
+
+![LEPP's load meter during the recording](docs/media/mouth_pedal_dsp_load.png)
+
+The demo crackles because it was recorded on an old laptop with many browser tabs open, while the
+screen was being recorded at the same time. LEPP's load meter (above, lower left of LEPP Studio)
+shows the DSP load at 40–114% of the time available, with hundreds of late audio blocks (SLOW).
+On a normal machine the pedal runs at around **1–5% DSP**, and plays without crackles.
