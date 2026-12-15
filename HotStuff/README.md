@@ -69,7 +69,7 @@ Breath and consonant air are noise-like, but they are made from your note: no no
 - **Live use** with a real guitar and a footswitch, in a band.
 - **Speaking (extra):** words from the mouth itself, and fitting a mouth to a recorded voice.
 
-## Listen
+## Listen (video in the end in case the audio messages don't work)
 
 **Mouth effects**
 
@@ -88,6 +88,13 @@ Breath and consonant air are noise-like, but they are made from your note: no no
 | [real recordings, then the mouth](docs/media/vm03_real_people_then_the_mouth.mp3) | Four real speakers (LibriSpeech, CC BY 4.0), each followed by the mouth copying them. |
 | [six source voices](docs/media/vm04_six_target_voices.mp3) | One line from six source voices, same mouth and guitar. |
 | [another target](docs/media/vm05_male_target_then_guitar.mp3) | A different voice, then the mouth copying it (an earlier version). |
+
+
+
+https://github.com/user-attachments/assets/60463b11-30f5-4005-b275-9358a3a0325a
+
+
+
 
 ## How to use it (LEPP Studio, as in the video)
 
