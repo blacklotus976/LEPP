@@ -10,7 +10,9 @@ your guitar through a simulated throat and mouth (larynx, tongue, lips, teeth) a
 that mouth: open and close it on every note, flick the tongue, round the lips, whistle, tremble.
 It is physics, not a sampler: nothing is played back, and when you stop playing it is silent.
 
-[![Mouth Pedal demo: a VST3 guitar plays Eruption, the pedal shapes every note](docs/media/mouth_pedal_preview.gif)](docs/media/mouth_pedal_demo.mp4)
+https://github.com/user-attachments/assets/f53cb55b-a909-463e-b402-2dbc3ad3a76e
+
+
 
 *Click for the 36-second demo with sound: LEPP Studio loads a free VST3 guitar (Ample Guitar M
 Lite) playing Eruption (Van Halen, MIDI), with the Mouth Pedal as its effect.*
