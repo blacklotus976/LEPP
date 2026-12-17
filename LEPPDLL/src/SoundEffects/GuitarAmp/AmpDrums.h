@@ -105,6 +105,11 @@ struct DrumVoice {
 
     inline float noise() { rng ^= rng << 13; rng ^= rng >> 17; rng ^= rng << 5; return (float)(int32_t)rng * (1.0f / 2147483648.0f); }
     inline float uni() { return 0.5f + 0.5f * noise(); }
+    // (2026-12-15) the noise that is HEARD (wires, metal, rattle, click): white noise spreads the same power over a wider band at a higher rate, so a
+    // filter of fixed Hz passed less of it (-6 dB at 192 kHz: the hats and wires fell 6.9 dB in the 12.9 kHz band); scaled to its 48 kHz density.
+    // 48 kHz itself is untouched (x 1, bit for bit); the random velocity and knock timing use noise() / uni() as before.
+    float nsc = 1.0f;
+    inline float hnoise() { return noise() * nsc; }
     static inline double blep(double t, double dt) {   // the polyBLEP correction near a step
         if (t < dt) { t /= dt; return t + t - t * t - 1.0; }
         if (t > 1.0 - dt) { t = (t - 1.0) / dt; return t * t + t + t + 1.0; }
@@ -117,7 +122,7 @@ struct DrumVoice {
     }
 
     void setup(int k, int note, double s, uint32_t seed) {
-        kind = k; sr = s; rng = seed | 1u;
+        kind = k; sr = s; rng = seed | 1u; nsc = s == 48000.0 ? 1.0f : (float)std::sqrt(s / 48000.0);
         f0 = (float)(440.0 * std::pow(2.0, (std::clamp(note, drumkit::kNoteLo, drumkit::kNoteHi) - 69) / 12.0));
         const Spec& p = spec(k);
         clickDec = (float)std::exp(-1.0 / (0.0035 * sr));
@@ -224,7 +229,7 @@ struct DrumVoice {
             if (wireAmt > 0.0f) {   // the snare wires: noise the head's swing keeps buzzing
                 const float a = std::fabs(low);
                 wireEnv += (a > wireEnv ? wireAtt : wireRel) * (a - wireEnv);
-                float lp, bp, hp; wireF.tick(noise() * wireEnv, lp, bp, hp);
+                float lp, bp, hp; wireF.tick(hnoise() * wireEnv, lp, bp, hp);
                 wireLp += airK * (bp + 0.25f * hp - wireLp); out += wireAmt * 1.5f * wireLp;   // the wires: a band around 4 kHz, the very top rolled off
             }
         } else if (p.family == 1) {
@@ -232,7 +237,7 @@ struct DrumVoice {
             // (six plain squares summed are a chord: it beeps)
             float sq[6]; for (int j = 0; j < 6; ++j) sq[j] = square(j);
             const float ring = (sq[0] * sq[1] + sq[2] * sq[3] + sq[4] * sq[5]) * (1.0f / 3.0f);
-            const float src = (1.0f - p.noise) * ring + p.noise * noise();
+            const float src = (1.0f - p.noise) * ring + p.noise * hnoise();
             float lp, bp, hp; metF.tick(src, lp, bp, hp); float lp2, bp2, hp2; metF2.tick(hp, lp2, bp2, hp2);
             out = (hp * 0.6f + bp2 * 0.8f) * metEnv;
             if (kind == drumkit::RideBell || kind == drumkit::Ride) out += bp * metEnv * (kind == drumkit::RideBell ? 0.6f : 0.25f);
@@ -245,7 +250,7 @@ struct DrumVoice {
             const float t = clapT; clapT += (float)(1.0 / sr);
             float e = 0.0f; for (const float at : { 0.0f, 0.009f, 0.019f }) if (t >= at && t < at + 0.03f) e += std::exp(-(t - at) / 0.0045f);
             e += t >= 0.029f ? std::exp(-(t - 0.029f) / std::max(0.02f, p.metalDecay)) * 0.8f : 0.0f;
-            float lp, bp, hp; metF.tick(noise(), lp, bp, hp); out = bp * e * metEnv * 2.0f;
+            float lp, bp, hp; metF.tick(hnoise(), lp, bp, hp); out = bp * e * metEnv * 2.0f;
             if (t > 1.5f) metEnv = 0.0f;
         } else if (p.family == 5) {   // JINGLE: a shake forward (0..60 ms) and the softer one back (110..150 ms); in each, every bell's pellet
             // knocks it at random (~ 70 knocks a second a bell, thinning out), each knock rings that bell's two modes; a hiss of rattle under it
@@ -258,14 +263,14 @@ struct DrumVoice {
                 if (dens > 0.0f && uni() < pKnock) { const float a = metEnv * (0.3f + 0.7f * uni()); jr[2 * j] += a; jr[2 * j + 1] += 0.5f * a; }
                 for (int m = 0; m < 2; ++m) { const int q = 2 * j + m; const float r = jr[q] * jwr[q] - ji[q] * jwi[q], i = jr[q] * jwi[q] + ji[q] * jwr[q]; jr[q] = r; ji[q] = i; y += i * (m ? 0.6f : 1.0f); }
             }
-            float lp, bp, hp; rattle.tick(noise() * dens * metEnv, lp, bp, hp);
+            float lp, bp, hp; rattle.tick(hnoise() * dens * metEnv, lp, bp, hp);
             out = y * 0.35f + bp * 0.25f;
             if (t > 0.6f) { float e = 0.0f; for (int q = 0; q < 2 * kBells; ++q) e += jr[q] * jr[q] + ji[q] * ji[q]; if (e < 1e-10f) metEnv = 0.0f; }
         } else if (p.family == 4) {   // side stick: the stick on the rim (a hard wooden knock) and a little of the head
-            float lp, bp, hp; metF.tick(noise() * metEnv, lp, bp, hp); float lp2, bp2, hp2; metF2.tick(noise() * metEnv, lp2, bp2, hp2);
+            float lp, bp, hp; metF.tick(hnoise() * metEnv, lp, bp, hp); float lp2, bp2, hp2; metF2.tick(hnoise() * metEnv, lp2, bp2, hp2);
             out = bp * 3.0f + bp2 * 1.2f; metEnv *= metDec;
         }
-        if (clickEnv > 1e-6f) { float lp, bp, hp; clickF.tick(noise() * clickEnv, lp, bp, hp); out += bp * 1.4f; clickEnv *= clickDec; }
+        if (clickEnv > 1e-6f) { float lp, bp, hp; clickF.tick(hnoise() * clickEnv, lp, bp, hp); out += bp * 1.4f; clickEnv *= clickDec; }
         hit *= 0.9995f;
         lastOut = out;
         return out * p.gain;
@@ -314,7 +319,12 @@ struct DrumMachine {
     DrumMachine() {
         ctl[0] = 0; ctl[1] = 110; ctl[2] = 4; ctl[3] = 1.0f; ctl[4] = 0; ctl[5] = 1; ctl[6] = 0; ctl[7] = 0.8f; ctl[kExtra] = 1; ctl[kExtra + 1] = 0; ctl[kExt] = 1; ctl[kExt + 1] = 1;
         for (int s = 0; s < drumkit::kSlots; ++s) { float* c = ctl + kGlobal + s * kPer; c[0] = 0; c[1] = 60; c[2] = 0; c[3] = 0; c[4] = 1.0f; }
-        for (int s = 0; s < drumkit::kSlots; ++s) { ctl[kSnd + 3 * s] = 1.0f; ctl[kSnd + 3 * s + 1] = 0.0f; ctl[kSnd + 3 * s + 2] = 1.0f; }
+        for (int s = 0; s < drumkit::kSlots; ++s) { ctl[kSnd + 3 * s] = 1.0f; ctl[kSnd + 3 * s + 1] = 0.0f; ctl[kSnd + 3 * s + 2] = 1.0f; }        // (2026-12-14) a fresh kit plays at once: a rock beat in eighths (kick on 1 and 3, snare on 2 and 4, closed hat on every eighth).
+        // It was empty: switching DRUMS on gave silence. Saved presets name every slot, so they are unchanged.
+        ctl[2] = 8; ctl[kExtra] = 2;
+        const auto slot = [&](int s, int kind, uint16_t m) { float* c = ctl + kGlobal + s * kPer; int h = 0; for (int i = 0; i < 8; ++i) h += m >> i & 1;
+            c[0] = (float)kind; c[2] = (float)h; c[3] = (float)drumkit::indexOf(8, m); };
+        slot(0, drumkit::Kick, 0x11); slot(1, drumkit::Snare, 0x44); slot(2, drumkit::HatClosed, 0xFF);
     }
     void init(double s) { sr = s; (void)drumkit::table(); room.init(s); clickDec = (float)std::exp(-1.0 / (0.012 * sr)); reset(); }
     void reset() { pos = 0.0; step = -1; wasOn = false; revT = 0.0; revJump = 0.0; revUntil = 0.0; revNext = 0.0; revRate = 1.0; revSeed = 0x9e3779b9u; clickEnv = 0; bar = 0; popsLeft = 0; revUp = false; compEnv = 0.0f; for (int s = 0; s < drumkit::kSlots; ++s) { vKind[s] = -1; voice[s].hit = 0; } }
@@ -450,7 +460,10 @@ struct DrumRpm {
     float on = 0, volume = 1.0f, mult = 2.0f, engine = 0.0f, drums = 1.0f, rain = 0.0f, throttle = 0.0f;   // engine / drums / rain: the links (0 off, 1 on)
     double sr = 48000; float x = 0.0f;
     bool wanting = false;
-    DrumRpm() { footswitch::want(true); wanting = true; }   // the foot switch is looked for while an RPM pedal exists
+    // (2026-12-15) the foot switch is looked for once the pedal is USED (its first block on the board), not while it merely exists: every amp
+    // makes every pedal, so the sound card's input was opened as soon as an amp loaded (the plugin, every test). The watcher thread starts
+    // here, so the audio thread's want() is only an atomic add.
+    DrumRpm() { footswitch::prepare(); }
     ~DrumRpm() { if (wanting) footswitch::want(false); }
     DrumRpm(const DrumRpm&) = delete;
     DrumRpm& operator=(const DrumRpm&) = delete;
@@ -461,6 +474,7 @@ struct DrumRpm {
     float top() const { return mult > 1.001f ? mult : 2.0f; }
     float ratio() const { return 1.0f + (top() - 1.0f) * x; }
     void process(float*, size_t n) {   // only the revs move: the sound passes untouched
+        if (!wanting) { wanting = true; footswitch::want(true); }
         const float dt = (float)((double)n / sr);
         if (gas()) {
             // small steps (a big audio block must not overshoot the curve)

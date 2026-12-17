@@ -23,6 +23,10 @@ struct FmvStack {
             { 220e3, 1e6,   22e3,  33e3,  470e-12, 22e-9,  22e-9,  "Marshall JCM-800 2203" },
             { 250e3, 250e3, 4.8e3, 100e3, 250e-12, 100e-9, 47e-9,  "64 Fender Princeton" },
             { 250e3, 250e3, 6.8e3, 100e3, 250e-12, 100e-9, 47e-9,  "65 Fender Deluxe Reverb (AB763: no MIDDLE pot, a fixed 6.8k: the mid is always full)" },
+            // (2026-12-15) three more of the same network (the CAPS plugin's table and the Mark's published layout): new STACK MODEL options, old ones unchanged
+            { 500e3, 1e6,   25e3,  47e3,  150e-12, 22e-9,  22e-9,  "Hughes & Kettner Tube 20" },
+            { 250e3, 1e6,   25e3,  33e3,  500e-12, 22e-9,  22e-9,  "Jet City Jet 50 (the Soldano family)" },
+            { 250e3, 250e3, 10e3,  100e3, 750e-12, 100e-9, 47e-9,  "Mesa/Boogie Mark (approximate: Fender values, the Mark's big treble cap)" },
         };
         count = (int)(sizeof P / sizeof P[0]); return P;
     }
@@ -32,6 +36,9 @@ struct FmvStack {
     double gainFix = 1.0;                      // fixed insertion-loss compensation of the chosen amp (see setModel)
     int model = 0;
     double scale[4] = { 1, 1, 1, 1 };   // the parts' fitted multipliers: C1 (treble cap), C2 (bass cap), C3 (middle cap), R4 (slope resistor)
+    // (2026-12-15) STACK MORPH: the parts slide (on a log scale, so every value between is a real part) from this circuit to a second one
+    // (STACK TO): a continuous path between two amps' voicings, like Blackstar's ISF between its US and UK stacks. 0: this circuit exactly.
+    int model2 = 0; double morph = 0.0;
     void setParts(const Parts& p) {
         const double R1 = p.R1, R2 = p.R2, R3 = p.R3, R4 = p.R4, C1 = p.C1, C2 = p.C2, C3 = p.C3;
         b1t = C1 * R1;  b1m = C3 * R3;  b1l = C1 * R2 + C2 * R2;  b1d = C1 * R3 + C2 * R3;
@@ -75,6 +82,18 @@ struct FmvStack {
         // noon setting averages 0 dB over 100 Hz .. 5 kHz (log-spaced): the shape of the stack stays, the amp's loudness does not depend on which amp it is.
         int n; const Parts* P = parts(n); model = index < 0 ? 0 : (index >= n ? n - 1 : index);
         Parts q = P[model]; q.C1 *= scale[0]; q.C2 *= scale[1]; q.C3 *= scale[2]; q.R4 *= scale[3]; setParts(q);   // a fitted amp: its own stack from the captures
+        gainFix = 1.0; design(fs, 0.5, 0.5, 0.5);
+        double acc = 0; const int K = 48; for (int k = 0; k < K; ++k) acc += std::log(std::max(1e-12, std::abs(response(100.0 * std::pow(50.0, (double)k / (K - 1)), fs))));
+        gainFix = std::exp(-acc / K); design(fs, 0.5, 0.5, 0.5);
+    }
+    // (2026-12-15) STACK MORPH: setModel with the parts moved geometrically toward P[model2] (every value between is a real part). A twin of
+    // setModel, called instead of it only when MORPH is above 0, so setModel itself compiles exactly as before (/fp:fast: old stacks bit-identical).
+    __declspec(noinline) void setModelMorphed(int index, double fs) {
+        int n; const Parts* P = parts(n); model = index < 0 ? 0 : (index >= n ? n - 1 : index);
+        Parts q = P[model]; const Parts& b = P[model2 < 0 ? 0 : (model2 >= n ? n - 1 : model2)]; const double m = std::min(1.0, morph);
+        auto g = [m](double x, double y) { return x * std::pow(y / x, m); };
+        q.R1 = g(q.R1, b.R1); q.R2 = g(q.R2, b.R2); q.R3 = g(q.R3, b.R3); q.R4 = g(q.R4, b.R4); q.C1 = g(q.C1, b.C1); q.C2 = g(q.C2, b.C2); q.C3 = g(q.C3, b.C3);
+        q.C1 *= scale[0]; q.C2 *= scale[1]; q.C3 *= scale[2]; q.R4 *= scale[3]; setParts(q);
         gainFix = 1.0; design(fs, 0.5, 0.5, 0.5);
         double acc = 0; const int K = 48; for (int k = 0; k < K; ++k) acc += std::log(std::max(1e-12, std::abs(response(100.0 * std::pow(50.0, (double)k / (K - 1)), fs))));
         gainFix = std::exp(-acc / K); design(fs, 0.5, 0.5, 0.5);

@@ -5,6 +5,7 @@
 # largest 1/3-octave band difference (dB). Under 0.3 dB on both: DEAD.
 #   python dead_knobs.py <dir with lepp_amp.dll> <amp_controls.json> [out.json]
 import ctypes, json, os, sys
+os.environ.setdefault("LEPP_NO_AUDIO_IN", "1")   # tests never open the sound card's input (the RPM pedal's foot switch)
 import numpy as np
 SR = 48000
 d = ctypes.CDLL(os.path.join(sys.argv[1], "lepp_amp.dll"))

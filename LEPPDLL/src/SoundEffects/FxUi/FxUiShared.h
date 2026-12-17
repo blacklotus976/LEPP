@@ -22,7 +22,7 @@ namespace fxui {
 
 constexpr uint32_t kMagic   = 0x5546584Cu;   // "LXFU"
 constexpr int kPage = 64;   // (22) preset names sent at a time (the UI asks for the window it shows)
-constexpr uint32_t kVersion = 22;   // 22: the DELETED tab (in the SUPER slots), PAGED preset lists (a window of kPage names, any number of presets); 21: the RPM pedal's revs (rpmNow, rpmShow); 20: 20: SUPER locked ranges, cabinet SUPER presets, the cabinet's own rate, .ini presets; 19: SUPER presets (an amp becomes one real amp); 18: the DRUMS pedal's playhead and hits; 17: TONE PRESETS (presets by part); 16: the cabinet's IR slots; 15: ECO / HQ, pedals made on demand
+constexpr uint32_t kVersion = 23;   // 23: the LOOPER's state and the RPM pedal's foot switch (loopState, loopLen, loopPos, rpmFoot); 22: the DELETED tab (in the SUPER slots), PAGED preset lists (a window of kPage names, any number of presets); 21: the RPM pedal's revs (rpmNow, rpmShow); 20: 20: SUPER locked ranges, cabinet SUPER presets, the cabinet's own rate, .ini presets; 19: SUPER presets (an amp becomes one real amp); 18: the DRUMS pedal's playhead and hits; 17: TONE PRESETS (presets by part); 16: the cabinet's IR slots; 15: ECO / HQ, pedals made on demand
 constexpr int kMaxParams  = 640;   // the amp (~110 with its advanced pages) and every pedal's controls
 constexpr int kMaxChain   = 64;     // pedal slots + the amp
 constexpr int kMaxOptions = 12;
@@ -101,7 +101,8 @@ struct Param {
     float   def;                      // the value a fresh amp starts at (the guide shows it)
     uint8_t kind;                     // Kind
     uint8_t optionCount;
-    uint8_t pad[2];
+    uint8_t taper;                    // 0 linear, 1 logarithmic (a frequency, a time, a distance, watts: equal ratios per turn)
+    uint8_t pad[1];
     char    options[kMaxOptions][12]; // selector labels
 };
 
@@ -218,6 +219,8 @@ struct Shared {
     int32_t srCabUser, srCabNow;
     // (21) the RPM pedal: the multiplier it sends now, the revs shown on its tachometer (800 idle .. 7000)
     float rpmNow, rpmShow;
+    // (23) the LOOPER: what it does (0 stop, 1 rec, 2 play, 3 dub), its loop's length and where it is (s); RPM: a foot switch was found (1/0)
+    float loopState, loopLen, loopPos, rpmFoot;
 };
 
 inline float curveHz(int i) {         // the frequency of curveDb[i]

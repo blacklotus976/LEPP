@@ -2,6 +2,7 @@
 #include "Footswitch.h"
 #include "PedalCaptureDevice.h"
 #include <algorithm>
+#include <cstdlib>
 #include <atomic>
 #include <chrono>
 #include <cmath>
@@ -117,7 +118,8 @@ void watcher() {
     std::unique_ptr<PedalCaptureDevice> dev;
     std::shared_ptr<Detector> det;
     for (;;) {
-        const bool want = g_want.load() > 0;
+        static const bool noInput = [] { const char* e = std::getenv("LEPP_NO_AUDIO_IN"); return e && *e && *e != '0'; }();   // tests: never open a real input
+        const bool want = g_want.load() > 0 && !noInput;
         if (want && !dev) {
             auto list = PedalCaptureDevice::listCaptureDevices();
             const PedalCaptureDevice::DeviceInfo* pick = nullptr;
@@ -152,8 +154,9 @@ void watcher() {
 
 } // namespace
 
-void want(bool on) {   // counted: every RPM pedal that exists wants it
-    if (on) { g_want.fetch_add(1); std::call_once(g_start, [] { std::thread(watcher).detach(); }); }
+void prepare() { std::call_once(g_start, [] { std::thread(watcher).detach(); }); }
+void want(bool on) {   // counted: every RPM pedal that is in use wants it
+    if (on) { g_want.fetch_add(1); prepare(); }
     else g_want.fetch_sub(1);
 }
 bool present() { return g_present.load(std::memory_order_relaxed); }

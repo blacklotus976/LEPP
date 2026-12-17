@@ -170,6 +170,7 @@ public:
         float micPos = 0.35f /* 0 cap .. 1 edge of the cone */, micDistCm = 5.0f, micAngle = 0.0f /* degrees off the cone's axis */;
         int mic2Mode = 0 /* 0 off, 1 blend, 2 stereo */, mic2Type = 2; float mic2DistCm = 20.0f, mic2Angle = 25.0f, mic2Level = 0.7f;
         float room = 0.0f, width = 0.25f, lowCut = 80.0f, highCut = 5200.0f;
+        float roomRef = 0.0f;   // (2026-12-11) ROOM heard from at least this far (m): 0 = from the close mic itself (as every preset was made)
         // what the research added (LEPP/reports/Amp and cabinet modelling papers.md; round 2 notes on mic placement and speakers):
         bool  mic1Flip = false, mic2Flip = false;   // POLARITY of each microphone
         int   align = 0;                            // 0: the second microphone arrives when its distance says; 1 AUTO: lined up with the first
@@ -189,6 +190,7 @@ public:
         sr = sampleRate;
         int sz = 1; while ((double)sz < 0.03 * sr + 8) sz <<= 1;   // the reflections reach 12-15 ms; 30 ms of ring, a power of two
         for (Voice& v : vox) { v.ring.assign((size_t)sz, 0.0f); v.mask = sz - 1; v.w = 0; }
+        for (Voice& v : old) { v.ring.assign((size_t)sz, 0.0f); v.mask = sz - 1; v.w = 0; }   // the design before a change, fading out (allocated here, never on the audio thread)
         smoothK = (float)(1.0 - std::exp(-1.0 / (0.03 * sr)));
         for (auto& l : airS.line) l.assign((size_t)(0.0439 * 2.0 * sr) + 16, 0.0f);   // the room tail's lines at their largest: design() only shortens them (no allocation on the audio thread)
         reset();
@@ -203,6 +205,12 @@ public:
 
     // New knobs: recompute every coefficient and tap. Filter memories are kept; the taps glide (30 ms) to their new places.
     void design(const Params& p) {
+        // (2026-12-11) ANY change of the cabinet while it plays (speaker, mic place or distance, room, shifts...): the whole cabinet as it was
+        // (its speaker filters, delay line and microphones) keeps playing beside the new one and fades out over 30 ms. Only the microphone
+        // paths used to fade: a speaker change jumped every filter at once (a click 32 dB under the music).
+        // A change while a fade still runs (a knob being turned sends many): the cabinet being faded out stays, the fade goes on (copying it
+        // again mid-fade would make the sound jump).
+        if (!firstDesign && xfN == 0) { copyVoice(old[0], vox[0]); copyVoice(old[1], vox[1]); xfLen = std::max(1, (int)(0.03 * sr)); xfN = xfLen; }
         int ne, ns, nm; const Enclosure* E = enclosureTable(ne); const SpeakerSpec* S = speakerTable(ns); const MicSpec* M = micTable(nm);
         const Enclosure& enc = E[std::clamp(p.enclosure, 0, ne - 1)];
         const int si = std::clamp(p.speaker > 0 ? p.speaker - 1 : enc.speaker, 0, ns - 1);
@@ -264,7 +272,7 @@ public:
         compA = (float)(1.0 - std::exp(-1.0 / (0.25 * sr))); compR = (float)(1.0 - std::exp(-1.0 / (1.5 * sr)));   // the coil heats in ~0.25 s, cools in ~1.5 s
         designAir(p.air, p.roomSize);
         micAmode = p.mic2Mode; blendNorm = 1.0f / std::sqrt(1.0f + std::clamp(p.mic2Level, 0.0f, 1.5f) * std::clamp(p.mic2Level, 0.0f, 1.5f)); solo = !two && p.room <= 0.0005f; width = std::clamp(p.width, 0.0f, 1.0f); level2 = std::clamp(p.mic2Level, 0.0f, 1.5f);
-        const double roomRho = 0.85 * std::clamp((double)p.room, 0.0, 1.0);
+        const double roomRho = 0.85 * std::clamp((double)p.room, 0.0, 1.0); m_roomRef = std::clamp((double)p.roomRef, 0.0, 3.0);
         // the two microphones' arrival times: each path is built relative to its own nearest cone; the farther microphone is then
         // delayed by the difference (the phase interaction between them), unless AUTO lines them up; DELAY adds to the second
         double base1 = 0.0, base2 = 0.0;
@@ -272,10 +280,6 @@ public:
             const double d1 = std::max(0.01, (double)p.micDistCm * 0.01), d2 = std::max(0.01, (double)p.mic2DistCm * 0.01);
             if (p.align == 0) { const double dm = std::min(d1, d2); base1 = (d1 - dm) / kC * sr; base2 = (d2 - dm) / kC * sr; }
             base2 += std::clamp((double)p.mic2DelayMs, 0.0, 3.0) * 1e-3 * sr;
-        }
-        if (!firstDesign && (p.micType != lastMic1 || p.mic2Type != lastMic2 || p.mic2Mode != lastMode)) {   // a microphone changed: keep the old ones to fade from
-            for (Voice& v : vox) { v.paOld = v.pa; v.pbOld = v.pb; }
-            xfLen = std::max(1, (int)(0.03 * sr)); xfN = xfLen;
         }
         lastMic1 = p.micType; lastMic2 = p.mic2Type; lastMode = p.mic2Mode;
         for (Voice& v : vox) {
@@ -292,11 +296,11 @@ private:
     struct Voice; struct Path;
 public:
     // one speaker heard by the microphones, as the knobs say (one or two, blend or stereo pans, width): what one input sample gives
-    inline void hear(Voice& v, float x, float& L, float& R) {
+    inline void hear(Voice& v, Voice& o, float x, float& L, float& R) {
         feed(v, x);
         listen(v, v.pa, v.pb, L, R);
-        if (xfN > 0) {   // a microphone just changed: the old one fades out under the new one over 30 ms (no jump of filters mid-note)
-            float l0, r0; listen(v, v.paOld, v.pbOld, l0, r0);
+        if (xfN > 0) {   // the cabinet just changed: the one before fades out under the new one over 30 ms (no jump of filters mid-note)
+            feed(o, x); float l0, r0; listen(o, o.pa, o.pb, l0, r0);
             const float g = 0.5f - 0.5f * std::cos(3.14159265f * (float)xfN / (float)xfLen);
             L += g * (l0 - L); R += g * (r0 - R);
         }
@@ -320,8 +324,8 @@ public:
         wasMono = mono;
         for (size_t i = 0; i < n; ++i) {
             float L, R;
-            if (mono) hear(vox[0], buf[2 * i], L, R);
-            else { float l1, r1, l2, r2; hear(vox[0], buf[2 * i], l1, r1); hear(vox[1], buf[2 * i + 1], l2, r2); L = l1; R = r2; }
+            if (mono) hear(vox[0], old[0], buf[2 * i], L, R);
+            else { float l1, r1, l2, r2; hear(vox[0], old[0], buf[2 * i], l1, r1); hear(vox[1], old[1], buf[2 * i + 1], l2, r2); L = l1; R = r2; }
             if (airAmt > 0.0f) { float al, ar; airTick(0.5f * (L + R), al, ar); L += al; R += ar; }
             buf[2 * i] = L; buf[2 * i + 1] = R;
             if (xfN > 0) --xfN;
@@ -396,6 +400,7 @@ private:
     // far-field law at every distance) the four places differed from the real ones by 3.2 dB RMS on average; with these, 1.7 dB.
     static constexpr double kNearK() { return 0.8; }
     static constexpr double kProxK() { return 0.25; }
+    double m_roomRef = 0.0;   // ROOM REF of the last design (see Params::roomRef)
     void designPath(Path& p, const Enclosure& enc, const SpeakerSpec& spk, const MicSpec& mic, double dist, double angleDeg, double pos01,
                     double roomRho, bool mirrorRoom, const std::array<std::complex<double>, kGrid>& spkH, double base = 0.0, int micType = 0) {
         dist = std::clamp(dist, 0.01, 1.2);
@@ -453,7 +458,7 @@ private:
             const double rd = rmin, hc = 0.35, hceil = 2.25, wb = 1.0, ws = mirrorRoom ? 1.15 : 1.7;
             const double path4[4] = { std::sqrt(dist * dist + 4 * hc * hc), std::sqrt(dist * dist + 4 * hceil * hceil), dist + 2 * wb, std::sqrt(dist * dist + 4 * ws * ws) };
             const double rho[4] = { 0.9, 0.7, 1.0, 0.85 };
-            for (int k = 0; k < 4; ++k) setTap(p.room[(size_t)k], base + (path4[k] - rd) / kC * sr, roomRho * rho[k] * rd / path4[k], 6000.0, firstDesign);
+            for (int k = 0; k < 4; ++k) setTap(p.room[(size_t)k], base + (path4[k] - rd) / kC * sr, roomRho * rho[k] * std::max(rd, m_roomRef) / path4[k], 6000.0, firstDesign);   /* (2026-12-11) ROOM REF: a room mic's share, the reflections as heard from that far (from the close mic they were 32 dB down) */
             p.nr = 4;
         }
         // the microphone's near-field bass boost: 1 + beta / (j k r), a first-order shelf (corner A = beta c / r), capped at +18 dB
@@ -538,7 +543,7 @@ private:
     bool wasMono = true, zonesOn = true; float flip1 = 1.0f, flip2 = 1.0f, gL1 = 1.41421356f, gR1 = 0.0f, gL2 = 0.0f, gR2 = 1.41421356f, compAmt = 0.0f, compA = 0.0f, compR = 0.0f;
 
     double sr = 48000.0; float smoothK = 0.0007f; int nsp = 0; int micAmode = 0; bool solo = true; float blendNorm = 1.0f; float width = 0.25f, level2 = 0.7f; bool firstDesign = true;
-    Voice vox[2];
+    Voice vox[2]; Voice old[2];
 };
 
 } // namespace cabmic

@@ -80,8 +80,13 @@ template <class F, class D> struct ParamsT {
     // (screen tied to plate: less gain, a softer knee, less power). variac: the mains voltage, x the nominal (every rail follows it).
     float tube = 0; float cathode = 0; F bias = 0.5f; float classA = 0; F sag = 0.25f; F bplusMs = 15.0f; float rectifier = 0;
     F triode = 0.0f; F variac = 1.0f;
+    float se = 0.0f;   // (2026-12-16) SINGLE END 0..1: push-pull -> one tube alone (Champ, AC4, GA-5): its own curve unmatched, so even harmonics and lopsided clipping. 0: untouched
+    float smallTri = 0.0f;   // (2026-12-16) SMALL TRIODE 0..1: the power tubes morph into a small dual triode (12AU7 / 12BH7 push-pull, as in 1-5 W amps): low gain, a 3/2-law soft knee, little current. 0: untouched
+    float v2 = 0.0f;   // (2026-12-14) VOICE V2: a fresh amp's stronger SAG and NFB (0: every saved preset as it was made)
     float hardScale = 1.0f;   // PWR HARD: x the tube law's knee sharpness (how abruptly the current meets its ceiling)
     F biasX = 0.3f; F ripple = 0.0f; float mainsHz = 60.0f; F piBalance = 0.2f; F xfmrDrive = 0.3f; F xfmrLowHz = 28.0f, xfmrHighHz = 16000.0f;
+    F xfmrHyst = 0.0f;   // (2026-12-15) XFMR HYST: the core's memory (0: none, as before). The flux the core saturates on lags the drive by a play
+                         // (backlash) of this width, in units of the saturation flux: the onset comes later going up, the release later coming down.
     D xfmrQ = 0.6; D piHz = 16000.0; D presHz = 3200.0; F nfb = 0.5f; F presence = 5.0f, depth = 5.0f; bool load = true;
     F spkFs = 95.0f, spkQ = 1.3f, spkPeak = 5.0f; F spkLeHz = 1200.0f, spkTop = 3.0f; F zo = 6.0f;
 };
@@ -107,6 +112,10 @@ public:
         using namespace adm;
         P = p; const double fs = p.fs;
         TubeLawT L = tubeLawT(p.tube);
+        if (p.smallTri > 0.0f) {   // SMALL TRIODE: a straight blend of the law toward the small triode's, defined at every value (0: the code above, untouched)
+            const float s = std::clamp(p.smallTri, 0.0f, 1.0f); const TubeLawT T = { 2.6f, 1.5f, 0.35f, 1.2f };
+            L = { L.k + s * (T.k - L.k), L.e + s * (T.e - L.e), L.isat + s * (T.isat - L.isat), L.hard + s * (T.hard - L.hard) };
+        }
         const float ca_ = std::clamp(p.classA, 0.0f, 1.0f);
         {   // TRIODE: the screen strapped to the plate: lower transconductance and a rounder knee, less current (power) at the top
             const float tr = std::clamp((float)ad::val(p.triode), 0.0f, 1.0f);
@@ -115,7 +124,7 @@ public:
         if (ca_ <= 0.0f) g0 = F(-0.32f + 0.42f * clamp(p.bias, F(0.0f), F(1.0f)));
         else if (ca_ >= 1.0f) g0 = F(0.65f);
         else g0 = F(ca_ * 0.65f + (1.0f - ca_) * (-0.32f + 0.42f * clamp(p.bias, F(0.0f), F(1.0f))));
-        isat = L.isat * (ca_ >= 1.0f ? 0.85f : 1.0f - 0.15f * ca_); hard = L.hard * std::clamp(p.hardScale, 0.25f, 4.0f); classAmk = ca_ >= 1.0f ? 1.6f : 1.0f + 0.6f * ca_;
+        isat = L.isat * (ca_ >= 1.0f ? 0.85f : 1.0f - 0.15f * ca_); hard = L.hard * std::clamp(p.hardScale, 0.25f, 4.0f); classAmk = p.v2 > 0.5f ? 1.0f + 2.3f * ca_ : ca_ >= 1.0f ? 1.6f : 1.0f + 0.6f * ca_;   // v2: CLASS A at the level of AB (it was 6.5 dB quieter)
         for (int i = 0; i < kK; ++i) { const double xx = kKmax * i / (kK - 1); knee[(size_t)i] = (float)(xx / std::pow(1.0 + std::pow(xx, (double)hard), 1.0 / hard)); }
         for (int i = 0; i < kN; ++i) {
             const D g = cv<D>(gLo + (gHi - gLo) * i / (kN - 1)), u = (double)L.k * (g + cv<D>(g0));
@@ -128,16 +137,26 @@ public:
         const float rc_ = std::clamp(p.rectifier, 0.0f, 1.0f);
         // (2026-12-07) the supply's source resistance: SAG 1 with a tube rectifier now drops B+ ~20 % at full power (-1.5 to -2 dB of headroom,
         // a GZ34/5U4 supply); before, SAG 1 gave 0.34 dB: barely heard
-        rs = 0.2f + 1.4f * clamp(p.sag, F(0.0f), F(1.0f)) + (rc_ >= 1.0f ? 0.9f : 0.9f * rc_);
-        const D tb = max(D(1.0), cv<D>(p.bplusMs)) * (rc_ >= 1.0f ? 2.5 : 1.0 + 1.5 * (double)rc_) * 1e-3;
+        // v2 (2026-12-15, measured with a picked chord at MASTER 8): SAG 1 squeezes a hard chord ~3 dB, but the B+ falls 2.5x slower, so
+        // the first ~10 ms of the attack gets through untouched (-0.4 dB) and the squeeze builds over 10-40 ms; it recovers in ~60-100 ms
+        // after a burst; soft clean notes lose ~0.1 dB. (v2 was 2.6 at the same speed: -6.5 dB in 20-60 ms, -3.5 dB already at the attack.)
+        rs = 0.2f + (p.v2 > 0.5f ? 1.6f : 1.4f) * clamp(p.sag, F(0.0f), F(1.0f)) + (rc_ >= 1.0f ? 0.9f : 0.9f * rc_);
+        const D tb = max(D(1.0), cv<D>(p.bplusMs)) * (rc_ >= 1.0f ? 2.5 : 1.0 + 1.5 * (double)rc_) * 1e-3 * (p.v2 > 0.5f ? 2.5 : 1.0);
         kb = cv<F>(1.0 - exp(-1.0 / (fs * tb)));
         ks = cv<F>(1.0 - exp(-1.0 / (fs * (0.6 * tb + 0.004))));
         kb4 = cv<F>(1.0 - exp(-4.0 / (fs * tb))); ks4 = cv<F>(1.0 - exp(-4.0 / (fs * (0.6 * tb + 0.004))));
         ripW = (float)(kPi * p.mainsHz / fs);
-        kc = cv<F>(cv<D>(clamp(p.biasX, F(0.0f), F(1.0f))) * (1.0 - std::exp(-1.0 / (fs * 0.0006))));
+        {   // BIAS X: how fast grid current charges the coupling caps. v2 (2026-12-15): along the knob by ratios, (50^x - 1)/49, so every step is heard
+            // (linear, the first fifth of the travel did most of it: steps of 1.9, 0.5, 0.3, 0.2, 0.1 dB); x 0.54 = the linear 0.15
+            F bx = clamp(p.biasX, F(0.0f), F(1.0f));
+            if (p.v2 > 0.5f) bx = (exp(bx * 3.91202301f) - 1.0f) * (1.0f / 49.0f);
+            kc = cv<F>(cv<D>(bx) * (1.0 - std::exp(-1.0 / (fs * 0.0006)))); }
         kd = (float)(1.0 - std::exp(-1.0 / (fs * 0.045)));
         { const float c_ = std::clamp(p.cathode, 0.0f, 1.0f);   // cathode bias: its full rate, its depth by how much (0: fixed bias)
-          kcat4 = c_ > 0.0f ? (float)(1.0 - std::exp(-4.0 / (fs * 0.025))) : 0.0f; catAmt = c_ >= 1.0f ? 0.9f : 0.9f * c_; }
+          kcat4 = c_ > 0.0f ? (float)(1.0 - std::exp(-4.0 / (fs * 0.025))) : 0.0f; catAmt = (p.v2 > 0.5f ? 2.2f : 0.9f) * (c_ >= 1.0f ? 1.0f : c_); }
+        // v2 (2026-12-15): a cathode-biased amp's shift is 10-25 % of the grid swing (5-10 V of the cathode against a +-40 V drive); 0.9 x the
+        // draw moved it ~0.27 of a swing of +-2.6 here: AB CATHODE sounded as AB FIXED (0.1 dB apart at MASTER 10). 2.2: the squash and the
+        // colder, grainier hand-over when it is pushed.
         vnom = cv<F>(clamp(p.variac, F(0.5f), F(1.3f)));   // VARIAC: the supply's own voltage (1 = nominal)
         pim = 0.3f * clamp(p.piBalance, F(0.0f), F(1.0f));
         fluxW = (float)(2.0 * kPi * 50.0 / fs);
@@ -155,12 +174,16 @@ public:
             zRes.set(BqDesign<D>::peaking(fs, cv<D>(p.spkFs), gp, cv<D>(p.spkQ)));
             zTop.set(BqDesign<D>::highShelf(fs, cv<D>(p.spkLeHz) * 2.0, gt, 0.7));
         }
-        beta = 2.4f * clamp(p.nfb, F(0.0f), F(1.0f)) * (fs < 80000.0 ? 0.6f : 1.0f);
+        beta = (p.v2 > 0.5f ? 4.0f : 2.4f) * clamp(p.nfb, F(0.0f), F(1.0f)) * (fs < 80000.0 ? 0.6f : 1.0f);   // v2: NFB over a real amp's range (none: loose and bright; full: tight)
         presAmt = clamp(p.presence / 10.0f, F(0.0f), F(1.0f)); depAmt = clamp(p.depth / 10.0f, F(0.0f), F(1.0f));
         fbHi.lp(fs, clamp(p.presHz, D(300.0), D(0.3 * fs)));
         fbLo.lp(fs, max(D(60.0), 1.2 * cv<D>(p.spkFs)));
         fbGuard.lp(fs, std::min(40000.0, 0.35 * fs));
         piIn.set(BqDesign<D>::lowpass(fs, min(p.piHz, D(0.4 * fs)), D(0.6)));
+        // v2 (2026-12-15): NFB over the loop's own stable range. The ask (4 x NFB) passed the stability cap on a clean amp at NFB ~0.6, so the
+        // last 40 % of the knob did nothing (knob_audit v2: FLAT). Now NFB scales the largest stable amount: every step of the knob is heard,
+        // and an amp whose cap is above the ask (hi-gain) gets exactly what it had. v1 (every saved preset) is untouched.
+        if (p.v2 > 0.5f) beta = F((double)stableBetaV(4.0f * (fs < 80000.0 ? 0.6f : 1.0f))) * clamp(p.nfb, F(0.0f), F(1.0f));
         beta = stableBeta(beta);
         if constexpr (std::is_same_v<D, double>) {   // the shipped amp: exactly AmpPower.h's level
             const std::complex<double> zi = std::polar(1.0, -2.0 * kPi * 1000.0 / fs);
@@ -181,7 +204,7 @@ public:
     }
     void reset() {
         supplyN = 0; drawAcc = 0.0f; vbr = vnom; lim = isat * vnom; limInv = 1.0f / lim; plate = norm * (0.4f + 0.6f * vnom);
-        vb = vs = vnom; ca = cb = 0.0f; cat = 0.0f; flux = 0.0f; fb = 0.0f; uPrev = 0.0f; rip = 0.0;
+        vb = vs = vnom; ca = cb = 0.0f; cat = 0.0f; flux = 0.0f; hyst = 0.0f; fb = 0.0f; uPrev = 0.0f; rip = 0.0;
         xLow.reset(); xHighLoop.reset(); fbHi.reset(); fbLo.reset(); fbGuard.reset(); xHigh.reset(); zRes.reset(); zTop.reset(); piIn.reset();
     }
     inline F process(F x) { return xHigh.process(loop(piIn.process(x))) * outGain; }
@@ -220,9 +243,13 @@ public:
             vs += ks4 * (vbr - vs);
             lim = isat * vs; limInv = 1.0f / lim; plate = norm * (0.4f + 0.6f * vbr);
         }
-        F v = (ia - ib) * plate;
+        F v = P.se > 0.0f ? ((ia - ib) * (1.0f - P.se) + 2.0f * (ia - iIdle) * P.se) * plate : (ia - ib) * plate;   // SINGLE END: tube a alone, its idle current taken out (the same small-signal gain)
         flux += fluxW * v - fluxLeak * flux;
-        if (fsat < 1e8f) { const F q = flux * fsatInv, q2 = q * q; v *= rsqrtT(1.0f + q2 * q2); }
+        if (fsat < 1e8f) {
+            if (P.xfmrHyst > 0.0f) { const F w = P.xfmrHyst * 0.5f * fsat; hyst = clamp(hyst, flux - w, flux + w);   // the play operator
+                                     const F q = hyst * fsatInv, q2 = q * q; v *= rsqrtT(1.0f + q2 * q2); }
+            else { const F q = flux * fsatInv, q2 = q * q; v *= rsqrtT(1.0f + q2 * q2); }   // at 0 the old line itself (bit-identical under /fp:fast)
+        }
         v = xHighLoop.process(v - xLow.process(v));
         if (loadOn) v = zTop.process(zRes.process(v));
         fb = v;
@@ -279,7 +306,7 @@ private:
     Params P; float hard = 2.0f; F g0 = 0.0f, isat = 1.0f, iIdle = 0.0f, norm = 1.0f, rs = 0.3f, kb = 0.01f, ks = 0.01f, kc = 0.0f, kd = 0.0f, pim = 0.0f; float fluxW = 0, fluxLeak = 0; F fsat = 1e9f, fsatInv = 1e-9f;
     float classAmk = 1.0f;
     F inGain = 1.0f, beta = 0.0f, presAmt = 0.5f, depAmt = 0.5f, outGain = 1.0f; float ripW = 0; bool loadOn = true;
-    F vnom = 1.0f, vb = 1.0f, vs = 1.0f, ca = 0.0f, cb = 0.0f, cat = 0.0f, kcat4 = 0.0f, catAmt = 0.0f, flux = 0.0f, fb = 0.0f, uPrev = 0.0f; double rip = 0;
+    F vnom = 1.0f, vb = 1.0f, vs = 1.0f, ca = 0.0f, cb = 0.0f, cat = 0.0f, kcat4 = 0.0f, catAmt = 0.0f, flux = 0.0f, hyst = 0.0f, fb = 0.0f, uPrev = 0.0f; double rip = 0;
     F kb4 = 0.01f, ks4 = 0.01f, drawAcc = 0.0f, vbr = 1.0f, lim = 1.0f, limInv = 1.0f, plate = 1.0f; int supplyN = 0;
     OnePoleT<F> xLow, xHighLoop, fbHi, fbLo, fbGuard; BqFT<F> xHigh, zRes, zTop, piIn;
 };

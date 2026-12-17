@@ -2,6 +2,7 @@
 # its level, peak and crest factor: no preset may be silent, blow up (NaN / inf) or come out far off the others' loudness.
 #   python preset_check.py <dir with lepp_amp.dll> <presets dir>
 import ctypes, math, json, os, glob, random, sys
+os.environ.setdefault("LEPP_NO_AUDIO_IN", "1")   # tests never open the sound card's input (the RPM pedal's foot switch)
 
 def main():
     dll_dir, root = sys.argv[1], sys.argv[2]

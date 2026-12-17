@@ -74,6 +74,14 @@ void  send(int i, float v) {
     std::atomic_thread_fence(std::memory_order_release);
     g->uiSeq[i] = g->uiSeq[i] + 1;
 }
+// A knob's position 0..1 for a value, and back: a LOG knob (Param::taper 1) turns by equal ratios (a frequency knob spends as much travel
+// on 1.5-3 kHz as on 6-12 kHz); a linear one exactly as before.
+inline bool  isLogKnob(const fxui::Param& p) { return p.taper == 1 && p.lo > 0.f && p.hi > p.lo; }
+inline float knobT(const fxui::Param& p, float v) {
+    if (!isLogKnob(p)) return (v - p.lo) / std::max(1e-6f, p.hi - p.lo);
+    return std::clamp(std::log(std::max(v, p.lo) / p.lo) / std::log(p.hi / p.lo), 0.f, 1.f);
+}
+inline float knobV(const fxui::Param& p, float t) { return p.lo * std::pow(p.hi / p.lo, std::clamp(t, 0.f, 1.f)); }   // (log knobs only)
 int findParam(const char* name) {
     for (int i = 0; i < g->paramCount; ++i) if (std::strcmp(g->params[i].name, name) == 0) return i;
     return -1;
@@ -163,12 +171,13 @@ void continuousInput(int i, bool hovered, float pixelsForFullRange) {
     if (hovered && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) { gActive = i; gLocal[i] = p.value; gDragAccum = 0.f; }
     if (hovered && IsMouseButtonPressed(MOUSE_BUTTON_RIGHT)) send(i, gDefault[i]);
     const float wheel = hovered ? GetMouseWheelMove() : 0.f;
-    if (wheel != 0.f) { gLocal[i] = p.value; send(i, p.value + wheel * (p.hi - p.lo) * (IsKeyDown(KEY_LEFT_SHIFT) ? 0.005f : 0.02f)); }
+    if (wheel != 0.f) { gLocal[i] = p.value; const float st = IsKeyDown(KEY_LEFT_SHIFT) ? 0.005f : 0.02f;
+                        send(i, isLogKnob(p) ? knobV(p, knobT(p, p.value) + wheel * st) : p.value + wheel * (p.hi - p.lo) * st); }
     if (gActive == i) {
         if (IsMouseButtonDown(MOUSE_BUTTON_LEFT)) {
             const float dy = -gMouseDl.y / gCam.zoom;
             const float fine = IsKeyDown(KEY_LEFT_SHIFT) ? 0.15f : 1.f;
-            if (dy != 0.f) send(i, gLocal[i] + dy * fine * (p.hi - p.lo) / pixelsForFullRange);
+            if (dy != 0.f) send(i, isLogKnob(p) ? knobV(p, knobT(p, gLocal[i]) + dy * fine / pixelsForFullRange) : gLocal[i] + dy * fine * (p.hi - p.lo) / pixelsForFullRange);
         } else gActive = -1;
     }
 }
@@ -179,20 +188,69 @@ bool gCompactSel = false;   // selectors on a pedal: drawn small, no window or l
 // A control that cannot be heard right now, by design (a parametric EQ's frequency with its gain at 0; the second microphone's controls
 // with it switched off; the IR controls with no IR in use; the gate's timing with the gate off): drawn dimmed, so it is clear why
 // turning it changes nothing yet. It still works: the moment its partner wakes up, it takes effect.
+// a SECTION LEVER that is OFF greys every knob of its section (the engine holds them at the plain amp's values)
+bool sectionLeverOff(int i) {
+    const std::string n = g->params[i].name;
+    static const char* const noise[] = { "hum", "mains", "hiss", "hiss_color", "buzz", "noise_floor" };
+    const char* lever = nullptr;
+    for (const char* q : noise) if (n == q) lever = "sec_noise";
+    if (!lever && n.rfind("sec_", 0) != 0) { const std::string gr = g->params[i].group;
+        lever = gr == "PREAMP+" ? "sec_feel" : gr == "SUPPLY" ? "sec_supply" : gr == "OUTPUT" ? "sec_output" : gr == "VOICING" ? "sec_voicing" : gr == "STAGES" ? "sec_stages"
+              : gr == "GUITAR" ? "sec_guitar" : gr == "STACK PARTS" ? "sec_stack" : gr == "CAB+" ? "sec_cabplus" : nullptr; }
+    if (lever) { const int j = findParam(lever); if (j >= 0 && valueOf(j) < 0.5f) return true; }
+    return false;
+}
 bool inertNow(int i) {
     static const struct { const char* knob; const char* by; float offAt; bool prefix; } rules[] = {
         { "dist_midf", "dist_mid", 0.0f, false }, { "mic2_", "mic2_mode", 0.0f, true }, { "mic_align", "mic2_mode", 0.0f, false },
         { "ir_blend", "cab_mode", 0.0f, false }, { "ir_mix", "cab_mode", 0.0f, false }, { "gate_release", "noise_gate", 0.0f, false }, { "gate_hold", "noise_gate", 0.0f, false } };
     const std::string n = g->params[i].name;
-    {   // a SECTION LEVER that is OFF greys every knob of its section (the engine holds them at the plain amp's values)
-        static const char* const noise[] = { "hum", "mains", "hiss", "hiss_color", "buzz", "noise_floor" };
-        const char* lever = nullptr;
-        for (const char* q : noise) if (n == q) lever = "sec_noise";
-        if (!lever && n.rfind("sec_", 0) != 0) { const std::string gr = g->params[i].group;
-            lever = gr == "PREAMP+" ? "sec_feel" : gr == "SUPPLY" ? "sec_supply" : gr == "OUTPUT" ? "sec_output" : gr == "VOICING" ? "sec_voicing" : gr == "STAGES" ? "sec_stages"
-                  : gr == "GUITAR" ? "sec_guitar" : gr == "STACK PARTS" ? "sec_stack" : gr == "CAB+" ? "sec_cabplus" : nullptr; }
-        if (lever) { const int j = findParam(lever); if (j >= 0 && valueOf(j) < 0.5f) return true; }
+    {   // (2026-12-11) the rest of the controls measured silent in a fresh amp (deadknobs.py): each needs a partner that is off
+        const auto val = [&](const char* k, float dflt) { const int j = findParam(k); return j >= 0 ? valueOf(j) : dflt; };
+        static const char* const voiced[] = { "gain_pos", "in_gain", "stage_gain", "stage_invert", "gain_split", "post_gain", "stack_pos", "last_bias",
+                                              "miller_hz", "cath_hz", "cath_db", "bleed_hz", "bleed_db", "pot_bright_hz", "pot_lp_hz" };
+        if (n == "boost_tstage") { const long bt = std::lround(val("boost_type", 0.f)); return bt < 1 || bt > 4; }                                       // (2026-12-16) the TS808 tone stage: Mid-hump only
+        if (n == "boost_kdiode") return std::lround(val("boost_type", 0.f)) != 5;   // (2026-12-16) the Klon's clipping pair
+        if (n == "boost_tone") { const long bt = std::lround(val("boost_type", 0.f)); return bt != 5 && bt != 6 && !(bt == 1 && val("boost_tstage", 0.f) >= 0.5f) && !(bt >= 1 && bt <= 4 && val("boost_tstage", 0.f) >= 1.5f); }   // Klon: TONE = its TREBLE; RAT: its FILTER
+        if (n == "boost_asym" || n == "boost_lvl") { const long bt = std::lround(val("boost_type", 0.f)); if (bt == 5 || bt == 6) return true; }   // the Klon and RAT circuits have no bias knob; their level is always matched
+        if (n == "gain_split") return val("stage_voice", 0.f) < 0.5f || val("gain_pos", 0.f) < 0.5f;   // (2026-12-15) GAIN POS 0: both parts of the pot sit before the first tube (probe: 0.00 dB)
+        for (const char* q : voiced) if (n == q) return val("stage_voice", 0.f) < 0.5f;                  // the voiced preamp's own parts: VOICED off
+        if (n == "clean_headroom") return val("preamp_bypass", 1.f) >= 0.5f;                              // only the PREAMP-off clean stage uses it
+        if (n == "pickup_h" || n == "load_k") return val("cable_pf", 0.f) <= 0.f;                         // the guitar's load: CABLE pF 0 = off
+        if (n == "pres_post") return val("power_model", 1.f) < 0.5f || std::fabs(val("presence", 5.f) - 5.f) < 0.01f;
+        if (n == "res_post") return val("power_model", 1.f) < 0.5f || std::fabs(val("resonance", 5.f) - 5.f) < 0.01f;
+        if (n == "room_size") return val("room", 0.f) <= 0.f;
+        if (n == "mic1_pan" || n == "mic1_flip") return val("mic2_mode", 0.f) < 0.5f;
+        if (n == "zpl_r" || n == "zpl_drive") return val("zpl_shape", 0.f) < 0.5f && val("zpl_dyn", 0.f) >= 0.5f;   // (2026-12-15) Z-PLANE z^p, DYN Even: a plain gain the level match takes back
+        // (2026-12-15) amp controls a mode leaves out (amp_dep_audit.py: silent there by the circuit)
+        static const char* const phys[] = { "bias_x", "pi_balance", "xfmr_drive", "xfmr_low", "xfmr_high", "xfmr_q", "pi_hz", "pres_hz", "spk_load", "spk_imp", "damping", "pwr_hard", "load_fc", "load_q" };
+        for (const char* q : phys) if (n == q) return val("power_model", 1.f) < 0.5f;                                   // the PHYSICAL power amp's own parts
+        if (n == "power_bias") return val("power_model", 1.f) < 0.5f || val("power_mode", 0.f) > 1.5f;              // and not in class A (cathode bias sets itself)
+        if (n == "sag") return val("power_mode", 0.f) > 1.5f;                                                          // class A draws a steady current: nothing to sag
+        if (n == "mid") return std::lround(val("stack_model", 0.f)) == 6 && val("tone_stack", 0.f) < 0.5f;            // the Deluxe circuit has no MIDDLE pot
+        if (n == "bass_taper") return val("tone_stack", 0.f) >= 0.5f || std::lround(val("stack_model", 0.f)) == 4;
+        if (n == "stage_hp") return 27.0 * std::pow(10.0, val("tight", 3.5f) / 10.0) >= 80.0;   // (2026-12-16) the later stages follow TIGHT at 90 %: above TIGHT 4.7 the floor never shows
+        if (n == "treb_taper") return val("tone_stack", 0.f) >= 0.5f || std::lround(val("stack_model", 0.f)) == 4;     // the AC30's treble is audio taper already     // a pot taper: the Interacting stacks with a BASS pot
+        if (n == "stack_c1" || n == "stack_c2" || n == "stack_c3" || n == "stack_r4") return val("tone_stack", 0.f) >= 0.5f;   // the Interacting stack's parts
+        // (2026-12-15) the new parts: STACK MORPH (and its target), PRE TUBE, XFMR HYST
+        if (n == "stack_morph") return val("tone_stack", 0.f) >= 0.5f;
+        if (n == "stack_to") return val("tone_stack", 0.f) >= 0.5f || val("stack_morph", 0.f) <= 0.f;
+        if (n == "pre_tube") return val("tube_model", 1.f) >= 0.5f;                                                    // only the Triode curve has a tube type
+        if (n == "xfmr_hyst") return val("power_model", 1.f) < 0.5f || val("xfmr_drive", 0.12f) <= 0.005f;            // the memory of a core that saturates
+        if (n == "box_res") { const long e = std::lround(val("cab_enclosure", 2.f)); return e == 3 || e == 6 || e == 7; }   // an open back has no closed-box resonance
+        if (n == "bloom") return val("preamp_stages", 2.f) < 1.5f;                                                     // grid conduction charges the cap to the NEXT stage
+        // (2026-12-15) pedal controls a mode leaves out (pedal_dep_audit.py: each is silent in that mode by the circuit, not by accident)
+        if (n == "fuzz_bass") return val("fuzz_type", 0.f) >= 0.5f && val("fuzz_bpre", 0.f) < 0.5f;                   // (2026-12-16) BASS CUT ON All types: every type
+        if (n == "fuzz_bpre") return val("fuzz_type", 0.f) < 0.5f;                                                    // the Classic fuzz has its BASS CUT anyway
+        if (n == "fuzz_clip") return val("fuzz_type", 0.f) >= 0.5f; if (n == "fuzz_asym") { const float t = val("fuzz_type", 0.f); return t >= 0.5f && t < 2.5f; }   // (12-17) Face Ge / Si: ASYM = their BIAS (Q2 starve)   // (2026-12-17) Face Ge / Si: no clip or bias knob either          // the Classic fuzz's own parts
+        if (n == "fuzz_tone") return val("fuzz_type", 0.f) >= 1.5f;   // (2026-12-17) Face Ge / Si have no tone control either                                                   // the Germanium (Face) circuit has no tone control
+        if (n == "wah_rate") return val("wah_auto", 0.f) >= 0.5f;
+        if (n == "talk_edge") return val("talk_vowel", 0.f) + val("talk_talk", 0.6f) <= 1.0f;                         // VOWEL + TALK never reaches the end                                                      // MODE Pick: the playing moves it, no LFO
+        if (n == "reverb_tlaw") { const float t = val("reverb_type", 0.f); return t < 0.5f || (t > 1.5f && t < 2.5f); }   // Hall and Room only
+        if (n == "dop_len") { const float m = val("dop_mode", 0.f); return (m > 0.5f && m < 1.5f) || m > 2.5f; }      // the Follow modes capture nothing
+        if (n == "sinh_drive" || n == "sinh_mode" || n == "sinh_tame") return val("sinh_harm", 8.f) < 1.5f && val("sinh_type", 0.f) < 0.5f;   // one odd term: sinh's z alone, a straight line
     }
+    if (sectionLeverOff(i)) return true;
     for (const auto& r : rules) {
         if (r.prefix ? n.rfind(r.knob, 0) != 0 || n == "mic2_mode" : n != r.knob) continue;
         const int j = findParam(r.by); if (j < 0) return false;
@@ -252,7 +310,7 @@ void lockMark(int i, Vector2 c, float r) {
     const fxui::Param& p = g->params[i];
     if (g->lockKind[i] == 2) { DrawRing(c, r + 1, r + 4, 0, 360, 48, rgb(230, 90, 60, 200)); return; }
     const float span = std::max(1e-6f, p.hi - p.lo);
-    float a0 = 135.f + 270.f * std::clamp((g->lockLo[i] - p.lo) / span, 0.f, 1.f), a1 = 135.f + 270.f * std::clamp((g->lockHi[i] - p.lo) / span, 0.f, 1.f);
+    (void)span; float a0 = 135.f + 270.f * std::clamp(knobT(p, g->lockLo[i]), 0.f, 1.f), a1 = 135.f + 270.f * std::clamp(knobT(p, g->lockHi[i]), 0.f, 1.f);
     if (a1 - a0 < 4.f) { const float m = 0.5f * (a0 + a1); a0 = m - 2.f; a1 = m + 2.f; }
     DrawRing(c, r + 1, r + 6, 135.f, 405.f, 48, rgb(20, 30, 50, 140));
     DrawRing(c, r, r + 7, a0, a1, 24, rgb(80, 200, 255, 240));
@@ -260,7 +318,7 @@ void lockMark(int i, Vector2 c, float r) {
 void knob3D(int i, Vector2 c, float r, Color plate) {
     const fxui::Param& p = g->params[i];
     continuousInput(i, hitCircle(c, r + 4), 220.f);
-    const float t = (valueOf(i) - p.lo) / std::max(1e-6f, p.hi - p.lo);
+    const float t = knobT(p, valueOf(i));
     const Color ink = mix(plate, BLACK, 0.78f);
     const float tick0 = r + 3, tick1 = r + (gKnobNumbers ? 8 : 6);
     for (int k = 0; k <= 10; ++k) {   // the printed scale on the panel
@@ -314,7 +372,7 @@ void knob(int i, Vector2 c, float r, Color plate, bool numbers = true) {
     if (gStyle3D) { const bool keep = gKnobNumbers; gKnobNumbers = gKnobNumbers && numbers; knob3D(i, c, r, plate); gKnobNumbers = keep; return; }
     const fxui::Param& p = g->params[i];
     continuousInput(i, hitCircle(c, r + 4), 220.f);
-    const float t = (valueOf(i) - p.lo) / std::max(1e-6f, p.hi - p.lo);
+    const float t = knobT(p, valueOf(i));
     const Color ink = mix(plate, BLACK, 0.78f);
     // scale ticks 0..10
     for (int k = 0; k <= 10; ++k) {
@@ -1408,6 +1466,10 @@ void drawPedal(const Unit& u, Rectangle r, Color body, bool tuner = false, const
                 DrawRectangleRec(Rectangle{ x, band.y, period * 0.5f, band.height }, inTune ? good : Fade(off, 0.8f));
             EndScissorMode();
         } else text(on ? "--" : "off", win.x + win.width * 0.5f, win.y + 18, 18, rgb(80, 100, 90));
+        {   // (2026-12-15) why it is silent: OUTPUT Mute cuts the sound while the tuner is on (as a hardware tuner pedal does)
+            int outIdx = -1; for (int i : u.params) if (std::strcmp(g->params[i].name, "tuner_out") == 0) outIdx = i;
+            if (on && outIdx >= 0 && valueOf(outIdx) >= 0.5f) text("MUTED WHILE TUNING  (OUTPUT: Thru plays)", win.x + win.width * 0.5f, win.y + win.height + 4, 10, rgb(230, 170, 70));
+        }
         knobTop = win.y + win.height + 22;
     }
     if (patternKey && !std::strcmp(patternKey, "rpm")) {   // RPM: a tachometer, a GAS pedal (held = gas; the G key too) and the LINK levers; VOLUME / TOP stay knobs
@@ -1458,6 +1520,28 @@ void drawPedal(const Unit& u, Rectangle r, Color body, bool tuner = false, const
                 if (hot && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) send(lk[j], on2 ? 0.f : 1.f); }
             knobTop += 34;
         }
+        {   // (2026-12-15) why it is silent: RPM makes no sound of its own, it sets the speed of the pedals it is LINKed to
+            static const char* const swKey[3] = { "drums_bypass", "engine_bypass", "rain_bypass" };
+            bool heard = false, linkedOff = false;
+            for (int j = 0; j < 3; ++j) if (lk[j] >= 0 && valueOf(lk[j]) >= 0.5f) { const int sw = findParam(swKey[j]); if (sw >= 0 && valueOf(sw) >= 0.5f) heard = true; else linkedOff = true; }
+            const bool small = gPedalPitch <= 62.f;   // on the board (drawn full size, then scaled down small): the short form
+            const char* why = !on ? nullptr : !heard ? (linkedOff ? (small ? "LINK OFF" : "SILENT: SWITCH THE LINKED PEDAL ON") : (small ? "NO LINK" : "SILENT: RPM DRIVES DRUMS / ENGINE / RAIN: LINK ONE"))
+                            : g->rpmFoot < 0.5f ? (small ? "GAS: HOLD" : "NO FOOT SWITCH FOUND: HOLD GAS (OR G)") : nullptr;
+            if (why) { text(why, r.x + r.width * 0.5f, knobTop - 6, 9, rgb(230, 170, 70)); knobTop += 8; }
+        }
+    }
+    if (patternKey && !std::strcmp(patternKey, "loop")) {   // (2026-12-15) the looper says what it is doing, and why it is silent
+        const int st = (int)std::lround(g->loopState), mi = findParam("loop_mode"), md = mi >= 0 ? (int)std::lround(valueOf(mi)) : 0;
+        const float L = g->loopLen, P = g->loopPos; const bool empty = L <= 0.0f, small = gPedalPitch <= 62.f; char t[64];   // small: on the board (not opened large), the short form
+        if (!on) std::snprintf(t, sizeof t, "off");
+        else if (st == 1) std::snprintf(t, sizeof t, small ? "REC %.1f s" : "REC  %.1f s  (up to 12 s)", P);
+        else if ((md == 2 || md == 3) && empty) std::snprintf(t, sizeof t, "%s", small ? "NO LOOP" : "SILENT: NOTHING RECORDED (MODE Rec first)");
+        else if (st >= 2 && small) std::snprintf(t, sizeof t, "%s %.1f", st == 3 ? "DUB" : "PLAY", P);
+        else if (st >= 2) std::snprintf(t, sizeof t, "%s  %.1f / %.1f s", st == 3 ? "DUB" : "PLAY", P, L);
+        else if (empty) std::snprintf(t, sizeof t, "%s", small ? "EMPTY" : "EMPTY: MODE Rec records a loop");
+        else std::snprintf(t, sizeof t, small ? "STOP %.1f s" : "STOPPED  (loop %.1f s)", L);
+        text(t, r.x + r.width * 0.5f, knobTop, 10, on && (md == 2 || md == 3) && empty ? rgb(230, 170, 70) : st == 1 ? rgb(255, 90, 80) : rgb(200, 210, 220));
+        knobTop += 16;
     }
     // knobs: laid out from the room the pedal has. Few controls get two a row (or one) and grow; the size is the largest that fits both
     // the width (the scale's ticks reach r + 10) and the height (ticks above, the name below: 2r + 38 a row), so every pedal looks
@@ -2676,7 +2760,7 @@ void drawAmp() {
     // Categories, in the order a signal usually meets them. A pedal not listed lands in OTHER.
     const auto catOf = [](const std::string& k) -> const char* {
         static const std::pair<const char*, const char*> m[] = {
-            { "tuner", "UTILITY" }, { "loop", "UTILITY" }, { "vol", "UTILITY" }, { "drums", "UTILITY" }, { "rpm", "UTILITY" },
+            { "tuner", "UTILITY" }, { "loop", "UTILITY" }, { "vol", "UTILITY" }, { "rpm", "UTILITY" },
             { "comp", "DYNAMICS" }, { "opto", "DYNAMICS" }, { "ngate", "DYNAMICS" }, { "swl", "DYNAMICS" },
             { "od", "DRIVE" }, { "fuzz", "DRIVE" }, { "dist", "DRIVE" }, { "cboost", "DRIVE" }, { "crush", "DRIVE" },
             { "wah", "FILTER" }, { "envf", "FILTER" }, { "talk", "FILTER" }, { "ladder", "FILTER" }, { "acou", "FILTER" },
@@ -2686,11 +2770,11 @@ void drawAmp() {
             { "delay", "DELAY & SPACE" }, { "tape", "DELAY & SPACE" }, { "bbd", "DELAY & SPACE" }, { "revdly", "DELAY & SPACE" },
             { "reverb", "DELAY & SPACE" }, { "shim", "DELAY & SPACE" }, { "box", "DELAY & SPACE" },
             { "sinh", "MATH" }, { "fold", "MATH" }, { "cheb", "MATH" }, { "zpl", "MATH" }, { "lor", "MATH" },
-            { "gli", "TEXTURE" }, { "grn", "TEXTURE" }, { "spc", "TEXTURE" }, { "string", "TEXTURE" }, { "cor", "TEXTURE" }, { "engine", "TEXTURE" }, { "rain", "TEXTURE" } };
+            { "gli", "TEXTURE" }, { "grn", "TEXTURE" }, { "spc", "TEXTURE" }, { "string", "TEXTURE" }, { "cor", "TEXTURE" }, { "engine", "GENERATORS (play by themselves)" }, { "rain", "GENERATORS (play by themselves)" }, { "drums", "GENERATORS (play by themselves)" } };
         for (const auto& e : m) if (k == e.first) return e.second;
         return "OTHER";
     };
-    static const char* cats[] = { "UTILITY", "DYNAMICS", "DRIVE", "FILTER", "PITCH", "MODULATION", "DELAY & SPACE", "MATH", "TEXTURE", "CHRISTMAS", "OTHER" };
+    static const char* cats[] = { "UTILITY", "DYNAMICS", "DRIVE", "FILTER", "PITCH", "MODULATION", "DELAY & SPACE", "MATH", "TEXTURE", "GENERATORS (play by themselves)", "CHRISTMAS", "OTHER" };
     const Rectangle sw = sideWide;
     DrawRectangleRounded(Rectangle{ sw.x + 4, sw.y + 6, sw.width, sw.height }, 0.02f, 8, rgb(0, 0, 0, 150));
     DrawRectangleRounded(sw, 0.02f, 8, rgb(26, 26, 30));
@@ -2894,7 +2978,7 @@ constexpr float EW = 1180, EH = 560;
 void fader(int i, Rectangle track) {
     const fxui::Param& p = g->params[i];
     continuousInput(i, hit(Rectangle{ track.x - 18, track.y - 10, track.width + 36, track.height + 20 }), track.height);
-    const float t = (valueOf(i) - p.lo) / std::max(1e-6f, p.hi - p.lo);
+    const float t = knobT(p, valueOf(i));
     DrawRectangleRec(track, rgb(14, 14, 16));
     DrawRectangleLinesEx(track, 1, rgb(80, 80, 86));
     for (int k = 0; k <= 6; ++k) {                       // dB marks: +15 .. -15
@@ -2994,10 +3078,60 @@ constexpr float GuitarW = 1500, GuitarH = 860, FretW = 1400, FretH = 800, KeysW 
 #include "FxUiInstruments.inl"
 #include "FxUiGuitar3D.inl"
 
+// (2026-12-15) why a dimmed control is silent right now (inertNow), said on its tooltip: it is dimmed by design, waiting for its partner
+const char* inertWhy(int i) {
+    if (!inertNow(i)) return nullptr;
+    if (sectionLeverOff(i)) return "its section lever is OFF";
+    const std::string n = g->params[i].name; const std::string gr = g->params[i].group;
+    static const char* const voiced[] = { "gain_pos", "in_gain", "stage_gain", "stage_invert", "gain_split", "post_gain", "stack_pos", "last_bias",
+                                          "miller_hz", "cath_hz", "cath_db", "bleed_hz", "bleed_db", "pot_bright_hz", "pot_lp_hz" };
+    if (n == "gain_split") return "needs the VOICED preamp and GAIN POS above 0 (at 0 both parts of the pot sit before the first tube)";
+    for (const char* q : voiced) if (n == q) return "needs the VOICED preamp";
+    if (n == "clean_headroom") return "only with the PREAMP off";
+    if (n == "pickup_h" || n == "load_k") return "needs CABLE pF above 0";
+    if (n == "pres_post") return "needs PRESENCE off 5 and the PHYSICAL power amp";
+    if (n == "res_post") return "needs RESONANCE off 5 and the PHYSICAL power amp";
+    if (n == "room_size") return "needs ROOM above 0";
+    if (n == "zpl_r" || n == "zpl_drive") return "acts in the sin z and Moebius maps, or with DYN z^p";
+    { static const char* const phys[] = { "bias_x", "pi_balance", "xfmr_drive", "xfmr_low", "xfmr_high", "xfmr_q", "pi_hz", "pres_hz", "spk_load", "spk_imp", "damping", "pwr_hard", "load_fc", "load_q" };
+      for (const char* q : phys) if (n == q) return "needs the PHYSICAL power amp"; }
+    if (n == "power_bias") return "needs the PHYSICAL power amp, not class A";
+    if (n == "sag") return "class A draws a steady current: nothing to sag";
+    if (n == "mid") return "the Deluxe circuit has no MIDDLE";
+    if (n == "bass_taper") return "only in an Interacting stack with a BASS pot (not AC30)";
+    if (n == "boost_tstage") return "only with TYPE Mid-hump, Blues, Distort or Treble (the Tube Screamer's tone stage; All types puts it after the last three too)";
+    if (n == "boost_kdiode") return "only with TYPE Klon (its clipping diodes)";
+    if (n == "boost_tone") return "needs TYPE Klon (its TREBLE) or RAT (its FILTER), or TYPE Mid-hump with TONE STAGE Circuit";
+    if ((n == "boost_asym" || n == "boost_lvl") && findParam("boost_type") >= 0 && std::lround(valueOf(findParam("boost_type"))) >= 5) return "the Klon and RAT circuits have no bias knob, and their level is always matched";
+    if (n == "stage_hp") return "acts only while TIGHT is under 4.7 (the later stages follow TIGHT at 90 %)";
+    if (n == "treb_taper") return "only in an Interacting stack (the AC30's treble pot is audio taper already)";
+    if (n == "stack_c1" || n == "stack_c2" || n == "stack_c3" || n == "stack_r4") return "only with STACK Interacting";
+    if (n == "stack_morph") return "only with STACK Interacting";
+    if (n == "stack_to") return "needs STACK Interacting and MORPH above 0";
+    if (n == "pre_tube") return "only with TUBE Triode (the Soft clip curve has no tube type)";
+    if (n == "xfmr_hyst") return "needs the PHYSICAL power amp and XFMR DRIVE above 0 (it is the memory of a saturating core)";
+    if (n == "box_res") return "an open-back cabinet has no box resonance";
+    if (n == "bloom") return "needs 2 or more preamp stages";
+    if (n == "fuzz_bass") return "only in TYPE Classic, or with BASS CUT ON All types";
+    if (n == "fuzz_bpre") return "the Classic fuzz has its BASS CUT anyway";
+    if (n == "fuzz_clip" || n == "fuzz_asym") return "only in TYPE Classic";
+    if (n == "fuzz_tone") return "the Germanium circuit has no tone control";
+    if (n == "wah_rate") return "only in MODE LFO";
+    if (n == "talk_edge") return "acts only when VOWEL + TALK runs past U";
+    if (n == "reverb_tlaw") return "acts on Hall and Room";
+    if (n == "dop_len") return "only in the Capture modes";
+    if (n == "sinh_drive" || n == "sinh_mode" || n == "sinh_tame") return "HARM 1 (odd) is a straight line: turn HARM up";
+    if (n == "ir_blend") return "needs CAB MODE IR or Both";
+    if (n == "ir_mix") return "needs CAB MODE Both";
+    if (n == "gate_release" || n == "gate_hold") return "needs the GATE on";
+    if (n == "dist_midf") return "needs DIST MID above 0";
+    if (n.rfind("mic2_", 0) == 0 || n == "mic_align" || n == "mic1_pan" || n == "mic1_flip") return "needs MIC 2 on";
+    return "its section lever is OFF";
+}
 void drawTooltip() {
     const int i = gActive >= 0 ? gActive : gHot;
     if (i < 0) return;
-    const std::string s = std::string(g->params[i].label) + "  " + fmtValue(g->params[i], valueOf(i));
+    const std::string s = std::string(g->params[i].label) + "  " + fmtValue(g->params[i], valueOf(i)) + (inertWhy(i) ? std::string("   (silent now: ") + inertWhy(i) + ")" : std::string());
     const Vector2 m = MeasureTextEx(gFont, s.c_str(), 14, 0.8f);
     const Rectangle r{ gMouse.x + 14, gMouse.y - 30, m.x + 14, 22 };
     DrawRectangleRounded(r, 0.3f, 6, rgb(10, 10, 12, 230));
@@ -3206,6 +3340,18 @@ int main(int argc, char** argv) {
         if (isAmp) { drawGuide(DW, DH); if (gGuideOpen) gNoInput = false; }   // the manual: modal, drawn last
         if (g->deckPresent) { gDrawingDeck = true; drawMidiDeck(Rectangle{ 0, DH - kDeckH, DW, kDeckH }); gDrawingDeck = false; }
         drawTooltip();
+        if (isAmp) {   // (2026-12-11) the host's answer (a refused knob says why; a preset loaded; ...): a toast at the bottom for 4 s, in screen space
+            static int seenToast = 0; static double toastAt = -10.0;
+            if (g->presetSeq != seenToast) { seenToast = g->presetSeq; toastAt = GetTime(); }
+            if (g->presetStatus[0] && GetTime() - toastAt < 4.0) {
+                EndMode2D();
+                const float a = (float)std::clamp(4.0 - (GetTime() - toastAt), 0.0, 1.0);
+                const Vector2 ms = MeasureTextEx(gFont, g->presetStatus, 18, 1.0f); const Rectangle bx{ (sw - ms.x) * 0.5f - 16, sh - ms.y - 64, ms.x + 32, ms.y + 16 };
+                DrawRectangleRounded(bx, 0.4f, 6, Fade(rgb(10, 12, 16), 0.88f * a)); DrawRectangleRoundedLinesEx(bx, 0.4f, 6, 1.5f, Fade(rgb(255, 190, 90), a));
+                DrawTextEx(gFont, g->presetStatus, Vector2{ bx.x + 16, bx.y + 8 }, 18, 1.0f, Fade(rgb(255, 225, 170), a));
+                BeginMode2D(gCam);
+            }
+        }
         EndMode2D();
         if (shotRTOn) EndTextureMode();
         EndDrawing();

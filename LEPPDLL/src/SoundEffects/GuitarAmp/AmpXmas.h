@@ -149,10 +149,14 @@ struct Undertone {
 //   Celesta / glockenspiel (a free bar): 1, 2.76, 5.40, 8.93
 struct Bells {
     bool force = false;
-    float on = 0, ring = 0.4f, bell = 0.6f, type = 0, decay = 2.5f, bright = 0.6f;
+    float on = 0, ring = 0.4f, bell = 0.6f, type = 0, decay = 4.0f, bright = 0.6f;   // DECAY: seconds to ring out (-60 dB)
     double sr = 48000; Hilbert hb; Bq hpRing; float dRing = 0; Tuner track;
     const float* keyIn = nullptr;   // the side-chain (the clean guitar, when the host gives it): the picks and the pitch are found in it
     float envF = 0, envS = 0, armVel = 0, lastHz = 0; int hold = 0, armed = 0;   // a pick ARMS a strike; it rings once the tracker has the note (it needs 10..30 ms)
+    float strikeMode = 1.0f;   // (2026-12-15) STRIKE: 1 Exact (a fresh pedal): the bell waits for the first pitch reading taken 30 ms or more after the pick
+                               // and rings at it; 0 Quick (saved presets): after 40 ms it rang at whatever the tracker held, which (one reading in 50 ms,
+                               // the median of three) was often the PREVIOUS note: E4 rang over a new low E, and which notes depended on the rate
+    int readsAtPick = 0, pickAge = 0;
     struct Mode { double c = 0, s = 0, rr = 0, cosw = 1, sinw = 0; };
     static constexpr int kVoices = 4, kModes = 8; Mode m[kVoices][kModes]; int nextV = 0;
     void init(double s) { sr = s; hb.init(s); hpRing = Bq{}; hpRing.highPass(s, 250.0, 0.707); track.init(s); track.on = 1; track.out = 0; track.display = false; reset(); }
@@ -165,7 +169,7 @@ struct Bells {
         for (int k = 0; k < kModes; ++k) {
             const double f = base * ratio[t][k];
             if (ratio[t][k] <= 0 || f > sr * 0.45) { v[k] = Mode{}; continue; }
-            const double w = 2 * 3.141592653589793 * f / sr, T = std::max(0.05, (double)decay * std::pow(ratio[t][k] / ratio[t][t == 1 ? 1 : 0], -0.7)), a = amp[t][k] * std::pow(ratio[t][k], (double)bright - 0.6);
+            const double w = 2 * 3.141592653589793 * f / sr, T = std::max(0.01, (double)decay / 6.9078 * std::pow(ratio[t][k] / ratio[t][t == 1 ? 1 : 0], -0.7)), a = amp[t][k] * std::pow(ratio[t][k], (double)bright - 0.6);
             v[k].cosw = std::cos(w); v[k].sinw = std::sin(w); v[k].rr = std::exp(-1.0 / (T * sr)); v[k].c = 0; v[k].s = a * vel;   // a phasor started at the strike, ringing down
         }
     }
@@ -179,8 +183,13 @@ struct Bells {
             // the pick: a fast envelope jumping well above the slow one (in the key: the clean guitar)
             const float ax = std::fabs(0.5f * (d[2 * i] + d[2 * i + 1])); envF += aF * (ax - envF); envS += aS * (ax - envS);
             if (hold > 0) --hold;
-            else if (envF > 0.01f && envF > 2.2f * envS + 0.002f) { armed = (int)(0.08 * sr); armVel = std::min(1.0f, std::sqrt(envF * 10.0f)); /* a normal pick rings out; a hard one is louder, not much louder */ lastHz = track.hz.load(); hold = (int)(0.06 * sr); }
-            if (armed > 0) {   // strike when the tracker has a note that is not the one before the pick (or after 40 ms on the same note: a repeated note)
+            else if (envF > 0.01f && envF > 2.2f * envS + 0.002f) { armed = (int)((strikeMode > 0.5f ? 0.16 : 0.08) * sr); armVel = std::min(1.0f, std::sqrt(envF * 10.0f)); /* a normal pick rings out; a hard one is louder, not much louder */ lastHz = track.hz.load(); hold = (int)(0.06 * sr); readsAtPick = track.reads.load(); pickAge = 0; }
+            if (armed > 0 && strikeMode > 0.5f) {   // EXACT: the first reading whose window starts after the pick's own first 30 ms
+                --armed; ++pickAge; const int rd = track.reads.load();
+                if (pickAge < (int)(0.03 * sr)) readsAtPick = rd;
+                else if (rd != readsAtPick) { const float hz = track.raw.load(); if (hz > 50.0f && hz < 1600.0f) { strike(hz, armVel); armed = 0; } else readsAtPick = rd; }
+            }
+            else if (armed > 0) {   // strike when the tracker has a note that is not the one before the pick (or after 40 ms on the same note: a repeated note)
                 --armed; const float hz = track.hz.load();
                 if (hz > 50.0f && hz < 1600.0f && (std::fabs(hz - lastHz) > 0.01f * hz || armed < (int)(0.04 * sr))) { strike(hz, armVel); armed = 0; }
             }
@@ -205,15 +214,19 @@ struct Sleigh {
     bool force = false;
     float on = 0, mode = 0, shake = 0.6f, tempo = 120.0f, tone = 0.5f, level = 0.5f;
     double sr = 48000, E = 0, snd = 0, sysDec = 0.9994, sndDec = 0.97, prob = 0; double beat = 0;
-    double rr[5] = {}, c1[5] = {}, c2[5] = {}, y1[5] = {}, y2[5] = {}; std::mt19937 rng{ 1225u }; std::uniform_real_distribution<double> U{ 0.0, 1.0 };
+    double rr[5] = {}, c1[5] = {}, c2[5] = {}, y1[5] = {}, y2[5] = {}, gn[5] = { 1, 1, 1, 1, 1 }; std::mt19937 rng{ 1225u }; std::uniform_real_distribution<double> U{ 0.0, 1.0 };
     float envF = 0, envS = 0, bandEnv = 0; int hold = 0, answer = 0; double answerE = 0; const float* keyIn = nullptr;   // the side-chain: the picks are found in the clean guitar
     void init(double s) { sr = s; const double k = 22050.0 / s; sysDec = std::pow(0.9994, k); sndDec = std::pow(0.97, k); prob = 32.0 / 1024.0 * k; for (int j = 0; j < 5; ++j) rr[j] = std::pow(0.999, k); reset(); retune(); }
     void reset() { E = snd = 0; beat = 0; envF = envS = 0; bandEnv = 0; hold = 0; for (int j = 0; j < 5; ++j) y1[j] = y2[j] = 0; }
     void retune() {
         static const double f0[5] = { 2500, 5300, 6500, 8300, 9800 };
         const double sc = 0.7 + 0.6 * tone;
-        for (int j = 0; j < 5; ++j) { const double f = std::min(sr * 0.45, f0[j] * sc * (1.0 + 0.04 * (U(rng) - 0.5))); c1[j] = 2 * rr[j] * std::cos(2 * 3.141592653589793 * f / sr); c2[j] = -rr[j] * rr[j]; }
+        for (int j = 0; j < 5; ++j) { const double f = std::min(sr * 0.45, f0[j] * sc * (1.0 + 0.04 * (U(rng) - 0.5))); c1[j] = 2 * rr[j] * std::cos(2 * 3.141592653589793 * f / sr); c2[j] = -rr[j] * rr[j];
+                                      gn[j] = sr == 48000.0 ? 1.0 : std::sqrt(noiseGain(std::pow(0.999, 22050.0 / 48000.0), f / 48000.0) / noiseGain(rr[j], f / sr)); }
     }
+    // (2026-12-15) a two-pole resonance fed white noise puts out a power that grows with the rate (~ rate^3 for the same Hz and bandwidth:
+    // the jingle was +18 dB in its band at 192 kHz): each resonance is scaled to its 48 kHz power (48 kHz itself untouched, bit for bit)
+    static double noiseGain(double r, double fn) { const double r2 = r * r, cs = std::cos(2.0 * 3.141592653589793 * fn); return (1.0 + r2) / ((1.0 - r2) * ((1.0 + r2) * (1.0 + r2) - 4.0 * r2 * cs * cs)); }
     void process(float* b, size_t n) {
         if (on < 0.5f && !force) return;
         const int md = std::clamp((int)std::lround(mode), 0, 2);
@@ -233,7 +246,7 @@ struct Sleigh {
             E *= sysDec;
             if (U(rng) < prob && E > 1e-4) { snd += E * 0.6; retune(); }   // a collision: louder the more shaking is left; new centres
             const double ex = snd * (2.0 * U(rng) - 1.0); snd *= sndDec;
-            double o = 0; for (int j = 0; j < 5; ++j) { const double y = ex + c1[j] * y1[j] + c2[j] * y2[j]; y2[j] = y1[j]; y1[j] = y; o += y; }
+            double o = 0; for (int j = 0; j < 5; ++j) { const double y = ex + c1[j] * y1[j] + c2[j] * y2[j]; y2[j] = y1[j]; y1[j] = y; o += y * gn[j]; }
             // the jingle sits at a level relative to the music it is added to (a clean guitar, or a loud amp after it), like a player in the band
             bandEnv += (1.0f - std::exp(-1.0f / (0.3f * (float)sr))) * (std::fabs(0.5f * (b[2 * i] + b[2 * i + 1])) - bandEnv);
             const float rel = std::clamp(bandEnv * 6.0f, 0.5f, 6.0f);

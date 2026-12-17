@@ -21,17 +21,20 @@ P["WAH"] = dict(
   "MODE":"LFO: a steady sweep. Pick: harder playing opens the wah (envelope wah).","TOP":"How high the sweep goes: lower for a darker, vocal wah."})
 
 P["OVERDRIVE"] = dict(
- intro="Four classic drive circuits in one pedal: the green mid-hump screamer, the transparent blues breaker, a distortion, and a treble booster. Put it in front of a high-gain amp to tighten the low end.",
- dsp="Each TYPE is its own circuit. The Tube Screamer type is the op-amp gain stage with diodes in its feedback loop (soft clipping), with the 720 Hz high-pass in the gain leg that gives the mid hump and the tight bass. Only the clipper runs at 176.4 kHz (oversampled inside); the rest runs at 88.2 kHz. Clippers use first-order antiderivative anti-aliasing (ADAA).",
- knobs={"TYPE":"Off (the bypass), Mid-hump (Tube Screamer), Blues (Blues Breaker), Distort (hard clip), Treble (treble booster).",
+ intro="Six classic drive circuits in one pedal: the green mid-hump screamer, the transparent blues breaker, a distortion, a treble booster, the Klon-style transparent overdrive and the RAT. Put it in front of a high-gain amp to tighten the low end.",
+ dsp="Each TYPE is its own circuit. The Tube Screamer type is the op-amp gain stage with diodes in its feedback loop (soft clipping), with the 720 Hz high-pass in the gain leg that gives the mid hump and the tight bass. Only the clipper runs at 176.4 kHz (oversampled inside); the rest runs at 88.2 kHz. Clippers use first-order antiderivative anti-aliasing (ADAA). Klon and RAT are their whole schematics solved sample by sample at 176.4 kHz: the Klon with its ganged gain pot, the germanium diode clipper and the clean path summed back in; the RAT with its slow LM308 op-amp (its slew limit is part of the sound) and the silicon diodes to ground.",
+ knobs={"TYPE":"Off (the bypass), Mid-hump (Tube Screamer), Blues (Blues Breaker), Distort (hard clip), Treble (treble booster), Klon (transparent overdrive: DRIVE is its GAIN), RAT (DRIVE is its DISTORTION).",
   "BOOST":"Output level into the amp. As a metal boost: BOOST high, DRIVE low.","DRIVE":"How much the pedal itself distorts.",
-  "ASYM":"Makes the clipping lopsided: adds even harmonics, a warmer, more tube-like edge."})
+  "ASYM":"Makes the clipping lopsided: adds even harmonics, a warmer, more tube-like edge (not on Klon or RAT).",
+  "TONE STAGE":"Mid-hump only. None: as before. Circuit: the Tube Screamer's own tone stage after the clipper, set by TONE.",
+  "TONE":"The tone knob of the Klon (an audio-taper pot, as on the real one: the brightening sits in the top third), the RAT (its FILTER, turned the usual way: up = brighter) and the Tube Screamer tone stage.",
+  "KLON DIODES":"Klon only. Germanium: the original's 1N34A pair (soft, early clipping). Silicon: the common 1N914 mod (clips later: louder and harder at high DRIVE)."})
 
 P["FUZZ"] = dict(
  intro="Three fuzzes: a modern two-stage fuzz, the sustaining Big Muff, and the germanium Fuzz Face.",
  dsp="Classic is two tanh stages with ADAA. Sustain and Germanium are the actual schematics (Big Muff: four transistor stages and the tone network; Fuzz Face: two germanium transistors with positive-ground supply) solved sample-by-sample with the nodal DK method: the linear parts are eliminated once into small matrices, and each sample solves only for the transistor junctions with Newton's method (2 to 3 steps). Because it is the real circuit, the Fuzz Face cleans up when you roll back your guitar's volume.",
  knobs={"FUZZ":"On / off.","TYPE":"Classic (two-stage), Sustain (Big Muff), Germanium (Fuzz Face).","SUSTAIN":"The fuzz amount (the gain into the transistors).",
-  "TONE":"Big Muff style tone: low = thick, middle = the scooped mids, high = bright.","LEVEL":"Output level.","BASS CUT":"Removes the low end before the fuzz (keeps it from farting out in front of a high-gain amp).",
+  "TONE":"Big Muff style tone: low = thick, middle = the scooped mids, high = bright.","LEVEL":"Output level.","BASS CUT":"Removes the low end before the fuzz (keeps it from farting out in front of a high-gain amp). On Sustain and Germanium only with BASS CUT ON set to All types.","BASS CUT ON":"Classic: BASS CUT works on Classic only (as before). All types: Sustain and Germanium get it too, after the circuit, for the leaner Big Muff versions.",
   "CLIP":"How hard the clipping is.","ASYM":"Lopsided clipping, the 'gated, sputtery' fuzz sound when high."})
 
 P["OCTAVE"] = dict(

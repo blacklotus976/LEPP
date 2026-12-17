@@ -183,6 +183,8 @@ struct Tuner {
     float on = 0, out = 1, cal = 0;   // out: 0 thru, 1 mute; cal: A4 moved from 440 Hz, in cents
     float a4() const { return 440.0f * std::pow(2.0f, cal / 1200.0f); }
     std::atomic<float> hz{0}; std::atomic<float> level{0};
+    std::atomic<float> raw{0}; std::atomic<int> reads{0};   // (2026-12-15) display off: the newest YIN reading (no median) and a count of readings, so a
+                                                              // user can wait for the first reading taken after an event (the BELLS strike)
     static constexpr int kRing = 4096, kN = 1024;
     std::vector<float> ring, dd, hann; int w = 0, sinceLast = 0, dec = 2, ph = 0; double sr = 48000, rs = 24000; Bi hp1, lp1, lp2; float last[3] = {};
     void init(double s) {
@@ -274,6 +276,7 @@ struct Tuner {
     void detect() {
         const float f = yin();
         if (!display) {
+            raw.store(f > 0 ? f : 0.0f); reads.fetch_add(1, std::memory_order_relaxed);
             if (f <= 0) { last[0] = last[1] = last[2] = 0; hz.store(0); return; }
             last[0] = last[1]; last[1] = last[2]; last[2] = f;
             const float a = last[0], b = last[1], c = last[2];
@@ -479,15 +482,21 @@ struct Ring {
 // ── BIT CRUSHER: fewer bits, a lower rate ─────────────────────────────────────
 struct Crush {
     bool force = false;   // the host's on/off crossfade runs it while the switch says off
-    void reset() { hL = hR = 0; count = 0; }
+    void reset() { hL = hR = 0; count = 0; ph = 1.0; }
     float on = 0, bits = 8, down = 4, mix = 1.0f; float hL = 0, hR = 0; int count = 0; double sr = 48000;   // count: samples left until the next hold
+    // HOLD (2026-12-15): 0 Whole, the hold a whole number of samples (DOWN 4 held at 11 025 Hz at 44.1 kHz but 12 000 at 48, 10 667 at 96, 11 294
+    // at 192: the aliases fell elsewhere, 7-11 dB between rates); 1 Exact, a clock at 44 100 / DOWN Hz at every rate (at 44.1 kHz and a whole
+    // DOWN the same samples as Whole). A preset without the key is Whole.
+    float hold = 1.0f; double ph = 1.0;
     void init(double s) { sr = s; }
     void process(float* b, size_t n) {
         if (on < 0.5f && !force) return;
         const float q = std::pow(2.0f, std::round(bits) - 1.0f);   // N bits: 2^(N-1) steps per unit, signed: levels -q .. q-1
         const int every = std::max(1, (int)std::lround(down * sr / 44100.0));   // the same held rate at any sample rate
+        const double inc = 44100.0 / ((double)std::max(1.0f, down) * sr); const bool exact = hold > 0.5f;
         for (size_t i = 0; i < n; ++i) {
-            if (count <= 0) { count = every; hL = std::clamp(std::round(b[2 * i] * q), -q, q - 1.0f) / q; hR = std::clamp(std::round(b[2 * i + 1] * q), -q, q - 1.0f) / q; }
+            if (exact) { if (ph >= 1.0) { ph -= std::floor(ph); hL = std::clamp(std::round(b[2 * i] * q), -q, q - 1.0f) / q; hR = std::clamp(std::round(b[2 * i + 1] * q), -q, q - 1.0f) / q; } ph += inc; }
+            else if (count <= 0) { count = every; hL = std::clamp(std::round(b[2 * i] * q), -q, q - 1.0f) / q; hR = std::clamp(std::round(b[2 * i + 1] * q), -q, q - 1.0f) / q; }
             --count;
             b[2 * i] = b[2 * i] * (1 - mix) + hL * mix; b[2 * i + 1] = b[2 * i + 1] * (1 - mix) + hR * mix;
         }
@@ -759,6 +768,9 @@ struct Svf {
 struct TalkBox {
     bool force = false;   // the host's on/off crossfade runs it while the switch says off
     float on = 0, vowel = 0.0f, talk = 0.6f, mouth = 0.5f, level = 1.0f, speedMs = 30;
+    // (2026-12-15) EDGE: where VOWEL + TALK runs past the last vowel (U). 0 Stop: it stays at U (saved presets: with VOWEL at the top TALK did
+    // nothing at all, a hidden dependency); 1 Bounce: it turns back down the row, so TALK always moves the mouth by as much as it says.
+    float edge = 1.0f;
     std::array<Svf, 3> fm; float env = 0, pos = 0; int tick = 0; double sr = 48000; LevelMatch lm;
     void init(double s) { sr = s; reset(); }
     void reset() { for (auto& f : fm) f.reset(); env = 0; pos = vowel; tick = 0; lm.init(sr, 9.0f); }
@@ -778,7 +790,8 @@ struct TalkBox {
             env += (a > env ? atk : rel) * (a - env);
             if (tick-- <= 0) {
                 tick = 15;
-                const float target = std::clamp(vowel + talk * std::min(env * 3.0f, 1.0f), 0.0f, 1.0f);
+                const float t0 = vowel + talk * std::min(env * 3.0f, 1.0f);
+                const float target = std::clamp(edge > 0.5f && t0 > 1.0f ? 2.0f - t0 : t0, 0.0f, 1.0f);
                 pos += glide * (target - pos);
                 const float v = pos * 4.0f; const int i0 = std::min(3, (int)v); const float fr = v - i0;
                 for (int k = 0; k < 3; ++k) {   // between two vowels, glide on a log scale (as pitch is heard)
@@ -951,7 +964,7 @@ struct SinhZ {
 //   playing; follow modes replace your playing while a trip runs).
 struct Doppler {
     bool force = false;
-    float on = 0, mode = 0, lenMs = 300, farM = 60, speed = 18, nearM = 1.5f, air = 0.7f, mix = 1.0f;
+    float on = 0, mode = 0, lenMs = 300, farM = 25, speed = 25, nearM = 1.5f, air = 0.7f, mix = 1.0f;   // (2026-12-11) a 2 s trip by default (60 m at 18 m/s took 6.7 s and began 32 dB down: it seemed to do nothing)
     double sr = 48000;
     std::vector<float> line, cap; int w = 0, capLen = 0, capPos = 0; float ph = 0;
     bool wasPressed = false; int state = 0;

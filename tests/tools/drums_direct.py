@@ -2,6 +2,7 @@
 # so the kit can be balanced. Also writes each kind's single hit to <out>/hit_<kind>.wav.
 #   python drums_direct.py <dir with lepp_pedals.dll> <out dir>
 import ctypes, os, sys, wave
+os.environ.setdefault("LEPP_NO_AUDIO_IN", "1")   # tests never open the sound card's input (the RPM pedal's foot switch)
 import numpy as np
 SR = 48000
 d = ctypes.CDLL(os.path.join(sys.argv[1], "lepp_pedals.dll")); out = sys.argv[2]

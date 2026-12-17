@@ -2,6 +2,7 @@
 // The amp and the cabinet are not pedals and stay in the amp; everything else lives here. The DSP is the pedal structs
 // of AmpPedals*.h and AmpCorePedals.h, unchanged (tests/amp_bench.cpp golden / goldencheck holds them to the old output).
 // First written by a script from the amp tables of the time; this file is now the one to edit: one namespace per pedal.
+#include <xmmintrin.h>
 #include "LeppPedal.h"
 #include "../GuitarAmp/AmpXmas.h"
 #include "../GuitarAmp/AmpDrums.h"
@@ -30,6 +31,7 @@ template <class T> void needOf(const float*, int32_t& k, float& v) { k = LEPP_RA
 inline void atLeast(int32_t& k, float& v, float hz) { k = LEPP_RATE_AT_LEAST; v = hz; }
 template <> void needOf<pedals::Tape>(const float*, int32_t& k, float& v) { k = LEPP_RATE_ANY; v = 0.0f; }   // its hysteresis oversamples itself (352.8 kHz inside)
 template <> void needOf<pedals::SinhZ>(const float*, int32_t& k, float& v) { k = LEPP_RATE_ANY; v = 0.0f; }   // its shaper oversamples itself to 176.4 kHz
+template <> void needOf<pedals::Shimmer>(const float*, int32_t& k, float& v) { k = LEPP_RATE_EXACT; v = 48000.0f; }   // (2026-12-11) its loop is voiced at 48 kHz: above it the octaves climb out of the loop and the tail dies early (measured -31 dB at 96 kHz, -39 at 192)
 template <> void needOf<pedals::Fold>(const float*, int32_t& k, float& v) { atLeast(k, v, 176400.0f); }
 template <> void needOf<pedals::Dist>(const float*, int32_t& k, float& v) { atLeast(k, v, 176400.0f); }
 template <> void needOf<pedals::Octave>(const float*, int32_t& k, float& v) { atLeast(k, v, 176400.0f); }
@@ -38,11 +40,15 @@ template <> void needOf<pedals::Zpl>(const float*, int32_t& k, float& v) { atLea
 template <> void needOf<pedals::Ladder>(const float*, int32_t& k, float& v) { atLeast(k, v, 88200.0f); }
 // OD: control 0 is TYPE (0 off, 1 the Tube Screamer circuit, 2..4 the others); FUZZ: control 1 is TYPE (0 classic, 1 Muff, 2 Face)
 // a constant per pedal: the most any of its types needs (the overdrive's mid-hump clipper and the classic fuzz: 176.4 kHz)
-template <> void needOf<pedals::Overdrive>(const float*, int32_t& k, float& v) { atLeast(k, v, 88200.0f); }   // the Tube Screamer's clipper oversamples itself to 176.4 kHz
-template <> void needOf<pedals::Fuzz>(const float*, int32_t& k, float& v) { atLeast(k, v, 88200.0f); }   // the classic type's clippers oversample themselves to 176.4 kHz
+template <> void needOf<pedals::Overdrive>(const float*, int32_t& k, float& v) { atLeast(k, v, 88200.0f); }
+template <> void needOf<pedals::OverdriveT>(const float*, int32_t& k, float& v) { atLeast(k, v, 88200.0f); }   // (2026-12-16) the same pedal with its tone stage   // the Tube Screamer's clipper oversamples itself to 176.4 kHz
+template <> void needOf<pedals::Fuzz>(const float*, int32_t& k, float& v) { atLeast(k, v, 88200.0f); }
+template <> void needOf<pedals::FuzzT>(const float*, int32_t& k, float& v) { atLeast(k, v, 88200.0f); }   // (2026-12-16) the same pedal with BASS CUT on every type   // the classic type's clippers oversample themselves to 176.4 kHz
 template <class T> float readoutOf(T&, int32_t) { return 0.0f; }
 template <> float readoutOf<pedals::DrumMachine>(pedals::DrumMachine& t, int32_t w) { return t.readout(w); }
 template <> float readoutOf<pedals::DrumRpm>(pedals::DrumRpm& t, int32_t w) { return t.readout(w); }
+template <> float readoutOf<pedals::Looper>(pedals::Looper& t, int32_t w) {   // (2026-12-15) for the screen: 0 what it does (0 stop, 1 rec, 2 play, 3 dub), 1 the loop's length, 2 where it is (s)
+    return w == 0 ? (float)t.st : w == 1 ? (float)(t.len / t.sr) : w == 2 ? (float)(t.pos / t.sr) : 0.0f; }
 template <> float readoutOf<pedals::Tuner>(pedals::Tuner& t, int32_t w) { return w == 0 ? t.hz.load() : w == 1 ? (t.held.load() ? 1.0f : 0.0f) : 0.0f; }
 // One function table for every pedal type: T is the DSP struct, Ptr maps a control index to its float.
 template <class T, class = void> struct HasKey : std::false_type {};
@@ -59,6 +65,9 @@ template <class T, float* (*Ptr)(T&, int32_t)> struct Fns {
     static int32_t busy(LeppPedal* p) { return busyOf(of(p), 0); }
     static void process(LeppPedal* p, const float* in, float* out, int32_t n) {
         if (in != out) std::memcpy(out, in, sizeof(float) * 2 * (size_t)n);
+        // (2026-12-15) denormals flushed while the pedal runs, whatever the host set (the amp sets this already: no change there): a tail
+        // decaying into denormals cost 10-100x the CPU and leaked them into the output (pedal_check: 0.5 M of them after the OD's tail)
+        struct Ftz { unsigned c = _mm_getcsr(); Ftz() { _mm_setcsr(c | 0x8040u); } ~Ftz() { _mm_setcsr(c); } } ftz;
         Inst* inst = reinterpret_cast<Inst*>(p);
         if constexpr (HasKey<T>::value) inst->t.keyIn = inst->key;   // the side-chain, for this call only
         of(p).process(out, (size_t)n);
@@ -91,9 +100,9 @@ const char* const opt_comp_auto[] = { "Off", "On" };
 LeppControl controls[] = {
     { "comp_bypass", "COMP", 0.0f, 1.0f, 0.0f, LEPP_SWITCH, 0, nullptr },
     { "comp_thresh", "THRESH", 0.0f, 1.0f, 0.0f, LEPP_KNOB, 0, nullptr },
-    { "comp_ratio", "RATIO", 1.0f, 10.0f, 0.0f, LEPP_KNOB, 0, nullptr },
-    { "comp_attack", "ATK", 1.0f, 50.0f, 0.0f, LEPP_KNOB, 0, nullptr },
-    { "comp_release", "REL", 10.0f, 400.0f, 0.0f, LEPP_KNOB, 0, nullptr },
+    { "comp_ratio", "RATIO", 1.0f, 20.0f, 0.0f, LEPP_KNOB, 0, nullptr },
+    { "comp_attack", "ATK", 0.1f, 50.0f, 0.0f, LEPP_KNOB, 0, nullptr },
+    { "comp_release", "REL", 10.0f, 1000.0f, 0.0f, LEPP_KNOB, 0, nullptr },
     { "comp_mix", "MIX", 0.0f, 1.0f, 0.0f, LEPP_KNOB, 0, nullptr },
     { "comp_makeup", "MAKEUP", 0.0f, 18.0f, 0.0f, LEPP_KNOB, 0, nullptr },
     { "comp_auto", "AUTO", 0.0f, 1.0f, 0.0f, LEPP_SELECTOR, 2, opt_comp_auto },
@@ -112,45 +121,59 @@ float* ptr(T& t, int32_t i) {
     case 2: return &t.rate;
     case 3: return &t.autoMode;
     case 4: return &t.wMax;
+    case 5: return &t.lvl;
     default: return nullptr;
     }
 }
 const char* const opt_wah_auto[] = { "LFO", "Pick" };
+const char* const opt_level[] = { "Vintage", "Matched" };
 LeppControl controls[] = {
     { "wah_bypass", "WAH", 0.0f, 1.0f, 0.0f, LEPP_SWITCH, 0, nullptr },
     { "wah_depth", "DEPTH", 0.0f, 1.0f, 0.0f, LEPP_KNOB, 0, nullptr },
     { "wah_rate", "RATE", 0.1f, 8.0f, 0.0f, LEPP_KNOB, 0, nullptr },
     { "wah_auto", "MODE", 0.0f, 1.0f, 0.0f, LEPP_SELECTOR, 2, opt_wah_auto },
     { "wah_high", "TOP", 800.0f, 2200.0f, 0.0f, LEPP_KNOB, 0, nullptr },
+    { "wah_lvl", "LEVEL", 0.0f, 1.0f, 0.0f, LEPP_SELECTOR, 2, opt_level },
 };
-LeppPedalInfo info{ LEPP_PEDAL_API_VERSION, "wah", "WAH", "FILTER", 0x1e1e22u, 0, 5, controls };
+LeppPedalInfo info{ LEPP_PEDAL_API_VERSION, "wah", "WAH", "FILTER", 0x1e1e22u, 0, 6, controls };
 using F = Fns<T, ptr>;
 }
 
 namespace p_od {
-using T = pedals::Overdrive;
+using T = pedals::OverdriveT;   // (2026-12-16) Overdrive + the TS808 tone stage (Overdrive::process itself unchanged)
 float* ptr(T& t, int32_t i) {
     switch (i) {
     case 0: return &t.type;
     case 1: return &t.gain;
     case 2: return &t.drive;
     case 3: return &t.asym;
+    case 4: return &t.lvl;
+    case 5: return &t.tstage;
+    case 6: return &t.tone;
+    case 7: return &t.kdiode;
     default: return nullptr;
     }
 }
-const char* const opt_boost_type[] = { "Off", "Mid-hump", "Blues", "Distort", "Treble" };
+const char* const opt_od_tstage[] = { "None", "Circuit", "All types" };   // (2026-12-16) All types: the tone stage after Blues / Distort / Treble too
+const char* const opt_od_kdiode[] = { "Germanium", "Silicon" };
+const char* const opt_boost_type[] = { "Off", "Mid-hump", "Blues", "Distort", "Treble", "Klon", "RAT" };   // (2026-12-16) Klon = 5, RAT = 6: past the old types
+const char* const opt_od_level[] = { "Vintage", "Matched" };
 LeppControl controls[] = {
-    { "boost_type", "TYPE", 0.0f, 4.0f, 0.0f, LEPP_SELECTOR, 5, opt_boost_type },
+    { "boost_type", "TYPE", 0.0f, 6.0f, 0.0f, LEPP_SELECTOR, 7, opt_boost_type },
     { "boost_gain", "BOOST", 1.0f, 10.0f, 0.0f, LEPP_KNOB, 0, nullptr },
-    { "boost_drive", "DRIVE", 0.0f, 10.0f, 0.0f, LEPP_KNOB, 0, nullptr },
+    { "boost_drive", "DRIVE", 0.0f, 20.0f, 0.0f, LEPP_KNOB, 0, nullptr },   // (2026-12-16) 10..20 = past the stock pot (a gain mod); 0..10 as before
     { "boost_asym", "ASYM", 0.0f, 1.0f, 0.0f, LEPP_KNOB, 0, nullptr },
+    { "boost_lvl", "LEVEL", 0.0f, 1.0f, 0.0f, LEPP_SELECTOR, 2, opt_od_level },
+    { "boost_tstage", "TONE STAGE", 0.0f, 2.0f, 0.0f, LEPP_SELECTOR, 3, opt_od_tstage },   // (2026-12-16) None = as before; Circuit = the TS808 tone stage (Mid-hump)
+    { "boost_tone", "TONE", 0.0f, 12.0f, 0.0f, LEPP_KNOB, 0, nullptr },   // (2026-12-16) 10..12: the RAT's FILTER past fully open (a smaller cap); the other circuits stop at 10
+    { "boost_kdiode", "KLON DIODES", 0.0f, 1.0f, 0.0f, LEPP_SELECTOR, 2, opt_od_kdiode },   // (2026-12-16) Klon only: Germanium = the original; Silicon = the 1N914 mod
 };
-LeppPedalInfo info{ LEPP_PEDAL_API_VERSION, "od", "OVERDRIVE", "DRIVE", 0x1e8c46u, 0, 4, controls };
+LeppPedalInfo info{ LEPP_PEDAL_API_VERSION, "od", "OVERDRIVE", "DRIVE", 0x1e8c46u, 0, 8, controls };
 using F = Fns<T, ptr>;
 }
 
 namespace p_fuzz {
-using T = pedals::Fuzz;
+using T = pedals::FuzzT;   // (2026-12-16) Fuzz + BASS CUT on every type (Fuzz::process itself unchanged)
 float* ptr(T& t, int32_t i) {
     switch (i) {
     case 0: return &t.on;
@@ -161,21 +184,27 @@ float* ptr(T& t, int32_t i) {
     case 5: return &t.bass;
     case 6: return &t.clipK;
     case 7: return &t.asym;
+    case 8: return &t.lvl;
+    case 9: return &t.bpre;
     default: return nullptr;
     }
 }
-const char* const opt_fuzz_type[] = { "Classic", "Sustain", "Germanium" };
+const char* const opt_fuzz_bpre[] = { "Classic", "All types" };
+const char* const opt_fuzz_type[] = { "Classic", "Sustain", "Germanium", "Face Ge", "Face Si" };   // (2026-12-17) 3, 4: the stock Fuzz Face (Germanium = 2 stays as it was)
+const char* const opt_fuzz_level[] = { "Vintage", "Matched" };
 LeppControl controls[] = {
     { "fuzz_bypass", "FUZZ", 0.0f, 1.0f, 0.0f, LEPP_SWITCH, 0, nullptr },
-    { "fuzz_type", "TYPE", 0.0f, 2.0f, 0.0f, LEPP_SELECTOR, 3, opt_fuzz_type },
+    { "fuzz_type", "TYPE", 0.0f, 4.0f, 0.0f, LEPP_SELECTOR, 5, opt_fuzz_type },
     { "fuzz_sustain", "SUSTAIN", 0.0f, 10.0f, 0.0f, LEPP_KNOB, 0, nullptr },
     { "fuzz_tone", "TONE", 0.0f, 10.0f, 0.0f, LEPP_KNOB, 0, nullptr },
     { "fuzz_level", "LEVEL", 0.0f, 1.5f, 0.0f, LEPP_KNOB, 0, nullptr },
-    { "fuzz_bass", "BASS CUT", 40.0f, 400.0f, 0.0f, LEPP_KNOB, 0, nullptr },
+    { "fuzz_bass", "BASS CUT", 10.0f, 400.0f, 0.0f, LEPP_KNOB, 0, nullptr },   // (2026-12-16) down to 10 Hz (was 40): the real Fuzz Faces keep more low end
     { "fuzz_clip", "CLIP", 1.0f, 8.0f, 0.0f, LEPP_KNOB, 0, nullptr },
     { "fuzz_asym", "ASYM", 0.0f, 1.0f, 0.0f, LEPP_KNOB, 0, nullptr },
+    { "fuzz_lvl", "LEVEL", 0.0f, 1.0f, 0.0f, LEPP_SELECTOR, 2, opt_fuzz_level },
+    { "fuzz_bpre", "BASS CUT ON", 0.0f, 1.0f, 0.0f, LEPP_SELECTOR, 2, opt_fuzz_bpre },   // (2026-12-16) Classic = as before; All types = the Muff and Face get it too
 };
-LeppPedalInfo info{ LEPP_PEDAL_API_VERSION, "fuzz", "FUZZ", "DRIVE", 0xaa2828u, 0, 8, controls };
+LeppPedalInfo info{ LEPP_PEDAL_API_VERSION, "fuzz", "FUZZ", "DRIVE", 0xaa2828u, 0, 10, controls };
 using F = Fns<T, ptr>;
 }
 
@@ -242,6 +271,7 @@ using F = Fns<T, ptr>;
 
 namespace p_delay {
 using T = pedals::Delay;
+const char* const opt_delay_tlaw[] = { "Repeats", "Every" };   // Repeats: only from the 2nd repeat on (saved presets); Every: the first one too
 float* ptr(T& t, int32_t i) {
     switch (i) {
     case 0: return &t.on;
@@ -250,6 +280,7 @@ float* ptr(T& t, int32_t i) {
     case 3: return &t.mix;
     case 4: return &t.toneHz;
     case 5: return &t.taps;
+    case 6: return &t.tlaw;
     default: return nullptr;
     }
 }
@@ -258,10 +289,11 @@ LeppControl controls[] = {
     { "delay_time", "TIME", 10.0f, 2000.0f, 0.0f, LEPP_KNOB, 0, nullptr },
     { "delay_fb", "RPT", 0.0f, 0.9f, 0.0f, LEPP_KNOB, 0, nullptr },
     { "delay_mix", "MIX", 0.0f, 1.0f, 0.0f, LEPP_KNOB, 0, nullptr },
-    { "delay_tone", "TONE", 1000.0f, 10000.0f, 0.0f, LEPP_KNOB, 0, nullptr },
+    { "delay_tone", "TONE", 500.0f, 12000.0f, 0.0f, LEPP_KNOB, 0, nullptr },
     { "delay_taps", "TAPS", 1.0f, 4.0f, 0.0f, LEPP_KNOB, 0, nullptr },
+    { "delay_tlaw", "TONE ON", 0.0f, 1.0f, 0.0f, LEPP_SELECTOR, 2, opt_delay_tlaw },
 };
-LeppPedalInfo info{ LEPP_PEDAL_API_VERSION, "delay", "DELAY", "DELAY & SPACE", 0x1ea0aau, 0, 6, controls };
+LeppPedalInfo info{ LEPP_PEDAL_API_VERSION, "delay", "DELAY", "DELAY & SPACE", 0x1ea0aau, 0, 7, controls };
 using F = Fns<T, ptr>;
 }
 
@@ -275,10 +307,12 @@ float* ptr(T& t, int32_t i) {
     case 3: return &t.preDelay;
     case 4: return &t.mix;
     case 5: return &t.tone;
+    case 6: return &t.tlaw;
     default: return nullptr;
     }
 }
 const char* const opt_reverb_type[] = { "Spring", "Hall", "Plate", "Room" };
+const char* const opt_reverb_tlaw[] = { "Classic", "Even" };
 LeppControl controls[] = {
     { "reverb_bypass", "REVERB", 0.0f, 1.0f, 0.0f, LEPP_SWITCH, 0, nullptr },
     { "reverb_type", "TYPE", 0.0f, 3.0f, 0.0f, LEPP_SELECTOR, 4, opt_reverb_type },
@@ -286,8 +320,9 @@ LeppControl controls[] = {
     { "reverb_predelay", "PRE", 0.0f, 100.0f, 0.0f, LEPP_KNOB, 0, nullptr },
     { "reverb_mix", "MIX", 0.0f, 1.0f, 0.0f, LEPP_KNOB, 0, nullptr },
     { "reverb_tone", "TONE", 0.0f, 1.0f, 0.0f, LEPP_KNOB, 0, nullptr },
+    { "reverb_tlaw", "TONE LAW", 0.0f, 1.0f, 0.0f, LEPP_SELECTOR, 2, opt_reverb_tlaw },   // (2026-12-15) Classic: Hall / Room TONE ran backwards; Even: fixed and wider
 };
-LeppPedalInfo info{ LEPP_PEDAL_API_VERSION, "reverb", "REVERB", "DELAY & SPACE", 0x5a5a64u, 0, 6, controls };
+LeppPedalInfo info{ LEPP_PEDAL_API_VERSION, "reverb", "REVERB", "DELAY & SPACE", 0x5a5a64u, 0, 7, controls };
 using F = Fns<T, ptr>;
 }
 
@@ -513,16 +548,19 @@ float* ptr(T& t, int32_t i) {
     case 1: return &t.bits;
     case 2: return &t.down;
     case 3: return &t.mix;
+    case 4: return &t.hold;
     default: return nullptr;
     }
 }
+const char* const opt_crush_hold[] = { "Whole", "Exact" };
 LeppControl controls[] = {
     { "crush_bypass", "CRUSHER", 0.0f, 1.0f, 0.0f, LEPP_SWITCH, 0, nullptr },
     { "crush_bits", "BITS", 2.0f, 16.0f, 0.0f, LEPP_KNOB, 0, nullptr },
     { "crush_down", "DOWN", 1.0f, 32.0f, 0.0f, LEPP_KNOB, 0, nullptr },
     { "crush_mix", "MIX", 0.0f, 1.0f, 0.0f, LEPP_KNOB, 0, nullptr },
+    { "crush_hold", "HOLD", 0.0f, 1.0f, 0.0f, LEPP_SELECTOR, 2, opt_crush_hold },   // (2026-12-15) Whole: the old whole-sample hold; Exact: the same held rate at every rate
 };
-LeppPedalInfo info{ LEPP_PEDAL_API_VERSION, "crush", "CRUSHER", "DRIVE", 0x788c28u, 0, 4, controls };
+LeppPedalInfo info{ LEPP_PEDAL_API_VERSION, "crush", "CRUSHER", "DRIVE", 0x788c28u, 0, 5, controls };
 using F = Fns<T, ptr>;
 }
 
@@ -613,9 +651,11 @@ float* ptr(T& t, int32_t i) {
     case 3: return &t.talk;
     case 4: return &t.mouth;
     case 5: return &t.level;
+    case 6: return &t.edge;
     default: return nullptr;
     }
 }
+const char* const opt_talk_edge[] = { "Stop", "Bounce" };   // (2026-12-15) VOWEL near the top left TALK nowhere to go: Stop (saved presets) or Bounce back
 LeppControl controls[] = {
     { "talk_speed", "SPEED", 5.0f, 200.0f, 0.0f, LEPP_KNOB, 0, nullptr },
     { "talk_bypass", "TALK BOX", 0.0f, 1.0f, 0.0f, LEPP_SWITCH, 0, nullptr },
@@ -623,8 +663,9 @@ LeppControl controls[] = {
     { "talk_talk", "TALK", 0.0f, 1.0f, 0.0f, LEPP_KNOB, 0, nullptr },
     { "talk_mouth", "MOUTH", 0.0f, 1.0f, 0.0f, LEPP_KNOB, 0, nullptr },
     { "talk_level", "LEVEL", 0.0f, 2.0f, 0.0f, LEPP_KNOB, 0, nullptr },
+    { "talk_edge", "EDGE", 0.0f, 1.0f, 0.0f, LEPP_SELECTOR, 2, opt_talk_edge },
 };
-LeppPedalInfo info{ LEPP_PEDAL_API_VERSION, "talk", "TALK BOX", "FILTER", 0xc83c82u, 1, 6, controls };
+LeppPedalInfo info{ LEPP_PEDAL_API_VERSION, "talk", "TALK BOX", "FILTER", 0xc83c82u, 1, 7, controls };
 using F = Fns<T, ptr>;
 }
 
@@ -945,7 +986,7 @@ float* ptr(T& t, int32_t i) {
     }
 }
 const char* const opt_chorus_shape[] = { "Sine", "Triangle" };
-const char* const opt_chorus_mode[] = { "Hi-Fi", "BBD" };
+const char* const opt_chorus_mode[] = { "Hi-Fi", "BBD lite", "Vintage" };   // (2026-12-15) Vintage: the wet under 4.5 kHz both sides of the line, a soft compander limit
 LeppControl controls[] = {
     { "chorus_bypass", "CHORUS", 0.0f, 1.0f, 0.0f, LEPP_SWITCH, 0, nullptr },
     { "chorus_rate", "RATE", 0.05f, 10.0f, 0.0f, LEPP_KNOB, 0, nullptr },
@@ -954,7 +995,7 @@ LeppControl controls[] = {
     { "chorus_voices", "VOICES", 1.0f, 4.0f, 0.0f, LEPP_KNOB, 0, nullptr },
     { "chorus_width", "WIDTH", 0.0f, 1.0f, 0.0f, LEPP_KNOB, 0, nullptr },
     { "chorus_shape", "SHAPE", 0.0f, 1.0f, 0.0f, LEPP_SELECTOR, 2, opt_chorus_shape },
-    { "chorus_mode", "MODE", 0.0f, 1.0f, 0.0f, LEPP_SELECTOR, 2, opt_chorus_mode },
+    { "chorus_mode", "MODE", 0.0f, 2.0f, 0.0f, LEPP_SELECTOR, 3, opt_chorus_mode },
     { "chorus_tone", "TONE", 2000.0f, 16000.0f, 0.0f, LEPP_KNOB, 0, nullptr },
     { "chorus_mix", "MIX", 0.0f, 1.0f, 0.0f, LEPP_KNOB, 0, nullptr },
     { "chorus_angle", "ANGLE", 0.0f, 1.0f, 0.0f, LEPP_KNOB, 0, nullptr },
@@ -977,10 +1018,12 @@ float* ptr(T& t, int32_t i) {
     case 5: return &t.hicut;
     case 6: return &t.diode;
     case 7: return &t.level;
+    case 8: return &t.cap;
     default: return nullptr;
     }
 }
 const char* const opt_dist_diode[] = { "Silicon", "Germanium" };
+const char* const opt_dist_cap[] = { "Off", "On" };
 LeppControl controls[] = {
     { "dist_bypass", "DIST", 0.0f, 1.0f, 0.0f, LEPP_SWITCH, 0, nullptr },
     { "dist_gain", "GAIN", 0.0f, 10.0f, 0.0f, LEPP_KNOB, 0, nullptr },
@@ -990,8 +1033,9 @@ LeppControl controls[] = {
     { "dist_hicut", "HI CUT", 2000.0f, 12000.0f, 0.0f, LEPP_KNOB, 0, nullptr },
     { "dist_diode", "DIODE", 0.0f, 1.0f, 0.0f, LEPP_SELECTOR, 2, opt_dist_diode },
     { "dist_level", "LEVEL", 0.0f, 2.0f, 0.0f, LEPP_KNOB, 0, nullptr },
+    { "dist_cap", "OUT CAP", 0.0f, 1.0f, 0.0f, LEPP_SELECTOR, 2, opt_dist_cap },
 };
-LeppPedalInfo info{ LEPP_PEDAL_API_VERSION, "dist", "DIST", "DRIVE", 0x961818u, 0, 8, controls };
+LeppPedalInfo info{ LEPP_PEDAL_API_VERSION, "dist", "DIST", "DRIVE", 0x961818u, 0, 9, controls };
 using F = Fns<T, ptr>;
 }
 
@@ -1058,10 +1102,12 @@ float* ptr(T& t, int32_t i) {
     case 3: return &t.r;
     case 4: return &t.drive;
     case 5: return &t.mix;
+    case 6: return &t.dyn;
     default: return nullptr;
     }
 }
 const char* const opt_zpl_shape[] = { "z^p", "sin z", "Moebius" };
+const char* const opt_zpl_dyn[] = { "z^p", "Even" };
 LeppControl controls[] = {
     { "zpl_bypass", "Z-PLANE", 0.0f, 1.0f, 0.0f, LEPP_SWITCH, 0, nullptr },
     { "zpl_shape", "MAP", 0.0f, 2.0f, 0.0f, LEPP_SELECTOR, 3, opt_zpl_shape },
@@ -1069,8 +1115,9 @@ LeppControl controls[] = {
     { "zpl_r", "R", 0.0f, 0.95f, 0.0f, LEPP_KNOB, 0, nullptr },
     { "zpl_drive", "A", 0.2f, 3.0f, 0.0f, LEPP_KNOB, 0, nullptr },
     { "zpl_mix", "MIX", 0.0f, 1.0f, 0.0f, LEPP_KNOB, 0, nullptr },
+    { "zpl_dyn", "DYN", 0.0f, 1.0f, 0.0f, LEPP_SELECTOR, 2, opt_zpl_dyn },   // (2026-12-15) the z^p map's loudness: z^p (|z|^p, the old law) or Even (as played)
 };
-LeppPedalInfo info{ LEPP_PEDAL_API_VERSION, "zpl", "Z-PLANE", "MATH", 0x166480u, 0, 6, controls };
+LeppPedalInfo info{ LEPP_PEDAL_API_VERSION, "zpl", "Z-PLANE", "MATH", 0x166480u, 0, 7, controls };
 using F = Fns<T, ptr>;
 }
 
@@ -1329,8 +1376,9 @@ using F = Fns<T, ptr>;
 
 namespace p_bells {
 using T = pedals::Bells;
-float* ptr(T& t, int32_t i) { switch (i) { case 0: return &t.on; case 1: return &t.ring; case 2: return &t.bell; case 3: return &t.type; case 4: return &t.decay; case 5: return &t.bright; default: return nullptr; } }
+float* ptr(T& t, int32_t i) { switch (i) { case 0: return &t.on; case 1: return &t.ring; case 2: return &t.bell; case 3: return &t.type; case 4: return &t.decay; case 5: return &t.bright; case 6: return &t.strikeMode; default: return nullptr; } }
 const char* const opt_type[] = { "Handbell", "Church", "Celesta" };
+const char* const opt_strike[] = { "Quick", "Exact" };
 LeppControl controls[] = {
     { "bells_bypass", "BELLS", 0.0f, 1.0f, 0.0f, LEPP_SWITCH, 0, nullptr },
     { "bells_ring", "RING", 0.0f, 1.0f, 0.0f, LEPP_KNOB, 0, nullptr },
@@ -1338,8 +1386,9 @@ LeppControl controls[] = {
     { "bells_type", "TYPE", 0.0f, 2.0f, 0.0f, LEPP_SELECTOR, 3, opt_type },
     { "bells_decay", "DECAY s", 0.2f, 8.0f, 0.0f, LEPP_KNOB, 0, nullptr },
     { "bells_bright", "BRIGHT", 0.0f, 1.0f, 0.0f, LEPP_KNOB, 0, nullptr },
+    { "bells_strike", "STRIKE", 0.0f, 1.0f, 0.0f, LEPP_SELECTOR, 2, opt_strike },
 };
-LeppPedalInfo info{ LEPP_PEDAL_API_VERSION, "bells", "BELLS", "CHRISTMAS", 0xb81d2au, 0, 6, controls };
+LeppPedalInfo info{ LEPP_PEDAL_API_VERSION, "bells", "BELLS", "CHRISTMAS", 0xb81d2au, 0, 7, controls };
 using F = Fns<T, ptr>;
 }
 

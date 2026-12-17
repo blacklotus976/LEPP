@@ -233,6 +233,10 @@ struct Cheb {
 struct Zpl {
     bool force = false;
     float on = 0, shape = 0, p = 2.0f, r = 0.5f, drive = 1.0f, mix = 1.0f;
+    // DYN (2026-12-15), the z^p map only: 0 z^p, the loudness |z|^p (P 2: the level SQUARED, so a note fades twice as fast in dB, the level
+    // match turns its gain up as it fades and the next pick bursts through it: peaks 2.5-6x the dry, 8-15 dB over); 1 Even, the loudness |z| as
+    // played and only the angle times P (the peaks stay near the dry). A preset without the key is 0, as it always sounded.
+    float dyn = 1.0f;
     Hilbert hb; aa::OversamplerN osRe, osIm; LevelMatch lm; double sr = 48000; int fac = 2;
     double phi = 0; float pre = 1, pim = 0; float dcx = 0, dcy = 0;
     void init(double s) { sr = s; /* a pedal never converts its rate: the host runs it at the rate it needs (rateNeed) */ fac = 1; osRe.init(fac, 100.0, true); osIm.init(fac, 100.0, true); hb.init(s); reset(); }
@@ -252,7 +256,7 @@ struct Zpl {
                 if (mag > 1e-7f && (pre * pre + pim * pim) > 1e-14f) { phi += (double)p * (double)fatan2((float)ci, (float)cr); phi -= 6.283185307179586 * std::floor(phi / 6.283185307179586 + 0.5); }
                 pre = re; pim = im;
                 // R: in this map, how hard it is hit (an input gain 0.5 + R: 1 at its default 0.5); in the Moebius map it is the pole's radius
-                float sphi, cphi; fsincos((float)phi, sphi, cphi); y = std::pow(mag * drive * (0.5f + r), p) * cphi * (mag / (mag + 0.003f)); (void)sphi;
+                float sphi, cphi; fsincos((float)phi, sphi, cphi); const float m1 = mag * drive * (0.5f + r); y = (dyn > 0.5f ? m1 : std::pow(m1, p)) * cphi * (mag / (mag + 0.003f)); (void)sphi;
             } else {
                 osRe.upBlock(re, ur); osIm.upBlock(im, ui);
                 for (int j = 0; j < fac; ++j) {
@@ -515,8 +519,8 @@ struct Corrupt {
     bool force = false;
     float on = 0, bits = 12, chance = 0.2f, which = 0.6f, mix = 1.0f;   // WHICH 0.6: bits you hear (the old 0.3 flipped bits ~66 dB down)
     Rng rng; double sr = 48000; long lastFlip = 0;
-    void init(double s) { sr = s; reset(); }
-    void reset() { rng = Rng{}; }
+    void init(double s) { sr = s; envRel = (float)std::exp(-1.0 / (0.060 * s)); reset(); }
+    void reset() { rng = Rng{}; env = 0; flip = false; hold = 0; }
     void process(float* b, size_t n) {
         if (on < 0.5f && !force) return;
         const int nb = std::clamp((int)std::lround(bits), 4, 16); const int sh = 16 - nb;   // zero the lowest (16 - bits) bits: a coarser word
@@ -526,13 +530,16 @@ struct Corrupt {
             int v = (int)std::lround(std::clamp(b[2 * i + c], -1.0f, 32767.0f / 32768.0f) * 32768.0f);
             v = std::clamp(v, -32768, 32767); v = (v >> sh) << sh;
             if (c == 0) {   // an event corrupts a short run of words (1-8 samples), like a damaged stretch of a stream, not a single sample
-                if (hold > 0) --hold; else { flip = rng.uni() < p; if (flip) { bit = std::clamp(centre + (int)(rng.next() % 3) - 1, sh, 15); hold = 1 + (int)(rng.next() % 8); } }
+                // (2026-12-11) only while something is playing: a stream of silence carries no data to damage (it clicked forever with no guitar)
+                const float a = std::max(std::fabs(b[2 * i]), std::fabs(b[2 * i + 1])); env = a > env ? a : env * envRel;
+                if (env < 0.001f) { flip = false; hold = 0; }   // below -60 dBFS (with a 60 ms release): quiet
+                else if (hold > 0) --hold; else { flip = rng.uni() < p; if (flip) { bit = std::clamp(centre + (int)(rng.next() % 3) - 1, sh, 15); hold = 1 + (int)(rng.next() % 8); if (sr != 48000.0) hold = std::max(1, (int)std::lround(hold * sr / 48000.0)); } }   // (2026-12-15) the run lasts the same TIME at every rate (was 4x shorter, -6 dB, at 192 kHz); 48 kHz unchanged
             }
             if (flip) v = (int)(int16_t)((uint16_t)v ^ (uint16_t)(1u << bit));
             b[2 * i + c] = b[2 * i + c] * (1.0f - mix) + ((float)v / 32768.0f) * mix;
         }
     }
-    bool flip = false; int bit = 0, hold = 0;
+    bool flip = false; int bit = 0, hold = 0; float env = 0, envRel = 0.9997f;
 };
 
 // ── HARM-TREM: the brownface tremolo ─────────────────────────────────────────────────────────────────────────────────────────────
@@ -702,6 +709,9 @@ struct Drop {
 struct Dist {
     bool force = false;
     float on = 0, gain = 6.0f, tight = 720.0f, mid = 0.0f, midf = 800.0f, hicut = 6500.0f, diode = 0.0f, level = 0.4f;
+    float cap = 1.0f;   // (2026-12-15) OUT CAP: 1 On (a fresh pedal: the output coupling cap the RAT and DS-1 have, 10 Hz; a clipped guitar is lopsided and
+                        // carried 26 % DC), 0 Off (saved presets, as they were made)
+    double dcX = 0.0, dcY = 0.0;
     aa::OversamplerN os; double sr = 48000; int fac = 4;
     ::Biquad gainStage, midF, lpF; float kTight = -1, kGain = -1, kMid = -1, kMidf = -1, kHi = -1; bool midOn = false;
     struct Curve : TriodeCurve {   // the diode pair's transfer curve vo(vin) with its antiderivative, in the same table layout the triode uses
@@ -726,7 +736,7 @@ struct Dist {
     TubeAdaa adaa; int adaaCurve = 0;
     void init(double s) { sr = s; /* a pedal never converts its rate: the host runs it at the rate it needs (rateNeed) */ fac = 1; os.init(fac, 100.0, true); curve(0); curve(1); reset(); }
     // the ADAA starts AT REST on the curve in use (its antiderivative at 0 is not 0: a blank state made a +39 dB click on the first sample)
-    void reset() { os.reset(); gainStage = ::Biquad(); midF = ::Biquad(); lpF = ::Biquad(); adaa = TubeAdaa(); adaaCurve = diode > 0.5f ? 1 : 0; adaa.resetAt(curve(adaaCurve), 0.0); kTight = kGain = kMid = kMidf = kHi = -1; }
+    void reset() { os.reset(); gainStage = ::Biquad(); midF = ::Biquad(); lpF = ::Biquad(); adaa = TubeAdaa(); adaaCurve = diode > 0.5f ? 1 : 0; adaa.resetAt(curve(adaaCurve), 0.0); kTight = kGain = kMid = kMidf = kHi = -1; dcX = dcY = 0.0; }
     static void bilinear(double n0, double n1, double n2, double d0, double d1, double d2, double fs, ::Biquad& q) {   // H(s) = N(s)/D(s), s = 2 fs (1 - z^-1) / (1 + z^-1)
         const double c = 2.0 * fs, c2 = c * c, a0 = d0 + d1 * c + d2 * c2;
         q.b0 = (n0 + n1 * c + n2 * c2) / a0; q.b1 = (2.0 * n0 - 2.0 * n2 * c2) / a0; q.b2 = (n0 - n1 * c + n2 * c2) / a0;
@@ -746,7 +756,7 @@ struct Dist {
         design();
         const int ci = diode > 0.5f ? 1 : 0; const TriodeCurve& cv = curve(ci); const float lv = level;
         if (ci != adaaCurve) { adaaCurve = ci; adaa.resetAt(cv, adaa.x1); }   // DIODE switched: the other curve's antiderivative, from where the signal is
-        float hs[16];
+        float hs[16]; const double dcR = 1.0 - 2.0 * 3.14159265358979 * 10.0 / sr;
         for (size_t i = 0; i < n; ++i) {
             double v = gainStage.processD(0.5 * ((double)b[2 * i] + (double)b[2 * i + 1]));   // volts out of the gain stage
             os.upBlock((float)v, hs);
@@ -754,6 +764,7 @@ struct Dist {
             double y = os.downBlock(hs);
             if (midOn) y = midF.processD(y);
             y = lpF.processD(y);
+            if (cap > 0.5f) { const double d = y - dcX + dcR * dcY; dcX = y; dcY = std::fabs(d) < 1e-20 ? 0.0 : d; y = d; }
             const float o = flush((float)y) * lv; b[2 * i] = o; b[2 * i + 1] = o;
         }
     }
@@ -771,7 +782,7 @@ struct Dist {
 //   WIDTH   the right side's LFO is `width` x 180 degrees behind the left: 0 = both sides alike (mono), 1 = opposite (what the Dimension D and the Juno-60 do:
 //           the left delay grows as the right one shrinks, the two sides are never in tune, which is the width).
 //   SHAPE   Sine, or Triangle (a constant pitch change on each half, as the BBD-clocked hardware sweeps).
-//   MODE    Hi-Fi: the line is clean.  BBD: a second 2-pole low-pass before the line as well (a bucket-brigade device is always preceded by an anti-alias filter
+//   MODE    Hi-Fi: the line is clean.  BBD LITE (was "BBD"): a second 2-pole low-pass before the line as well (a bucket-brigade device is always preceded by an anti-alias filter
 //           and followed by a reconstruction filter: Raffel & Smith 2010; their noise, clock leakage and companding are not modelled).
 //   TONE  a 2-pole low-pass on the copies, 2 to 16 kHz; at the top it is open (no filter).
 //   The sine LFOs are rotating phasors (4 multiplications each), the right side's value by the angle-addition formula: a sine per voice and side would cost ten times as much.
@@ -828,16 +839,21 @@ struct Chorus {
         d0t = std::clamp(delay, 5.0f, 30.0f) * 0.001f * (float)sr; sdt = std::clamp(depth, 0.0f, 1.0f) * 0.5f * d0t;
         if (d0 < 0.0f) { d0 = d0t; sd = sdt; }
         const float m = std::clamp(mix, 0.0f, 1.0f); dryG = std::cos(m * 1.5707963f); wetG = std::sin(m * 1.5707963f);
-        if (tone != kTone) { const ::Biquad q = ::Biquad::lowpass(sr, std::min((double)std::max(1000.0f, tone), 0.45 * sr), 0.7071); outLpL.setCoefs(q); outLpR.setCoefs(q); inLp.setCoefs(q); kTone = tone; }
+        // (2026-12-15) MODE VINTAGE: the bucket-brigade chorus pedals' filters sit near 4.5 kHz (the line's clock; Raffel & Smith 2010), so the wet
+        // sound is under min(TONE, 4.5 kHz) on both sides of the line, and the compander's soft limit rounds what goes in. Hi-Fi and BBD LITE as before.
+        const float fcT = mode > 1.5f ? std::min(tone, kVintageHz) : tone;
+        if (fcT != kTone) { const ::Biquad q = ::Biquad::lowpass(sr, std::min((double)std::max(1000.0f, fcT), 0.45 * sr), 0.7071); outLpL.setCoefs(q); outLpR.setCoefs(q); inLp.setCoefs(q); kTone = fcT; }
     }
+    static constexpr float kVintageHz = 4500.0f;
     void process(float* b, size_t n) {
         if (on < 0.5f && !force) return;
         design();
-        const bool lp = tone < 15999.0f, bbd = mode > 0.5f && lp, trian = shape > 0.5f, sp = spatial;   /* TONE at its top is "open": no filter at all */ const float vNorm = 1.0f / std::sqrt((float)V), maxD = (float)mask - 4.0f;
+        const bool vint = mode > 1.5f, lp = tone < 15999.0f || vint, bbd = mode > 0.5f && lp, trian = shape > 0.5f, sp = spatial;   /* TONE at its top is "open": no filter at all */ const float vNorm = 1.0f / std::sqrt((float)V), maxD = (float)mask - 4.0f;
         for (size_t i = 0; i < n; ++i) {
             const float x = 0.5f * (b[2 * i] + b[2 * i + 1]);
             d0 += ks * (d0t - d0); sd += ks * (sdt - sd);   // the middle delay and the swing glide: a knob move is not a pitch jump
-            buf[(size_t)w] = bbd ? (float)inLp.processD((double)x) : x;
+            if (!bbd) buf[(size_t)w] = x;
+            else { float u = (float)inLp.processD((double)x); if (vint) { u *= 1.4f; const float u2 = std::min(u * u, 9.0f); u = u * (27.0f + u2) / (27.0f + 9.0f * u2) * (1.0f / 1.4f); } buf[(size_t)w] = u; }
             float sl = 0.0f, sr_ = 0.0f;
             for (int v = 0; v < V; ++v) {
                 float lL, lR;
@@ -1027,6 +1043,8 @@ struct TsCore {
     static constexpr double Rg = 4700.0, Cg = 47e-9, Cf = 51e-12, Is = 2.52e-9, nVt = 1.752 * 0.02585;
     double ih2 = 384000.0, aRg = 0.0, hpA = 0.0, hpB = 1.0, fs = 192000.0, a = 0.0, tau = 1e-5, Rf = 51000.0, hc = 0.0, gnorm = 1.0, gk = 1.0;   // a = h / (2 tau): the trapezoid's weight
     double x1 = 0.0, hp = 0.0, Vf = 0.0, gPrev = 0.0, asymK = -1.0, driveK = -1.0;
+    double outK = 0.0;   // (2026-12-15) > 0: volts out x this, whatever the DRIVE (LEVEL Matched); 0: divided by the 1 kHz gain (Vintage: a clipped
+                         // note came out quieter the more DRIVE: -13 dB at 0, -21 at 5, -30 at 10 against bypass)
     std::vector<double> Id, dId;   // the diode's current and slope on [-Vm, Vm] (for the reference solver)
     static constexpr int NP = 1024; static constexpr double c0 = 0.5, sm = 0.999;
     std::vector<double> phiV, phiM;   // PHI(c) at NP + 1 points uniform in s = c / (c0 + |c|), and its slope with respect to s
@@ -1039,7 +1057,7 @@ struct TsCore {
             for (int i = 0; i <= N; ++i) { const double v = -Vm + 2.0 * Vm * i / N; Id[(size_t)i] = Is * (std::exp(v / nVt) - std::exp(-v / (m * nVt))); dId[(size_t)i] = Is * (std::exp(v / nVt) / nVt + std::exp(-v / (m * nVt)) / (m * nVt)); }
         }
         if (drive01 != driveK) {
-            rebuild = true; driveK = drive01; const double g = std::clamp(drive01, 0.0, 1.0); Rf = 51000.0 + 500000.0 * g * g; tau = Rf * Cf; a = 0.5 / fs / tau; aRg = a * Rf / Rg;
+            rebuild = true; driveK = drive01; const double g = std::clamp(drive01, 0.0, 2.0); Rf = 51000.0 + 500000.0 * g * g;   /* (2026-12-16) 0..2: DRIVE 10..20 continues the law (a gain mod) */ tau = Rf * Cf; a = 0.5 / fs / tau; aRg = a * Rf / Rg;
             const double w = 2.0 * 3.14159265358979 * 1000.0, cg = w * Cg * Rg;   // the small-signal gain at 1 kHz: 1 + (Rf/Rg) (j w Cg Rg / (1 + j w Cg Rg)) / (1 + j w Rf Cf)
             const std::complex<double> j(0, 1); const double g0 = (Is / nVt) * (1.0 + 1.0 / (1.0 + asym)), Rfe = 1.0 / (1.0 / Rf + g0);   // the diodes' small-signal conductance sits in parallel with Rf
             const std::complex<double> H = 1.0 + (Rfe / Rg) * (j * cg / (1.0 + j * cg)) / (1.0 + j * w * Rfe * Cf); gnorm = 1.0 / std::abs(H);
@@ -1076,7 +1094,7 @@ struct TsCore {
         hp = hpA * hp + (v - x1) * hpB; x1 = v;       // the ground leg: a first-order high-pass at 720 Hz (bilinear, pre-warped)
         const double c = aRg * hp + Vf + h2 * gPrev, V = phi(c);
         gPrev = (V - Vf) * ih2 - gPrev; Vf = V;                                  // the trapezoid's own identity V = Vf + h2 (g + gPrev), solved for g
-        return (float)((v + V) * gnorm);
+        return (float)((v + V) * (outK > 0.0 ? outK : gnorm));
     }
     inline float tickNewton(float vplus) {   // the reference: Newton's method on the table of Id (the audit sets iters high)
         const double v = (double)vplus, h2 = 0.5 / fs;
@@ -1220,10 +1238,14 @@ struct FdnReverb {
     }
     void reset() { for (int i = 0; i < N; ++i) { std::fill(line[i].begin(), line[i].end(), 0.0f); pos[i] = 0; f[i] = 0; } ez[0] = ez[1] = ey[0] = ey[1] = 0; }
     int totalLength() const { int s = 0; for (int i = 0; i < N; ++i) s += len[i]; return s; }
-    void set(float t60, float alpha) {
+    // flat (2026-12-15): NO tone corrector (E = 1), as a real room: the damping that shortens the highs' decay also takes their energy, so a
+    // dark alpha is a dark reverb, start and tail. The corrector (|E(-1)| = 1/alpha) lifted the first reflections' highs, more the darker the
+    // alpha: a bright splash over a dark tail, and TONE up made the reverb DARKER overall (Hall -9 dB at 12.8 kHz from TONE 0 to 1). An energy
+    // corrector (1/sqrt(alpha)) was tried: it holds the whole spectrum still, so TONE did almost nothing. Saved presets keep the old corrector.
+    void set(float t60, float alpha, bool flat = false) {
         t60 = std::max(0.05f, t60); alpha = std::clamp(alpha, 0.05f, 1.0f);
         for (int i = 0; i < N; ++i) { const double gi = std::pow(10.0, -3.0 * len[i] / (sr * t60)), r = std::pow(gi, 1.0 / alpha - 1.0); g[i] = (float)gi; a[i] = (float)((1.0 - r) / (1.0 + r)); }
-        eb = (1.0f - alpha) / (1.0f + alpha);
+        eb = flat ? 0.0f : (1.0f - alpha) / (1.0f + alpha);
     }
     // one mono sample in, a stereo pair out
     inline void process(float in, float& L, float& R) {
@@ -1322,14 +1344,14 @@ struct Room {
 // PNP, Vt 25.5 mV). BIG MUFF: Kimmo Kuusela's "re-engineering the Big Muff" schematic (four BC549C stages, the clipping diodes in the feedback of stages 2 and 3, the passive tone
 // stack); the paper gives no transistor model, so the BC549C is frozen to a small-signal SPICE class (Is 7.59 fA, BF 486, BR 2.5, 1N914 diodes: Is 2.52 nA, N 1.752).
 struct CircuitFx {
-    enum Kind { Treble = 0, Muff = 1, Face = 2 };
-    NlDk c; int kind = -1; double fs = 96000.0, ka = -1.0, kb = -1.0, outScale = 1.0; bool ready = false, fullPorts = false;   // fullPorts: every transistor with both junctions and separate diodes (the audit's reference)
-    void init(double fsOs, int k) { fs = fsOs; kind = k; ka = kb = -1.0; ready = false; c.clear(); }
-    void reset() { ready = false; ka = kb = -1.0; }   // the next setup() re-solves the operating point and charges the capacitors to it
+    enum Kind { Treble = 0, Muff = 1, Face = 2, FaceStd = 3 };   // (2026-12-17) FaceStd: the stock Fuzz Face (b >= 0.5: silicon)
+    NlDk c; int kind = -1; double fs = 96000.0, ka = -1.0, kb = -1.0, outScale = 1.0, bias = 0.0, kbias = -1.0;   /* (12-17) bias: FaceStd only (Q2 starved: 0 stock .. 1) */ bool ready = false, fullPorts = false;   // fullPorts: every transistor with both junctions and separate diodes (the audit's reference)
+    void init(double fsOs, int k) { fs = fsOs; kind = k; ka = kb = kbias = -1.0; ready = false; c.clear(); }
+    void reset() { ready = false; ka = kb = kbias = -1.0; }   // the next setup() re-solves the operating point and charges the capacitors to it
     // a, b are the knob positions 0..1 (Treble: a = volume; Face: a = fuzz, b unused; Muff: a = sustain, b = tone)
     void setup(double a, double b) {
         if (kind < 0) return;
-        a = std::clamp(a, 0.0, 1.0); b = std::clamp(b, 0.0, 1.0); if (ready && a == ka && b == kb) return; ka = a; kb = b;
+        a = std::clamp(a, 0.0, 1.0); b = std::clamp(b, 0.0, 1.0); if (ready && a == ka && b == kb && bias == kbias) return; ka = a; kb = b; kbias = bias;
         c.clear();
         if (kind == Treble) {                                   // Fig. 8, with the paper's negative supply (a positive-ground PNP circuit): Vcc = -9 V
             c.nU = 6; c.Vcc = -9.0; const double x = std::max(0.002, a * a);   // 1 in, 2 base, 3 collector, 4 emitter, 5 wiper, 6 out
@@ -1337,6 +1359,16 @@ struct CircuitFx {
             c.transistor(2, 3, 4, true, 2.029e-6, 108.1, 8.602, 1.062, 1.105);                       // OC44: full Ebers-Moll (it saturates when pushed)
             c.resistor(4, 0, 3.9e3); c.capacitor(4, 0, 47e-6);
             c.resistor(3, 5, std::max(1.0, (1.0 - x) * 10e3)); c.resistor(5, NlDk::kVcc, std::max(1.0, x * 10e3)); c.capacitor(5, 6, 10e-9); c.resistor(6, 0, 1e6); c.out = 6; outScale = 0.15;
+        } else if (kind == FaceStd) {                           // (2026-12-17) the Dallas-Arbiter Fuzz Face: 1 in, 2 Q1 base, 3 Q1 c = Q2 b, 4 Q2 e, 5 Q2 c, 6 c-load tap, 7 out, 8 wiper
+            c.nU = 8; c.Vcc = 9.0; const bool si = b >= 0.5;
+            const double Is = si ? 1.8e-14 : 23.75e-6, bF = si ? 500.0 : 44.90, bR = si ? 6.0 : 4.568, nF = si ? 1.0 : 1.168, nR = si ? 1.0 : 1.171;   // Ge: AC128 class (leakier, hFE 70); Si: BC108 class
+            c.resistor(NlDk::kIn, 1, 1e3); c.capacitor(1, 0, 470e-12);                                   // the guitar cable
+            c.capacitor(1, 2, 2.2e-6); c.resistor(2, 4, 100e3);                                           // input cap; the 100k DC feedback from Q2's emitter
+            c.transistor(2, 3, NlDk::kVcc, true, Is, bF, bR, nF, nR); c.resistor(3, 0, 33e3);             // Q1, its 33k collector load
+            c.transistor(3, 5, 4, true, Is, bF, bR, nF, nR);                                              // Q2
+            c.resistor(4, 8, std::max(0.5, (1.0 - a) * 1000.0)); c.resistor(8, NlDk::kVcc, std::max(0.5, a * 1000.0)); c.capacitor(8, NlDk::kVcc, 20e-6);   // FUZZ: 1k pot, wiper bypassed by 20 uF (a = 1: all bypassed, full fuzz)
+            c.resistor(5, 6, 470.0); c.resistor(6, 0, 8.2e3 * std::pow(8.0, std::clamp(bias, 0.0, 1.0)));   // Q2's collector load 470 + 8k2; (12-17) BIAS starves Q2 (8k2 .. 66k: the gated, sputtering Fuzz Face)
+            c.capacitor(5, 7, 10e-9); c.resistor(7, 0, 500e3); c.out = 7; outScale = 0.008;               // 10 nF out, the 500k volume (full); (12-17) 0.8 was 40 dB over the real pedal (FuzzyLogic fit: ours / real = 100)
         } else if (kind == Face) {                              // Fig. 9: 1 a, 2 b(Q1 base), 3 c1 (Q2 base), 4 e2, 5 c2, 6 M, 7 vol, 8 wiper
             c.nU = 8; c.Vcc = 9.0; const double f = 1.0 - a;   // the paper sets every pot to maximum: the wiper at the supply end of the 1 k pot, which is a = 1
             c.resistor(NlDk::kIn, 1, 1e3); c.capacitor(1, 0, 6.8e-9); c.capacitor(1, 2, 2.2e-6); c.resistor(2, 4, 62e3);

@@ -96,6 +96,7 @@ public:
     static const std::array<int, kSlots>& defaultChain();
     std::array<int, kSlots> glueRpm(std::array<int, kSlots> o) const;   // RPM and the pedals it is linked to sit together: RPM, ENGINE, RAIN, DRUMS
     bool rpmLinked(int s) const;   // RPM is on the board and its lever for this pedal is ON
+    float m_loopState = 0.0f, m_loopLen = 0.0f, m_loopPos = 0.0f, m_rpmFoot = 1.0f;   // (2026-12-15) the looper's state and the RPM foot switch, for the screen
     float m_rpmNow = 1.0f, m_rpmShow = 800.0f;   // the revs: the multiplier sent, the revs shown
     static const char* slotKey(int s);
     std::array<int, kSlots> chainOrder() const;
@@ -173,6 +174,8 @@ public:
     bool createRaylibScreen() override;
     void drawCustomUI() override;
     void destroyRaylibScreen() override;
+    void uiChange(int idx, float v);   // what a moved control on the screen does (tests call it too)
+    int  uiIndexOf(const std::string& name);   // a control's index on the screen, or -1
 
 private:
     double sr     = 44100.0;   // host rate
@@ -213,10 +216,13 @@ private:
     // stages never see the noise floor to amplify/color into audible hiss).
     float gateThreshold = 0.0f;     // the GATE knob, 0..1: 0 = off; otherwise the threshold is -78 dB + 58 dB x knob (so 0.5 = -49 dB, 1 = -20 dB)
     float gateGain = 1.0f; bool gateOpen = true; int gateHold = 0; float m_gateDec = 0.0f, m_gateOpenMul = 1.0f; int m_gateHoldN = 0;   // the gate's state machine
+    std::atomic<float> m_stagesWant{ -1.0f };   // STAGES asked on the screen, applied at the bottom of a 5 ms dip (-1: none)
+    float tightUse = -1.0f;         // (2026-12-11) the TIGHT the filters are designed at: glides to tightKnob over ~25 ms (-1: not set yet, snaps)
     float tightKnob = 3.5f;         // TIGHT 0..10: the high-pass in front of the first gain stage (30 Hz .. 300 Hz): the low end the amp lets in to be clipped
     float toneStackMode = 0.0f;     // 0 the interacting Fender / Marshall network (Yeh & Smith), 1 the old independent shelves
     FmvStack m_fmv; bool m_fmvOn = true;
     float stackScale[4] = { 1, 1, 1, 1 };
+    float stackMorph = 0.0f, stackTo = 0.0f;   // (2026-12-15) STACK MORPH 0..1 toward the circuit STACK TO (0: the CIRCUIT alone, as before)
     // CABLE / PICKUP: the guitar's own load at the very input. The pickup is an inductor L with its coil resistance Rc, the cable a
     // capacitance C, loaded by R (the guitar's volume and tone pots in parallel with the amp's 1 M input): H(s) = R / ((R + Rc) +
     // s (L + Rc R C) + s^2 L R C): a resonant peak at 1 / (2 pi sqrt(L C)), then -12 dB / octave. CABLE 0 = off (no load at all).
@@ -259,7 +265,7 @@ private:
     float  powerModel  = 1.0f;
     float  bplusMs     = 15.0f;     // B+ TIME: the supply's filter-cap time constant (ms): fast = tight, slow = bloom
     int    rectifier   = 0;         // 0 silicon, 1 tube (more sag, slower)
-    float  biasX       = 0.3f;      // BIAS X: grid conduction charging the power-tube coupling caps (the gap after a hard hit)
+    float  biasX       = 0.15f;     // BIAS X: grid conduction charging the power-tube coupling caps (the gap after a hard hit)
     float  ripple      = 0.0f;      // RIPPLE: the supply's ripple under load
     float  hum         = 0.0f;      // HUM: heater hum into the first stage (amplified by the gain, like a real amp)
     float  hiss = 0.0f, hissColor = 0.33f;   // HISS: the first tube's noise (before the gain); HISS COLOUR: brown .. pink .. white .. bright
@@ -270,7 +276,8 @@ private:
     float  m_humG = 0, m_hissG = 0;   // HUM, HISS as gains (from their dB knobs, in prepare)
     float  noiseW(); float hissSample();
     float  piBalance   = 0.2f;      // PI MISMATCH: the phase inverter's two halves unequal (even harmonics)
-    float  xfmrDrive   = 0.3f;      // XFMR DRIVE: output-transformer core saturation (bass)
+    float  xfmrDrive   = 0.12f;     // XFMR DRIVE: output-transformer core saturation (bass)
+    float  xfmrHyst    = 0.0f;      // XFMR HYST: the core's hysteresis (2026-12-15; 0 none)
     float  xfmrLowHz   = 28.0f, xfmrHighHz = 16000.0f;   // its primary inductance and leakage: the low and high corners
     // the treble after the last clipping stage (2026-11-30): the transformer's leakage resonance (XFMR Q: 0.6 = the old smooth corner;
     // higher rings like a real output transformer's leakage inductance against its winding capacitance: sharp edges on a clipped
@@ -345,7 +352,7 @@ private:
     void voicedStages(float* y, int n, float pot, int s0 = 0, int s1 = 5);   // y: the guitar in (no GAIN applied), the last stage's output back;
                                                                             // stages [s0, s1) only (the part before or after the tone stack)
     float stageBias(int s) const { return preampBias + (s == (int)preampStages - 1 ? lastBias : 0.0f); }
-    Biquad m_clarPre, m_clarPost; float m_trimG = 1.0f; float m_pickF = 0.0f, m_pickS = 0.0f, m_pickAF = 0.0f, m_pickAS = 0.0f;
+    Biquad m_clarPre, m_clarPost; float m_trimG = 1.0f, m_trimNow = -1.0f; float m_pickF = 0.0f, m_pickS = 0.0f, m_pickAF = 0.0f, m_pickAS = 0.0f;
     float  cabRes() const;          // the cabinet's speaker resonance (Hz), for the load
 
     // ── Negative-feedback EQ ───────────────────────────────────────────────────
@@ -359,6 +366,8 @@ private:
     int    cabEnc = 2, cabSpeaker = 0, micType = 0, mic2Mode = 0, mic2Type = 2;   // speaker 0 = the enclosure's own; mic 2: off / blend / stereo
     float  micPos = 0.35f, micDist = 5.0f, micAngle = 0.0f, mic2Dist = 20.0f, mic2Angle = 25.0f, mic2Level = 0.7f;
     float  lowCut = 80.0f, highCut = 5200.0f;
+    float  voiceV2 = 1.0f;          // (2026-12-14) VOICE V2: a fresh amp's stronger controls (SAG, NFB, knob laws); saved presets 0 (as made)
+    float  roomRef = 0.75f;         // (2026-12-11) ROOM heard from 0.75 m (a fresh amp); presets that name ROOM without it: 0, as made
     float  roomAmount = 0.0f;       // 0..1 how reflective the room is (the four reflections come from the distances)
     float  width = 0.25f;           // stereo spread at the cab
     cabmic::CabMic m_cab; float m_cabMix = 1.0f;   // the cabinet's share while AMP ON fades it
@@ -376,6 +385,7 @@ private:
     // LOAD Fc: the speaker-in-box resonance the power amp sees, as a factor on cabRes()'s estimate (free-air Fs x 1.1 for a closed
     // box, which sits low for a closed 4x12: their impedance peaks nearer 100-125 Hz). 1 = the estimate, so every older preset is unchanged
     float  loadFc = 1.0f;
+    float  loadQ = 0.0f;   // LOAD Q (2026-12-16): -1..+1, Q = 1.3 x 4^v; 0 = the fixed 1.3
     static void loadFittedVoicings();                      // speakers/spk1..6.txt next to the amp: fitted speaker voicings (the estimates when absent)
     // IMPULSE RESPONSES: the player's own cabinet recordings (two, blended), instead of or with the modelled cabinet.
     // CAB MODE 0 the model, 1 the IRs, 2 both (IR MIX between them). The convolvers are CabinetEffect's (zero latency, FFTW).
@@ -408,7 +418,11 @@ private:
     int   tubeType = 0;           // 0:6L6 1:EL34 2:KT88 3:6V6 4:EL84
     int   powerMode = 0;          // POWER MODE: 0 class AB fixed bias, 1 class AB cathode bias, 2 class A cathode bias
     float tubeTypeF = 0.0f, powerModeF = 0.0f, rectifierF = 0.0f;   // the same switches, continuous (whole numbers: the switch exactly)
+    float pwrSe = 0.0f;           // SINGLE END (2026-12-16): 0 push-pull .. 1 one tube alone
+    float smallTri = 0.0f;        // SMALL TRIODE (2026-12-16): 0..1 power tubes -> a 12AU7/12BH7 pair
     float triode = 0.0f;          // TRIODE: power tubes pentode (0) -> triode-wired (1): less gain, softer knee, less power, low output impedance
+    float stageHp = 0.0f;         // STAGE LOW CUT Hz: the later preamp stages' coupling-cap floor (0 = the model's own 25 / 35 Hz) (2026-12-16)
+    float trebTaper = 0.0f;       // TREB TAPER: the tone stack's treble pot, linear (0) .. audio taper (1) (2026-12-16)
     float bassTaper = 0.0f;       // BASS TAPER: the tone stack's bass pot, linear (0) .. audio taper (1)
     float damping = 1.0f, pwrHard = 1.0f;   // DAMPING: the power stage's damping factor x (1 = the tube's own); PWR HARD: x its knee sharpness
     float variac = 1.0f;          // VARIAC: the mains voltage x nominal (0.5 .. 1.3): every rail of the power supply follows it
@@ -505,5 +519,5 @@ private:
     long long m_silentFrames = 0;
     FxUiHost m_ui;
     std::vector<UIParam> m_uiTable;   // uiParams() snapshot, same order as the screen's table
-    const TriodeCurve* m_tc = nullptr; float triBp = 250.0f, triRp = 100.0f, triRk = 1.5f;   // the preamp triode's operating point (preset keys tri_bplus V, tri_rp k, tri_rk k)
+    const TriodeCurve* m_tc = nullptr; float triBp = 250.0f, triRp = 100.0f, triRk = 1.5f; float preTube = 0.0f;   // (PRE TUBE, 2026-12-15)   // the preamp triode's operating point (preset keys tri_bplus V, tri_rp k, tri_rk k)
 };

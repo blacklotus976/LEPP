@@ -111,6 +111,56 @@ static InputEvent makeEvent(const Case& c, const Ev& e) {
     return ev;
 }
 
+#include "../LEPPDLL/src/sdk/MidiFileReader.h"
+using lepp::midi::MidiNoteEvent; using lepp::midi::readMidiFile;
+
+// --midivst3 <plugin.vst3> <class name> <file.mid> <out.wav> [seconds max] [rate]
+// Plays a MIDI file through ANY VST3 instrument as a LEPP music engine, offline,
+// through the real path (Runtime -> VST3 Note Router -> the plugin), and writes a
+// 32-bit float stereo WAV. A generic way to give a VST3 engine a MIDI file.
+static int renderMidiVst3(const std::string& vst3, const std::string& cls, const std::string& mid, const std::string& wavPath, double maxSec, int rate) {
+    std::string err; auto evs = readMidiFile(mid, true, err);
+    if (!err.empty() || evs.empty()) { std::fprintf(stderr, "%s\n", err.empty() ? "no notes" : err.c_str()); return 2; }
+    lepp::Runtime rt;
+    if (auto e = rt.setAudioAPI("Offline"); !e.empty()) { std::fprintf(stderr, "%s\n", e.c_str()); return 2; }
+    if (rate > 0) rt.setAudioAPISampleRate(rate);
+    std::string useCls = cls;
+    {   // "*" or an unknown name: list the plugin's classes, take its first instrument
+        auto scan = LEPP_VST3::scanAndClassify(vst3); bool found = false; std::string first;
+        for (const auto& c : scan.classes) { std::printf("class '%s' %s\n", c.name.c_str(), c.kind == LEPP_VST3::PluginKind::Instrument ? "(instrument)" : ""); if (c.kind == LEPP_VST3::PluginKind::Instrument) { if (first.empty()) first = c.name; if (c.name == cls) found = true; } }
+        if (!found) useCls = first;
+    }
+    if (auto e = rt.setMusicEngineVst3ByName(vst3, useCls); !e.empty()) { std::fprintf(stderr, "%s\n", e.c_str()); return 2; }
+    if (auto e = rt.setLayer("VST3 Note Router"); !e.empty()) std::fprintf(stderr, "layer: %s\n", e.c_str());
+    rt.flushPendingDestroy();
+    auto* api = static_cast<OfflineAudioAPI*>(rt.api());
+    const int sr = api->getSampleRate(), block = 64;
+    double endT = evs.back().t + 2.0; if (maxSec > 0) endT = std::min(endT, maxSec + 1.5);
+    const size_t blocks = (size_t)(endT * sr / block); std::vector<float> out(blocks * block * 2, 0.f); size_t e = 0;
+    for (size_t bl = 0; bl < blocks; ++bl) {
+        const double tEnd = (double)(bl + 1) * block / sr;
+        while (e < evs.size() && evs[e].t < tEnd) {
+            const MidiNoteEvent& m = evs[e++];
+            if (maxSec > 0 && m.t > maxSec && m.on) continue;
+            InputEvent ev; ev.kind = InputEvent::Kind::MidiNote; ev.midiNote = m.note; ev.isDown = m.on; ev.velocity127 = m.on ? m.velocity : 0; ev.channel = m.channel;
+            rt.dispatchToEngine(ev);
+        }
+        api->renderBlock(out.data() + bl * block * 2, block);
+    }
+    FILE* f = nullptr;
+    if (fopen_s(&f, wavPath.c_str(), "wb") != 0 || !f) return 2;
+    const uint32_t dataBytes = (uint32_t)(out.size() * 4), fmtSize = 16, riffSize = 36 + dataBytes, r = (uint32_t)sr, byteRate = r * 8;
+    const uint16_t fmtTag = 3, ch = 2, bits = 32, align = 8;
+    std::fwrite("RIFF", 1, 4, f); std::fwrite(&riffSize, 4, 1, f); std::fwrite("WAVEfmt ", 1, 8, f);
+    std::fwrite(&fmtSize, 4, 1, f); std::fwrite(&fmtTag, 2, 1, f); std::fwrite(&ch, 2, 1, f);
+    std::fwrite(&r, 4, 1, f); std::fwrite(&byteRate, 4, 1, f); std::fwrite(&align, 2, 1, f);
+    std::fwrite(&bits, 2, 1, f); std::fwrite("data", 1, 4, f); std::fwrite(&dataBytes, 4, 1, f);
+    std::fwrite(out.data(), 4, out.size(), f); std::fclose(f);
+    float pk = 0; for (float v : out) pk = std::max(pk, std::fabs(v));
+    std::printf("%zu notes, %.1f s at %d Hz, peak %.3f -> %s\n", evs.size(), out.size() / 2.0 / sr, sr, pk, wavPath.c_str());
+    return 0;
+}
+
 // --guitar <wav>: a lead line and chords from GuitarStringEngine, for testing effects on real notes.
 static int renderGuitarLine(const std::string& wavPath) {
     lepp::Runtime rt;
@@ -1599,7 +1649,7 @@ int main(int argc, char** argv) {
     if (argc < 2) { std::fprintf(stderr, "usage: ab_render <outdir> [repeats] | --stress | --score notes.csv out.wav [engine] [seconds]\n"); return 2; }
     std::filesystem::path outDir = argv[1];
     int repeats = argc > 2 ? std::atoi(argv[2]) : 7;
-    if (outDir != "--stress" && outDir != "--score" && outDir != "--latency" && outDir != "--ampprofile" && outDir != "--amptoggle" && outDir != "--ampeq" && outDir != "--clipmix" && outDir != "--cardjitter" && outDir != "--torture" && outDir != "--srcquality" && outDir != "--inputmaster" && outDir != "--noisecheck" && outDir != "--eqfile" && outDir != "--eqshot" && outDir != "--identity" && outDir != "--exporttest" && outDir != "--filesrc" && outDir != "--island" && outDir != "--latencies" && outDir != "--safety" && outDir != "--vst3rate" && outDir != "--guitarhd" && outDir != "--devfollow" && outDir != "--shadowfx" && outDir != "--ratechain" && outDir != "--adaptive") std::filesystem::create_directories(outDir);
+    if (outDir != "--stress" && outDir != "--midivst3" && outDir != "--score" && outDir != "--latency" && outDir != "--ampprofile" && outDir != "--amptoggle" && outDir != "--ampeq" && outDir != "--clipmix" && outDir != "--cardjitter" && outDir != "--torture" && outDir != "--srcquality" && outDir != "--inputmaster" && outDir != "--noisecheck" && outDir != "--eqfile" && outDir != "--eqshot" && outDir != "--identity" && outDir != "--exporttest" && outDir != "--filesrc" && outDir != "--island" && outDir != "--latencies" && outDir != "--safety" && outDir != "--vst3rate" && outDir != "--guitarhd" && outDir != "--devfollow" && outDir != "--shadowfx" && outDir != "--ratechain" && outDir != "--adaptive") std::filesystem::create_directories(outDir);
 
     char exe[MAX_PATH]; GetModuleFileNameA(nullptr, exe, MAX_PATH);
     std::filesystem::path root = std::filesystem::path(exe).parent_path();
@@ -1611,6 +1661,7 @@ int main(int argc, char** argv) {
 
     const std::string toLeppew = "Keyboard/MIDI \xE2\x86\x92 LEPPEW";
     const std::string toSf     = "Keyboard/MIDI \xE2\x86\x92 SoundFont";
+    if (argc > 5 && std::string(argv[1]) == "--midivst3") return renderMidiVst3(argv[2], argv[3], argv[4], argv[5], argc > 6 ? std::atof(argv[6]) : 0.0, argc > 7 ? std::atoi(argv[7]) : 0);
     if (argc > 2 && std::string(argv[1]) == "--guitar") return renderGuitarLine(argv[2]);
     if (argc > 1 && std::string(argv[1]) == "--ratechain") return rateChain();
     if (argc > 1 && std::string(argv[1]) == "--adaptive") return adaptiveBus();

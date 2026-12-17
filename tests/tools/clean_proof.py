@@ -3,6 +3,7 @@
 # 1. the chain alone (amp stage off): THD must be ~0 at any level
 # 2. the CLEAN family at low DRIVE: THD under 0.5% at a normal pick level, the 2nd harmonic above the 3rd
 # 3. a sweep of input level for each preamp curve (soft clip / triode): THD and H2-H3 (dB); a tube clean has H2 > H3 until ~3-5% THD
+import os; os.environ.setdefault("LEPP_NO_AUDIO_IN", "1")   # tests never open the sound card's input (the RPM pedal's foot switch)
 import ctypes, sys
 import numpy as np
 d = ctypes.CDLL(sys.argv[1] + "/lepp_amp.dll")

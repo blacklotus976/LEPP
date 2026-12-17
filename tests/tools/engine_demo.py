@@ -3,6 +3,7 @@
 # it is finite, makes sound when on, and its firing rate follows the notes.
 #   python engine_demo.py <dir with lepp_amp.dll> <out dir>
 import ctypes, os, sys, wave
+os.environ.setdefault("LEPP_NO_AUDIO_IN", "1")   # tests never open the sound card's input (the RPM pedal's foot switch)
 import numpy as np
 SR = 48000
 d = ctypes.CDLL(os.path.join(sys.argv[1], "lepp_amp.dll")); out = sys.argv[2]

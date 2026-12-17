@@ -3,6 +3,7 @@
 # of 128; median of 7 runs per case; the cases interleaved over several rounds, then the median and range of those medians.
 #   python cpu_dll.py <dll dir> <rounds> <out.txt> "name=spec.json|result.json[|capture substring]" ...
 import ctypes, json, os, statistics, sys, time
+os.environ.setdefault("LEPP_NO_AUDIO_IN", "1")   # tests never open the sound card's input (the RPM pedal's foot switch)
 import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import fit_super2 as f2

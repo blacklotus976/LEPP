@@ -20,6 +20,8 @@
 
 namespace footswitch {
 void want(bool on);    // counted (true = +1, false = -1); the first call starts the watcher thread
+void prepare();        // start the watcher thread now (it opens nothing until someone wants it): so a later want() from the audio
+                       // thread costs only an atomic add. LEPP_NO_AUDIO_IN=1 in the environment: no input is ever opened (tests)
 bool present();        // a switch was found on an input
 bool held();           // the switch is down (gas)
 const char* deviceName();   // where it was found ("" = none)

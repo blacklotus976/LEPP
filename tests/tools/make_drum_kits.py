@@ -1,6 +1,7 @@
 # make_drum_kits.py -- writes the two Hot for Teacher drum kits (the intro as a written song from the MIDI; the engine) and renders them.
 #   python make_drum_kits.py <midi of the song> <dir with lepp_amp.dll> <presets dir> <render dir>
 import ctypes, json, os, sys, wave
+os.environ.setdefault("LEPP_NO_AUDIO_IN", "1")   # tests never open the sound card's input (the RPM pedal's foot switch)
 import mido, numpy as np
 midi, dlldir, pdir, rdir = sys.argv[1:5]
 SR = 48000

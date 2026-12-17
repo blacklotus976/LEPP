@@ -2,6 +2,7 @@
 # the guitar's own sound removed (MIX 1: only the engine): its spectrum, the flutter's rhythm, and engine_direct_<name>.wav at 48 kHz.
 #   python engine_direct.py <dir with lepp_pedals.dll> <out dir>
 import ctypes, os, sys, wave
+os.environ.setdefault("LEPP_NO_AUDIO_IN", "1")   # tests never open the sound card's input (the RPM pedal's foot switch)
 import numpy as np
 from scipy.signal import resample_poly
 SR = 192000

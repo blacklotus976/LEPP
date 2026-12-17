@@ -15,7 +15,7 @@ x("WAH", "The Cry Baby and Vox wah pedals, and auto-wahs.",
   "Before the drive for the classic vocal, rock sound. After the drive it is more extreme and synth-like.",
   [("Classic sweep", "MODE LFO, RATE 0.5, DEPTH 0.8, TOP 2000"), ("Funk auto-wah", "MODE Pick, DEPTH 0.7, TOP 1500")],
   {"TOP": "The upper end of the sweep. The real circuit's inductor sets the resonance; TOP moves the range the 'foot' covers."})
-x("OVERDRIVE", "The Ibanez Tube Screamer (Mid-hump), the Marshall Bluesbreaker pedal (Blues), the ProCo RAT and Boss DS-1 style distortions (Distort), and the Dallas Rangemaster treble booster (Treble).",
+x("OVERDRIVE", "The Ibanez Tube Screamer (Mid-hump), the Marshall Bluesbreaker pedal (Blues), Boss DS-1 style hard clipping (Distort), the Dallas Rangemaster treble booster (Treble), the Klon Centaur (Klon) and the ProCo RAT (RAT).",
   "Before the amp. In front of a high-gain amp, use it as a boost (DRIVE low, BOOST high): it tightens the low end and adds mid focus.",
   [("Metal tightener", "TYPE Mid-hump, DRIVE 0, BOOST 8"), ("Blues breakup", "TYPE Blues, DRIVE 5, BOOST 5, amp set just clean"), ("Treble boost", "TYPE Treble, DRIVE 6, into a cranked AC30-type amp")],
   {"TYPE": "Each type is a separate circuit model, not an EQ preset: they clip differently and react differently to your guitar's volume knob."})

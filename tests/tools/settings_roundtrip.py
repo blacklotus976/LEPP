@@ -4,6 +4,7 @@
 # 2. Those settings go into a NEW amp (create) and onto a fresh one (apply): each reads back what it was given (within rounding).
 # 3. With a preset .ini (written by the plugin's FREEZE): every key the rig has is in it, and loading it gives the same settings back.
 import ctypes, json, os, sys
+os.environ.setdefault("LEPP_NO_AUDIO_IN", "1")   # tests never open the sound card's input (the RPM pedal's foot switch)
 HERE = os.path.dirname(os.path.abspath(__file__))
 dll = sys.argv[1]; d = ctypes.CDLL(os.path.join(dll, "lepp_amp.dll"))
 d.lepp_amp_create.restype = ctypes.c_void_p; d.lepp_amp_create.argtypes = [ctypes.c_char_p, ctypes.c_int]

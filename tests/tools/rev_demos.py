@@ -3,6 +3,7 @@
 # with the turbo: bursts of playing spool it up, every stop lets it blow off (first half SMOOTH, second half FLUTTER).
 #   python rev_demos.py <dir with lepp_amp.dll> <drums preset json> <out dir>
 import ctypes, json, os, sys, wave
+os.environ.setdefault("LEPP_NO_AUDIO_IN", "1")   # tests never open the sound card's input (the RPM pedal's foot switch)
 import numpy as np
 SR = 48000; B = 256
 d = ctypes.CDLL(os.path.join(sys.argv[1], "lepp_amp.dll")); out = sys.argv[3]

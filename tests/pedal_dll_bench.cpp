@@ -1,3 +1,4 @@
+#include <xmmintrin.h>
 #include <complex>
 // pedal_dll_bench: every pedal of lepp_pedals.dll against the very same code built in (a switch and a direct call, the
 // way the amp calls its pedals today). For each pedal: is the output identical, bit for bit, and what does going through
@@ -75,6 +76,8 @@ static double bandDiffDb(const std::vector<float>& a, const std::vector<float>& 
 }
 
 int main(int argc, char** argv) {
+    _putenv_s("LEPP_NO_AUDIO_IN", "1");
+    _mm_setcsr(_mm_getcsr() | 0x8040u);   // flush-to-zero and denormals-are-zero, as the amp's audio thread runs (ampEnableFTZ)   // tests never open the sound card's input (the RPM pedal's foot switch)
     const int block = argc > 1 ? std::max(1, std::atoi(argv[1])) : 64;
     HMODULE dll = LoadLibraryA("lepp_pedals.dll");
     if (!dll) { std::printf("lepp_pedals.dll not found\n"); return 1; }

@@ -488,6 +488,22 @@
 "help": "TUBE: Soft clip (smooth, the tuned default) or Triode (a real 12AX7: hotter and rawer)."
 },
 {
+"key": "pre_tube",
+"label": "PRE TUBE",
+"group": "PREAMP",
+"opts": [
+"12AX7",
+"12AT7",
+"12AU7",
+"ECC88"
+],
+"range": [
+0.0,
+3.0
+],
+"help": null
+},
+{
 "key": "eq_bypass",
 "label": "TONE",
 "group": "TONE STACK",
@@ -523,13 +539,49 @@
 "Twin",
 "AC30",
 "Princeton",
-"Deluxe"
+"Deluxe",
+"HK Tube 20",
+"Jet 50",
+"Mark"
 ],
 "range": [
 0.0,
-6.0
+9.0
 ],
 "help": "CIRCUIT: which amp's tone stack (American, British, modern ...). Each has its own way of shaping mids."
+},
+{
+"key": "stack_morph",
+"label": "MORPH",
+"group": "TONE STACK",
+"opts": [],
+"range": [
+0.0,
+1.0
+],
+"help": null
+},
+{
+"key": "stack_to",
+"label": "MORPH TO",
+"group": "TONE STACK",
+"opts": [
+"Bassman",
+"JCM800",
+"Rectifier",
+"Twin",
+"AC30",
+"Princeton",
+"Deluxe",
+"HK Tube 20",
+"Jet 50",
+"Mark"
+],
+"range": [
+0.0,
+9.0
+],
+"help": null
 },
 {
 "key": "bass",
@@ -703,7 +755,9 @@
 "Mid-hump",
 "Blues",
 "Distort",
-"Treble"
+"Treble",
+"Klon",
+"RAT"
 ],
 "range": null,
 "help": null
@@ -727,6 +781,30 @@
 {
 "key": "boost_asym",
 "label": "ASYM",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "boost_lvl",
+"label": "LEVEL",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "boost_tstage",
+"label": "TONE STAGE",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "boost_tone",
+"label": "TONE",
 "group": "PEDALS",
 "opts": [],
 "range": null,
@@ -851,6 +929,14 @@
 "help": null
 },
 {
+"key": "wah_lvl",
+"label": "LEVEL",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
 "key": "fuzz_bypass",
 "label": "FUZZ",
 "group": "PEDALS",
@@ -913,6 +999,30 @@
 {
 "key": "fuzz_asym",
 "label": "ASYM",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "fuzz_lvl",
+"label": "LEVEL",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "fuzz_bpre",
+"label": "BASS CUT ON",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "boost_kdiode",
+"label": "KLON DIODES",
 "group": "PEDALS",
 "opts": [],
 "range": null,
@@ -1341,6 +1451,14 @@
 "help": null
 },
 {
+"key": "crush_hold",
+"label": "HOLD",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
 "key": "tape_bypass",
 "label": "TAPE ECHO",
 "group": "PEDALS",
@@ -1527,6 +1645,14 @@
 {
 "key": "talk_level",
 "label": "LEVEL",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "talk_edge",
+"label": "EDGE",
 "group": "PEDALS",
 "opts": [],
 "range": null,
@@ -2216,7 +2342,8 @@
 "group": "PEDALS",
 "opts": [
 "Hi-Fi",
-"BBD"
+"BBD lite",
+"Vintage"
 ],
 "range": null,
 "help": null
@@ -2323,6 +2450,14 @@
 {
 "key": "dist_level",
 "label": "LEVEL",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "dist_cap",
+"label": "OUT CAP",
 "group": "PEDALS",
 "opts": [],
 "range": null,
@@ -2482,6 +2617,14 @@
 {
 "key": "zpl_mix",
 "label": "MIX",
+"group": "PEDALS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "zpl_dyn",
+"label": "DYN",
 "group": "PEDALS",
 "opts": [],
 "range": null,
@@ -3033,6 +3176,14 @@
 "help": null
 },
 {
+"key": "delay_tlaw",
+"label": "TONE ON",
+"group": "EFFECTS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
 "key": "reverb_bypass",
 "label": "REVERB",
 "group": "EFFECTS",
@@ -3080,6 +3231,14 @@
 {
 "key": "reverb_tone",
 "label": "TONE",
+"group": "EFFECTS",
+"opts": [],
+"range": null,
+"help": null
+},
+{
+"key": "reverb_tlaw",
+"label": "TONE LAW",
 "group": "EFFECTS",
 "opts": [],
 "range": null,
@@ -3308,6 +3467,28 @@
 "help": "TRIODE: power tubes in triode mode: less power, smoother."
 },
 {
+"key": "small_tri",
+"label": "SMALL TRIODE",
+"group": "SUPPLY",
+"opts": [],
+"range": [
+0.0,
+1.0
+],
+"help": "SMALL TRIODE: turns the power tubes smoothly into a small dual triode (12AU7 / 12BH7 push-pull, as in 1-5 W amps): earlier, softer break-up, less power. 0 = off."
+},
+{
+"key": "pwr_se",
+"label": "SINGLE END",
+"group": "SUPPLY",
+"opts": [],
+"range": [
+0.0,
+1.0
+],
+"help": "SINGLE END: push-pull power turns smoothly into one tube alone (Fender Champ, Vox AC4): even harmonics, one side clips first. 0 = push-pull."
+},
+{
 "key": "damping",
 "label": "DAMPING",
 "group": "OUTPUT",
@@ -3328,6 +3509,28 @@
 1.0
 ],
 "help": "BASS TAPER: how the BASS knob spreads over its travel."
+},
+{
+"key": "treb_taper",
+"label": "TREB TAPER",
+"group": "TONE STACK",
+"opts": [],
+"range": [
+0.0,
+1.0
+],
+"help": "TREB TAPER: how the TREBLE knob spreads over its travel (1 = the audio-taper pot of real amps)."
+},
+{
+"key": "stage_hp",
+"label": "STAGE LOW CUT",
+"group": "PREAMP",
+"opts": [],
+"range": [
+0.0,
+80.0
+],
+"help": "STAGE LOW CUT: the lowest the later preamp stages' coupling caps let through, in Hz (0 = the amp model's own: 25 Hz bass, 35 Hz the rest). It only acts while TIGHT is low."
 },
 {
 "key": "pwr_hard",
@@ -3361,6 +3564,17 @@
 1.0
 ],
 "help": "XFMR DRIVE: the output transformer saturating: thicker lows when pushed."
+},
+{
+"key": "xfmr_hyst",
+"label": "XFMR HYST",
+"group": "OUTPUT",
+"opts": [],
+"range": [
+0.0,
+1.0
+],
+"help": "XFMR HYST: hysteresis of the output transformer's core: a little extra grit and low-end smear when the power amp is pushed (0 = none)."
 },
 {
 "key": "xfmr_low",
@@ -3675,6 +3889,17 @@
 "help": "LOAD Fc: the speaker's resonance the power amp feels."
 },
 {
+"key": "load_q",
+"label": "LOAD Q",
+"group": "CAB+",
+"opts": [],
+"range": [
+-1.0,
+1.0
+],
+"help": "LOAD Q: how sharp the speaker's resonance peak is. 0 = the default (Q 1.3); left = broader (down to 0.33), right = sharper (up to 5.2)."
+},
+{
 "key": "panel",
 "label": "PANEL",
 "group": "CAB+",
@@ -3795,6 +4020,28 @@
 1.0
 ],
 "help": "ROOM: how much of the room the mics hear."
+},
+{
+"key": "room_ref",
+"label": "ROOM MIC m",
+"group": "CAB+",
+"opts": [],
+"range": [
+0.0,
+3.0
+],
+"help": null
+},
+{
+"key": "voice_v2",
+"label": "V2 VOICE",
+"group": "SUPPLY",
+"opts": [],
+"range": [
+0.0,
+1.0
+],
+"help": null
 },
 {
 "key": "width",

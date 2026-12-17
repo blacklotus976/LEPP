@@ -174,7 +174,7 @@
     "key": "boost_type",
     "label": "TYPE",
     "lo": 0.0,
-    "hi": 4.0,
+    "hi": 6.0,
     "dflt": 0.0,
     "kind": "SELECTOR",
     "opts": [
@@ -182,7 +182,9 @@
      "Mid-hump",
      "Blues",
      "Distort",
-     "Treble"
+     "Treble",
+     "Klon",
+     "RAT"
     ],
     "note": ""
    },
@@ -214,6 +216,55 @@
     "dflt": 0.0,
     "kind": "KNOB",
     "opts": [],
+    "note": ""
+   },
+   {
+    "key": "boost_lvl",
+    "label": "LEVEL",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "SELECTOR",
+    "opts": [
+     "Vintage",
+     "Matched"
+    ],
+    "note": ""
+   },
+   {
+    "key": "boost_tstage",
+    "label": "TONE STAGE",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "SELECTOR",
+    "opts": [
+     "None",
+     "Circuit"
+    ],
+    "note": ""
+   },
+   {
+    "key": "boost_tone",
+    "label": "TONE",
+    "lo": 0.0,
+    "hi": 10.0,
+    "dflt": 0.0,
+    "kind": "KNOB",
+    "opts": [],
+    "note": ""
+   },
+   {
+    "key": "boost_kdiode",
+    "label": "KLON DIODES",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "SELECTOR",
+    "opts": [
+     "Germanium",
+     "Silicon"
+    ],
     "note": ""
    }
   ]
@@ -307,6 +358,32 @@
     "dflt": 0.0,
     "kind": "KNOB",
     "opts": [],
+    "note": ""
+   },
+   {
+    "key": "fuzz_lvl",
+    "label": "LEVEL",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "SELECTOR",
+    "opts": [
+     "Vintage",
+     "Matched"
+    ],
+    "note": ""
+   },
+   {
+    "key": "fuzz_bpre",
+    "label": "BASS CUT ON",
+    "lo": 0.0,
+    "hi": 1.0,
+    "dflt": 0.0,
+    "kind": "SELECTOR",
+    "opts": [
+     "Classic",
+     "All types"
+    ],
     "note": ""
    }
   ]

@@ -1,884 +1,912 @@
 [
-{
-"key": "drive",
-"lo": 0.1,
-"hi": 10.0,
-"label": "GAIN",
-"group": "PREAMP"
-},
-{
-"key": "bass",
-"lo": 0.0,
-"hi": 10.0,
-"label": "BASS",
-"group": "TONE STACK"
-},
-{
-"key": "mid",
-"lo": 0.0,
-"hi": 10.0,
-"label": "MIDDLE",
-"group": "TONE STACK"
-},
-{
-"key": "treble",
-"lo": 0.0,
-"hi": 10.0,
-"label": "TREBLE",
-"group": "TONE STACK"
-},
-{
-"key": "scoop",
-"lo": 0.0,
-"hi": 10.0,
-"label": "SCOOP",
-"group": "TONE STACK"
-},
-{
-"key": "master",
-"lo": 0.0,
-"hi": 10.0,
-"label": "MASTER",
-"group": "POWER AMP"
-},
-{
-"key": "presence",
-"lo": 0.0,
-"hi": 10.0,
-"label": "PRESENCE",
-"group": "POWER AMP"
-},
-{
-"key": "resonance",
-"lo": 0.0,
-"hi": 10.0,
-"label": "RESONANCE",
-"group": "POWER AMP"
-},
-{
-"key": "sag",
-"lo": 0.0,
-"hi": 1.0,
-"label": "SAG",
-"group": "POWER AMP"
-},
-{
-"key": "neg_feedback",
-"lo": 0.0,
-"hi": 1.0,
-"label": "NFB",
-"group": "POWER AMP"
-},
-{
-"key": "power_scale",
-"lo": 0.05,
-"hi": 1.0,
-"label": "WATTS",
-"group": "POWER AMP"
-},
-{
-"key": "width",
-"lo": 0.0,
-"hi": 1.0,
-"label": "WIDTH",
-"group": "CABINET"
-},
-{
-"key": "mic_pos",
-"lo": 0.0,
-"hi": 1.0,
-"label": "POSITION",
-"group": "CABINET"
-},
-{
-"key": "mic_dist",
-"lo": 1.0,
-"hi": 100.0,
-"label": "DISTANCE cm",
-"group": "CABINET"
-},
-{
-"key": "mic_angle",
-"lo": 0.0,
-"hi": 70.0,
-"label": "ANGLE",
-"group": "CABINET"
-},
-{
-"key": "mic2_dist",
-"lo": 1.0,
-"hi": 100.0,
-"label": "DIST 2 cm",
-"group": "CABINET"
-},
-{
-"key": "mic2_angle",
-"lo": 0.0,
-"hi": 70.0,
-"label": "ANGLE 2",
-"group": "CABINET"
-},
-{
-"key": "mic2_level",
-"lo": 0.0,
-"hi": 1.5,
-"label": "LEVEL 2",
-"group": "CABINET"
-},
-{
-"key": "room",
-"lo": 0.0,
-"hi": 1.0,
-"label": "ROOM",
-"group": "CABINET"
-},
-{
-"key": "output_vol",
-"lo": 0.0,
-"hi": 3.0,
-"label": "VOLUME",
-"group": "CABINET"
-},
-{
-"key": "cut",
-"lo": 0.0,
-"hi": 10.0,
-"label": "CUT",
-"group": "TONE STACK"
-},
-{
-"key": "bass_taper",
-"lo": 0.0,
-"hi": 1.0,
-"label": "BASS TAPER",
-"group": "TONE STACK"
-},
-{
-"key": "noise_gate",
-"lo": 0.0,
-"hi": 1.0,
-"label": "GATE",
-"group": "PREAMP"
-},
-{
-"key": "tight",
-"lo": 0.0,
-"hi": 10.0,
-"label": "TIGHT",
-"group": "PREAMP"
-},
-{
-"key": "tone_stack",
-"lo": 0.0,
-"hi": 1.0,
-"label": "STACK",
-"group": "TONE STACK"
-},
-{
-"key": "tube_model",
-"lo": 0.0,
-"hi": 1.0,
-"label": "TUBE",
-"group": "PREAMP"
-},
-{
-"key": "gate_release",
-"lo": 10.0,
-"hi": 500.0,
-"label": "GATE REL",
-"group": "PREAMP"
-},
-{
-"key": "gate_hold",
-"lo": 0.0,
-"hi": 200.0,
-"label": "GATE HOLD",
-"group": "PREAMP"
-},
-{
-"key": "preamp_stages",
-"lo": 1.0,
-"hi": 5.0,
-"label": "STAGES",
-"group": "PREAMP"
-},
-{
-"key": "preamp_bias",
-"lo": 0.0,
-"hi": 0.5,
-"label": "BIAS",
-"group": "PREAMP"
-},
-{
-"key": "low_cut",
-"lo": 20.0,
-"hi": 400.0,
-"label": "LOW CUT",
-"group": "CABINET"
-},
-{
-"key": "high_cut",
-"lo": 1500.0,
-"hi": 12000.0,
-"label": "HIGH CUT",
-"group": "CABINET"
-},
-{
-"key": "power_model",
-"lo": 0.0,
-"hi": 1.0,
-"label": "PHYSICAL",
-"group": "SUPPLY"
-},
-{
-"key": "aa_mode",
-"lo": 0.0,
-"hi": 1.0,
-"label": "ANTI-ALIAS",
-"group": "POWER AMP"
-},
-{
-"key": "power_bias",
-"lo": 0.0,
-"hi": 1.0,
-"label": "PWR BIAS",
-"group": "SUPPLY"
-},
-{
-"key": "bplus_time",
-"lo": 2.0,
-"hi": 100.0,
-"label": "B+ TIME",
-"group": "SUPPLY"
-},
-{
-"key": "bias_x",
-"lo": 0.0,
-"hi": 1.0,
-"label": "BIAS X",
-"group": "SUPPLY"
-},
-{
-"key": "ripple",
-"lo": 0.0,
-"hi": 1.0,
-"label": "RIPPLE",
-"group": "SUPPLY"
-},
-{
-"key": "hum",
-"lo": 0.0,
-"hi": 1.0,
-"label": "HUM",
-"group": "PREAMP+"
-},
-{
-"key": "mains",
-"lo": 0.0,
-"hi": 1.0,
-"label": "MAINS",
-"group": "PREAMP+"
-},
-{
-"key": "hiss",
-"lo": 0.0,
-"hi": 1.0,
-"label": "HISS",
-"group": "PREAMP+"
-},
-{
-"key": "hiss_color",
-"lo": 0.0,
-"hi": 1.0,
-"label": "HISS COLOUR",
-"group": "PREAMP+"
-},
-{
-"key": "buzz",
-"lo": 0.0,
-"hi": 1.0,
-"label": "BUZZ",
-"group": "SUPPLY"
-},
-{
-"key": "variac",
-"lo": 0.5,
-"hi": 1.3,
-"label": "VARIAC",
-"group": "SUPPLY"
-},
-{
-"key": "triode",
-"lo": 0.0,
-"hi": 1.0,
-"label": "TRIODE",
-"group": "SUPPLY"
-},
-{
-"key": "noise_floor",
-"lo": 0.0,
-"hi": 1.0,
-"label": "FLOOR",
-"group": "OUTPUT"
-},
-{
-"key": "pi_balance",
-"lo": 0.0,
-"hi": 1.0,
-"label": "PI MISMATCH",
-"group": "OUTPUT"
-},
-{
-"key": "xfmr_drive",
-"lo": 0.0,
-"hi": 1.0,
-"label": "XFMR DRIVE",
-"group": "OUTPUT"
-},
-{
-"key": "xfmr_low",
-"lo": 10.0,
-"hi": 100.0,
-"label": "XFMR LOW",
-"group": "OUTPUT"
-},
-{
-"key": "xfmr_high",
-"lo": 5000.0,
-"hi": 40000.0,
-"label": "XFMR HIGH",
-"group": "OUTPUT"
-},
-{
-"key": "xfmr_q",
-"lo": 0.3,
-"hi": 3.0,
-"label": "XFMR Q",
-"group": "OUTPUT"
-},
-{
-"key": "pi_hz",
-"lo": 4000.0,
-"hi": 40000.0,
-"label": "PI Hz",
-"group": "OUTPUT"
-},
-{
-"key": "pres_hz",
-"lo": 500.0,
-"hi": 10000.0,
-"label": "PRES Hz",
-"group": "OUTPUT"
-},
-{
-"key": "pres_post",
-"lo": 0.0,
-"hi": 15.0,
-"label": "PRES POST",
-"group": "OUTPUT"
-},
-{
-"key": "res_post",
-"lo": 0.0,
-"hi": 15.0,
-"label": "DEPTH POST",
-"group": "OUTPUT"
-},
-{
-"key": "spk_load",
-"lo": 0.0,
-"hi": 1.0,
-"label": "SPKR LOAD",
-"group": "OUTPUT"
-},
-{
-"key": "spk_imp",
-"lo": 0.25,
-"hi": 2.0,
-"label": "SPKR IMP",
-"group": "OUTPUT"
-},
-{
-"key": "damping",
-"lo": 0.25,
-"hi": 4.0,
-"label": "DAMPING",
-"group": "OUTPUT"
-},
-{
-"key": "pwr_hard",
-"lo": 0.25,
-"hi": 2.0,
-"label": "PWR HARD",
-"group": "OUTPUT"
-},
-{
-"key": "bloom",
-"lo": 0.0,
-"hi": 1.0,
-"label": "BLOOM",
-"group": "PREAMP+"
-},
-{
-"key": "cf_comp",
-"lo": 0.0,
-"hi": 1.0,
-"label": "CF COMP",
-"group": "PREAMP+"
-},
-{
-"key": "input_trim",
-"lo": -12.0,
-"hi": 12.0,
-"label": "INPUT dB",
-"group": "PREAMP+"
-},
-{
-"key": "pick",
-"lo": -1.0,
-"hi": 1.0,
-"label": "PICK",
-"group": "PREAMP+"
-},
-{
-"key": "clarity",
-"lo": 0.0,
-"hi": 1.0,
-"label": "CLARITY",
-"group": "PREAMP+"
-},
-{
-"key": "stage_voice",
-"lo": 0.0,
-"hi": 1.0,
-"label": "VOICED",
-"group": "VOICING"
-},
-{
-"key": "gain_pos",
-"lo": 0.0,
-"hi": 5.0,
-"label": "GAIN POS",
-"group": "VOICING"
-},
-{
-"key": "in_gain",
-"lo": 0.05,
-"hi": 100.0,
-"label": "IN GAIN",
-"group": "VOICING"
-},
-{
-"key": "stage_gain",
-"lo": 0.5,
-"hi": 200.0,
-"label": "STAGE GAIN",
-"group": "VOICING"
-},
-{
-"key": "stage_invert",
-"lo": 0.0,
-"hi": 1.0,
-"label": "INVERT",
-"group": "VOICING"
-},
-{
-"key": "last_bias",
-"lo": -1.5,
-"hi": 1.0,
-"label": "LAST BIAS",
-"group": "STAGES"
-},
-{
-"key": "miller_hz",
-"lo": 1000.0,
-"hi": 20000.0,
-"label": "MILLER Hz",
-"group": "STAGES"
-},
-{
-"key": "last_miller_hz",
-"lo": 1000.0,
-"hi": 40000.0,
-"label": "LAST MILLER",
-"group": "STAGES"
-},
-{
-"key": "gain_split",
-"lo": 0.0,
-"hi": 1.0,
-"label": "GAIN SPLIT",
-"group": "VOICING"
-},
-{
-"key": "cable_pf",
-"lo": 0.0,
-"hi": 2000.0,
-"label": "CABLE pF",
-"group": "GUITAR"
-},
-{
-"key": "pickup_h",
-"lo": 0.5,
-"hi": 10.0,
-"label": "PICKUP H",
-"group": "GUITAR"
-},
-{
-"key": "load_k",
-"lo": 20.0,
-"hi": 1000.0,
-"label": "LOAD kOhm",
-"group": "GUITAR"
-},
-{
-"key": "stack_c1",
-"lo": 0.25,
-"hi": 4.0,
-"label": "TREBLE CAP",
-"group": "STACK PARTS"
-},
-{
-"key": "stack_c2",
-"lo": 0.25,
-"hi": 4.0,
-"label": "BASS CAP",
-"group": "STACK PARTS"
-},
-{
-"key": "stack_c3",
-"lo": 0.25,
-"hi": 4.0,
-"label": "MID CAP",
-"group": "STACK PARTS"
-},
-{
-"key": "stack_r4",
-"lo": 0.25,
-"hi": 4.0,
-"label": "SLOPE R",
-"group": "STACK PARTS"
-},
-{
-"key": "pot_bright_hz",
-"lo": 100.0,
-"hi": 20000.0,
-"label": "POT BRIGHT",
-"group": "STAGES"
-},
-{
-"key": "pot_lp_hz",
-"lo": 1000.0,
-"hi": 40000.0,
-"label": "POT LP",
-"group": "STAGES"
-},
-{
-"key": "clean_headroom",
-"lo": 1.0,
-"hi": 40.0,
-"label": "HEADROOM",
-"group": "VOICING"
-},
-{
-"key": "stack_pos",
-"lo": 0.0,
-"hi": 4.0,
-"label": "STACK POS",
-"group": "VOICING"
-},
-{
-"key": "post_gain",
-"lo": 0.5,
-"hi": 200.0,
-"label": "POST GAIN",
-"group": "VOICING"
-},
-{
-"key": "cath_hz",
-"lo": 20.0,
-"hi": 3000.0,
-"label": "CATH Hz",
-"group": "STAGES"
-},
-{
-"key": "cath_db",
-"lo": -24.0,
-"hi": 0.0,
-"label": "CATH dB",
-"group": "STAGES"
-},
-{
-"key": "bleed_hz",
-"lo": 100.0,
-"hi": 10000.0,
-"label": "BLEED Hz",
-"group": "STAGES"
-},
-{
-"key": "bleed_db",
-"lo": -18.0,
-"hi": 24.0,
-"label": "BLEED dB",
-"group": "STAGES"
-},
-{
-"key": "rectifier",
-"lo": 0.0,
-"hi": 1.0,
-"label": "RECTIFIER",
-"group": "SUPPLY"
-},
-{
-"key": "mic1_flip",
-"lo": 0.0,
-"hi": 1.0,
-"label": "MIC1 POL",
-"group": "CAB+"
-},
-{
-"key": "mic2_flip",
-"lo": 0.0,
-"hi": 1.0,
-"label": "MIC2 POL",
-"group": "CAB+"
-},
-{
-"key": "mic_align",
-"lo": 0.0,
-"hi": 1.0,
-"label": "AUTO ALIGN",
-"group": "CAB+"
-},
-{
-"key": "mic2_delay",
-"lo": 0.0,
-"hi": 3.0,
-"label": "MIC2 DELAY",
-"group": "CAB+"
-},
-{
-"key": "mic1_pan",
-"lo": -1.0,
-"hi": 1.0,
-"label": "MIC1 PAN",
-"group": "CAB+"
-},
-{
-"key": "mic2_pan",
-"lo": -1.0,
-"hi": 1.0,
-"label": "MIC2 PAN",
-"group": "CAB+"
-},
-{
-"key": "spk_comp",
-"lo": 0.0,
-"hi": 1.0,
-"label": "SPKR COMP",
-"group": "CAB+"
-},
-{
-"key": "low_shift",
-"lo": -1.0,
-"hi": 1.0,
-"label": "LOW SHIFT",
-"group": "CAB+"
-},
-{
-"key": "high_shift",
-"lo": -1.0,
-"hi": 1.0,
-"label": "HIGH SHIFT",
-"group": "CAB+"
-},
-{
-"key": "air",
-"lo": 0.0,
-"hi": 1.0,
-"label": "AIR",
-"group": "CAB+"
-},
-{
-"key": "room_size",
-"lo": 0.0,
-"hi": 1.0,
-"label": "ROOM SIZE",
-"group": "CAB+"
-},
-{
-"key": "spk_drive",
-"lo": 0.0,
-"hi": 1.0,
-"label": "SPKR DRIVE",
-"group": "CAB+"
-},
-{
-"key": "thump",
-"lo": 0.0,
-"hi": 1.0,
-"label": "THUMP",
-"group": "CAB+"
-},
-{
-"key": "box_res",
-"lo": 0.0,
-"hi": 1.0,
-"label": "BOX",
-"group": "CAB+"
-},
-{
-"key": "load_fc",
-"lo": 0.5,
-"hi": 2.0,
-"label": "LOAD Fc",
-"group": "CAB+"
-},
-{
-"key": "panel",
-"lo": 0.0,
-"hi": 1.0,
-"label": "PANEL",
-"group": "CAB+"
-},
-{
-"key": "ir_blend",
-"lo": 0.0,
-"hi": 1.0,
-"label": "IR A/B",
-"group": "CAB+"
-},
-{
-"key": "ir_mix",
-"lo": 0.0,
-"hi": 1.0,
-"label": "IR MIX",
-"group": "CAB+"
-},
-{
-"key": "cab_mode",
-"lo": 0.0,
-"hi": 2.0,
-"label": "CAB MODE",
-"group": "CAB+"
-},
-{
-"key": "amp_family",
-"lo": 0.0,
-"hi": 5.0,
-"label": "AMP MODEL",
-"group": "PREAMP"
-},
-{
-"key": "stack_model",
-"lo": 0.0,
-"hi": 6.0,
-"label": "CIRCUIT",
-"group": "TONE STACK"
-},
-{
-"key": "tube_type",
-"lo": 0.0,
-"hi": 4.0,
-"label": "TUBES",
-"group": "POWER AMP"
-},
-{
-"key": "power_mode",
-"lo": 0.0,
-"hi": 2.0,
-"label": "POWER MODE",
-"group": "SUPPLY"
-},
-{
-"key": "fx_order",
-"lo": 0.0,
-"hi": 1.0,
-"label": "FX ORDER",
-"group": "CABINET"
-},
-{
-"key": "cab_enclosure",
-"lo": 0.0,
-"hi": 7.0,
-"label": "ENCLOSURE",
-"group": "CABINET"
-},
-{
-"key": "cab_speaker",
-"lo": 0.0,
-"hi": 12.0,
-"label": "SPEAKER",
-"group": "CABINET"
-},
-{
-"key": "mic_type",
-"lo": 0.0,
-"hi": 3.0,
-"label": "MIC",
-"group": "CABINET"
-},
-{
-"key": "mic2_mode",
-"lo": 0.0,
-"hi": 2.0,
-"label": "MIC 2",
-"group": "CABINET"
-},
-{
-"key": "mic2_type",
-"lo": 0.0,
-"hi": 3.0,
-"label": "TYPE 2",
-"group": "CABINET"
-},
-{
-"key": "bright_bypass",
-"lo": 0.0,
-"hi": 1.0,
-"label": "BRIGHT",
-"group": "PREAMP"
-},
-{
-"key": "cab_on",
-"lo": 0.0,
-"hi": 1.0,
-"label": "CABINET",
-"group": "CABINET"
-},
-{
-"key": "preamp_bypass",
-"lo": 0.0,
-"hi": 1.0,
-"label": "PREAMP",
-"group": "PREAMP"
-},
-{
-"key": "amp_bypass",
-"lo": 0.0,
-"hi": 1.0,
-"label": "AMP ON",
-"group": "PREAMP"
-},
-{
-"key": "ampstage_bypass",
-"lo": 0.0,
-"hi": 1.0,
-"label": "AMP STAGE",
-"group": "PREAMP"
-},
-{
-"key": "eq_bypass",
-"lo": 0.0,
-"hi": 1.0,
-"label": "TONE",
-"group": "TONE STACK"
-},
-{
-"key": "power_bypass",
-"lo": 0.0,
-"hi": 1.0,
-"label": "POWER",
-"group": "POWER AMP"
-}
+ {
+  "key": "drive",
+  "lo": 0.1,
+  "hi": 10.0,
+  "label": "GAIN",
+  "group": "PREAMP"
+ },
+ {
+  "key": "bass",
+  "lo": 0.0,
+  "hi": 10.0,
+  "label": "BASS",
+  "group": "TONE STACK"
+ },
+ {
+  "key": "mid",
+  "lo": 0.0,
+  "hi": 10.0,
+  "label": "MIDDLE",
+  "group": "TONE STACK"
+ },
+ {
+  "key": "treble",
+  "lo": 0.0,
+  "hi": 10.0,
+  "label": "TREBLE",
+  "group": "TONE STACK"
+ },
+ {
+  "key": "scoop",
+  "lo": 0.0,
+  "hi": 10.0,
+  "label": "SCOOP",
+  "group": "TONE STACK"
+ },
+ {
+  "key": "master",
+  "lo": 0.0,
+  "hi": 10.0,
+  "label": "MASTER",
+  "group": "POWER AMP"
+ },
+ {
+  "key": "presence",
+  "lo": 0.0,
+  "hi": 10.0,
+  "label": "PRESENCE",
+  "group": "POWER AMP"
+ },
+ {
+  "key": "resonance",
+  "lo": 0.0,
+  "hi": 10.0,
+  "label": "RESONANCE",
+  "group": "POWER AMP"
+ },
+ {
+  "key": "sag",
+  "lo": 0.0,
+  "hi": 1.0,
+  "label": "SAG",
+  "group": "POWER AMP"
+ },
+ {
+  "key": "neg_feedback",
+  "lo": 0.0,
+  "hi": 1.0,
+  "label": "NFB",
+  "group": "POWER AMP"
+ },
+ {
+  "key": "power_scale",
+  "lo": 0.05,
+  "hi": 1.0,
+  "label": "WATTS",
+  "group": "POWER AMP"
+ },
+ {
+  "key": "width",
+  "lo": 0.0,
+  "hi": 1.0,
+  "label": "WIDTH",
+  "group": "CABINET"
+ },
+ {
+  "key": "mic_pos",
+  "lo": 0.0,
+  "hi": 1.0,
+  "label": "POSITION",
+  "group": "CABINET"
+ },
+ {
+  "key": "mic_dist",
+  "lo": 1.0,
+  "hi": 100.0,
+  "label": "DISTANCE cm",
+  "group": "CABINET"
+ },
+ {
+  "key": "mic_angle",
+  "lo": 0.0,
+  "hi": 70.0,
+  "label": "ANGLE",
+  "group": "CABINET"
+ },
+ {
+  "key": "mic2_dist",
+  "lo": 1.0,
+  "hi": 100.0,
+  "label": "DIST 2 cm",
+  "group": "CABINET"
+ },
+ {
+  "key": "mic2_angle",
+  "lo": 0.0,
+  "hi": 70.0,
+  "label": "ANGLE 2",
+  "group": "CABINET"
+ },
+ {
+  "key": "mic2_level",
+  "lo": 0.0,
+  "hi": 1.5,
+  "label": "LEVEL 2",
+  "group": "CABINET"
+ },
+ {
+  "key": "room",
+  "lo": 0.0,
+  "hi": 1.0,
+  "label": "ROOM",
+  "group": "CABINET"
+ },
+ {
+  "key": "output_vol",
+  "lo": 0.0,
+  "hi": 3.0,
+  "label": "VOLUME",
+  "group": "CABINET"
+ },
+ {
+  "key": "cut",
+  "lo": 0.0,
+  "hi": 10.0,
+  "label": "CUT",
+  "group": "TONE STACK"
+ },
+ {
+  "key": "bass_taper",
+  "lo": 0.0,
+  "hi": 1.0,
+  "label": "BASS TAPER",
+  "group": "TONE STACK"
+ },
+ {
+  "key": "noise_gate",
+  "lo": 0.0,
+  "hi": 1.0,
+  "label": "GATE",
+  "group": "PREAMP"
+ },
+ {
+  "key": "tight",
+  "lo": 0.0,
+  "hi": 10.0,
+  "label": "TIGHT",
+  "group": "PREAMP"
+ },
+ {
+  "key": "tone_stack",
+  "lo": 0.0,
+  "hi": 1.0,
+  "label": "STACK",
+  "group": "TONE STACK"
+ },
+ {
+  "key": "tube_model",
+  "lo": 0.0,
+  "hi": 1.0,
+  "label": "TUBE",
+  "group": "PREAMP"
+ },
+ {
+  "key": "gate_release",
+  "lo": 10.0,
+  "hi": 500.0,
+  "label": "GATE REL",
+  "group": "PREAMP"
+ },
+ {
+  "key": "gate_hold",
+  "lo": 0.0,
+  "hi": 200.0,
+  "label": "GATE HOLD",
+  "group": "PREAMP"
+ },
+ {
+  "key": "preamp_stages",
+  "lo": 1.0,
+  "hi": 5.0,
+  "label": "STAGES",
+  "group": "PREAMP"
+ },
+ {
+  "key": "preamp_bias",
+  "lo": 0.0,
+  "hi": 0.5,
+  "label": "BIAS",
+  "group": "PREAMP"
+ },
+ {
+  "key": "low_cut",
+  "lo": 20.0,
+  "hi": 400.0,
+  "label": "LOW CUT",
+  "group": "CABINET"
+ },
+ {
+  "key": "high_cut",
+  "lo": 1500.0,
+  "hi": 12000.0,
+  "label": "HIGH CUT",
+  "group": "CABINET"
+ },
+ {
+  "key": "power_model",
+  "lo": 0.0,
+  "hi": 1.0,
+  "label": "PHYSICAL",
+  "group": "SUPPLY"
+ },
+ {
+  "key": "aa_mode",
+  "lo": 0.0,
+  "hi": 1.0,
+  "label": "ANTI-ALIAS",
+  "group": "POWER AMP"
+ },
+ {
+  "key": "power_bias",
+  "lo": 0.0,
+  "hi": 1.0,
+  "label": "PWR BIAS",
+  "group": "SUPPLY"
+ },
+ {
+  "key": "bplus_time",
+  "lo": 2.0,
+  "hi": 100.0,
+  "label": "B+ TIME",
+  "group": "SUPPLY"
+ },
+ {
+  "key": "bias_x",
+  "lo": 0.0,
+  "hi": 1.0,
+  "label": "BIAS X",
+  "group": "SUPPLY"
+ },
+ {
+  "key": "ripple",
+  "lo": 0.0,
+  "hi": 1.0,
+  "label": "RIPPLE",
+  "group": "SUPPLY"
+ },
+ {
+  "key": "hum",
+  "lo": 0.0,
+  "hi": 1.0,
+  "label": "HUM",
+  "group": "PREAMP+"
+ },
+ {
+  "key": "mains",
+  "lo": 0.0,
+  "hi": 1.0,
+  "label": "MAINS",
+  "group": "PREAMP+"
+ },
+ {
+  "key": "hiss",
+  "lo": 0.0,
+  "hi": 1.0,
+  "label": "HISS",
+  "group": "PREAMP+"
+ },
+ {
+  "key": "hiss_color",
+  "lo": 0.0,
+  "hi": 1.0,
+  "label": "HISS COLOUR",
+  "group": "PREAMP+"
+ },
+ {
+  "key": "buzz",
+  "lo": 0.0,
+  "hi": 1.0,
+  "label": "BUZZ",
+  "group": "SUPPLY"
+ },
+ {
+  "key": "variac",
+  "lo": 0.5,
+  "hi": 1.3,
+  "label": "VARIAC",
+  "group": "SUPPLY"
+ },
+ {
+  "key": "triode",
+  "lo": 0.0,
+  "hi": 1.0,
+  "label": "TRIODE",
+  "group": "SUPPLY"
+ },
+ {
+  "key": "noise_floor",
+  "lo": 0.0,
+  "hi": 1.0,
+  "label": "FLOOR",
+  "group": "OUTPUT"
+ },
+ {
+  "key": "pi_balance",
+  "lo": 0.0,
+  "hi": 1.0,
+  "label": "PI MISMATCH",
+  "group": "OUTPUT"
+ },
+ {
+  "key": "xfmr_drive",
+  "lo": 0.0,
+  "hi": 1.0,
+  "label": "XFMR DRIVE",
+  "group": "OUTPUT"
+ },
+ {
+  "key": "xfmr_low",
+  "lo": 10.0,
+  "hi": 100.0,
+  "label": "XFMR LOW",
+  "group": "OUTPUT"
+ },
+ {
+  "key": "xfmr_high",
+  "lo": 5000.0,
+  "hi": 40000.0,
+  "label": "XFMR HIGH",
+  "group": "OUTPUT"
+ },
+ {
+  "key": "xfmr_q",
+  "lo": 0.3,
+  "hi": 3.0,
+  "label": "XFMR Q",
+  "group": "OUTPUT"
+ },
+ {
+  "key": "pi_hz",
+  "lo": 4000.0,
+  "hi": 40000.0,
+  "label": "PI Hz",
+  "group": "OUTPUT"
+ },
+ {
+  "key": "pres_hz",
+  "lo": 500.0,
+  "hi": 10000.0,
+  "label": "PRES Hz",
+  "group": "OUTPUT"
+ },
+ {
+  "key": "pres_post",
+  "lo": 0.0,
+  "hi": 15.0,
+  "label": "PRES POST",
+  "group": "OUTPUT"
+ },
+ {
+  "key": "res_post",
+  "lo": 0.0,
+  "hi": 15.0,
+  "label": "DEPTH POST",
+  "group": "OUTPUT"
+ },
+ {
+  "key": "spk_load",
+  "lo": 0.0,
+  "hi": 1.0,
+  "label": "SPKR LOAD",
+  "group": "OUTPUT"
+ },
+ {
+  "key": "spk_imp",
+  "lo": 0.25,
+  "hi": 2.0,
+  "label": "SPKR IMP",
+  "group": "OUTPUT"
+ },
+ {
+  "key": "damping",
+  "lo": 0.25,
+  "hi": 4.0,
+  "label": "DAMPING",
+  "group": "OUTPUT"
+ },
+ {
+  "key": "pwr_hard",
+  "lo": 0.25,
+  "hi": 2.0,
+  "label": "PWR HARD",
+  "group": "OUTPUT"
+ },
+ {
+  "key": "bloom",
+  "lo": 0.0,
+  "hi": 1.0,
+  "label": "BLOOM",
+  "group": "PREAMP+"
+ },
+ {
+  "key": "cf_comp",
+  "lo": 0.0,
+  "hi": 1.0,
+  "label": "CF COMP",
+  "group": "PREAMP+"
+ },
+ {
+  "key": "input_trim",
+  "lo": -12.0,
+  "hi": 12.0,
+  "label": "INPUT dB",
+  "group": "PREAMP+"
+ },
+ {
+  "key": "pick",
+  "lo": -1.0,
+  "hi": 1.0,
+  "label": "PICK",
+  "group": "PREAMP+"
+ },
+ {
+  "key": "clarity",
+  "lo": 0.0,
+  "hi": 1.0,
+  "label": "CLARITY",
+  "group": "PREAMP+"
+ },
+ {
+  "key": "stage_voice",
+  "lo": 0.0,
+  "hi": 1.0,
+  "label": "VOICED",
+  "group": "VOICING"
+ },
+ {
+  "key": "gain_pos",
+  "lo": 0.0,
+  "hi": 5.0,
+  "label": "GAIN POS",
+  "group": "VOICING"
+ },
+ {
+  "key": "in_gain",
+  "lo": 0.05,
+  "hi": 100.0,
+  "label": "IN GAIN",
+  "group": "VOICING"
+ },
+ {
+  "key": "stage_gain",
+  "lo": 0.5,
+  "hi": 200.0,
+  "label": "STAGE GAIN",
+  "group": "VOICING"
+ },
+ {
+  "key": "stage_invert",
+  "lo": 0.0,
+  "hi": 1.0,
+  "label": "INVERT",
+  "group": "VOICING"
+ },
+ {
+  "key": "last_bias",
+  "lo": -1.5,
+  "hi": 1.0,
+  "label": "LAST BIAS",
+  "group": "STAGES"
+ },
+ {
+  "key": "miller_hz",
+  "lo": 1000.0,
+  "hi": 20000.0,
+  "label": "MILLER Hz",
+  "group": "STAGES"
+ },
+ {
+  "key": "last_miller_hz",
+  "lo": 1000.0,
+  "hi": 40000.0,
+  "label": "LAST MILLER",
+  "group": "STAGES"
+ },
+ {
+  "key": "gain_split",
+  "lo": 0.0,
+  "hi": 1.0,
+  "label": "GAIN SPLIT",
+  "group": "VOICING"
+ },
+ {
+  "key": "cable_pf",
+  "lo": 0.0,
+  "hi": 2000.0,
+  "label": "CABLE pF",
+  "group": "GUITAR"
+ },
+ {
+  "key": "pickup_h",
+  "lo": 0.5,
+  "hi": 10.0,
+  "label": "PICKUP H",
+  "group": "GUITAR"
+ },
+ {
+  "key": "load_k",
+  "lo": 20.0,
+  "hi": 1000.0,
+  "label": "LOAD kOhm",
+  "group": "GUITAR"
+ },
+ {
+  "key": "stack_c1",
+  "lo": 0.25,
+  "hi": 4.0,
+  "label": "TREBLE CAP",
+  "group": "STACK PARTS"
+ },
+ {
+  "key": "stack_c2",
+  "lo": 0.25,
+  "hi": 4.0,
+  "label": "BASS CAP",
+  "group": "STACK PARTS"
+ },
+ {
+  "key": "stack_c3",
+  "lo": 0.25,
+  "hi": 4.0,
+  "label": "MID CAP",
+  "group": "STACK PARTS"
+ },
+ {
+  "key": "stack_r4",
+  "lo": 0.25,
+  "hi": 4.0,
+  "label": "SLOPE R",
+  "group": "STACK PARTS"
+ },
+ {
+  "key": "pot_bright_hz",
+  "lo": 100.0,
+  "hi": 20000.0,
+  "label": "POT BRIGHT",
+  "group": "STAGES"
+ },
+ {
+  "key": "pot_lp_hz",
+  "lo": 1000.0,
+  "hi": 40000.0,
+  "label": "POT LP",
+  "group": "STAGES"
+ },
+ {
+  "key": "clean_headroom",
+  "lo": 1.0,
+  "hi": 40.0,
+  "label": "HEADROOM",
+  "group": "VOICING"
+ },
+ {
+  "key": "stack_pos",
+  "lo": 0.0,
+  "hi": 4.0,
+  "label": "STACK POS",
+  "group": "VOICING"
+ },
+ {
+  "key": "post_gain",
+  "lo": 0.5,
+  "hi": 200.0,
+  "label": "POST GAIN",
+  "group": "VOICING"
+ },
+ {
+  "key": "cath_hz",
+  "lo": 20.0,
+  "hi": 3000.0,
+  "label": "CATH Hz",
+  "group": "STAGES"
+ },
+ {
+  "key": "cath_db",
+  "lo": -24.0,
+  "hi": 0.0,
+  "label": "CATH dB",
+  "group": "STAGES"
+ },
+ {
+  "key": "bleed_hz",
+  "lo": 100.0,
+  "hi": 10000.0,
+  "label": "BLEED Hz",
+  "group": "STAGES"
+ },
+ {
+  "key": "bleed_db",
+  "lo": -18.0,
+  "hi": 24.0,
+  "label": "BLEED dB",
+  "group": "STAGES"
+ },
+ {
+  "key": "rectifier",
+  "lo": 0.0,
+  "hi": 1.0,
+  "label": "RECTIFIER",
+  "group": "SUPPLY"
+ },
+ {
+  "key": "mic1_flip",
+  "lo": 0.0,
+  "hi": 1.0,
+  "label": "MIC1 POL",
+  "group": "CAB+"
+ },
+ {
+  "key": "mic2_flip",
+  "lo": 0.0,
+  "hi": 1.0,
+  "label": "MIC2 POL",
+  "group": "CAB+"
+ },
+ {
+  "key": "mic_align",
+  "lo": 0.0,
+  "hi": 1.0,
+  "label": "AUTO ALIGN",
+  "group": "CAB+"
+ },
+ {
+  "key": "mic2_delay",
+  "lo": 0.0,
+  "hi": 3.0,
+  "label": "MIC2 DELAY",
+  "group": "CAB+"
+ },
+ {
+  "key": "mic1_pan",
+  "lo": -1.0,
+  "hi": 1.0,
+  "label": "MIC1 PAN",
+  "group": "CAB+"
+ },
+ {
+  "key": "mic2_pan",
+  "lo": -1.0,
+  "hi": 1.0,
+  "label": "MIC2 PAN",
+  "group": "CAB+"
+ },
+ {
+  "key": "spk_comp",
+  "lo": 0.0,
+  "hi": 1.0,
+  "label": "SPKR COMP",
+  "group": "CAB+"
+ },
+ {
+  "key": "low_shift",
+  "lo": -1.0,
+  "hi": 1.0,
+  "label": "LOW SHIFT",
+  "group": "CAB+"
+ },
+ {
+  "key": "high_shift",
+  "lo": -1.0,
+  "hi": 1.0,
+  "label": "HIGH SHIFT",
+  "group": "CAB+"
+ },
+ {
+  "key": "air",
+  "lo": 0.0,
+  "hi": 1.0,
+  "label": "AIR",
+  "group": "CAB+"
+ },
+ {
+  "key": "room_size",
+  "lo": 0.0,
+  "hi": 1.0,
+  "label": "ROOM SIZE",
+  "group": "CAB+"
+ },
+ {
+  "key": "spk_drive",
+  "lo": 0.0,
+  "hi": 1.0,
+  "label": "SPKR DRIVE",
+  "group": "CAB+"
+ },
+ {
+  "key": "thump",
+  "lo": 0.0,
+  "hi": 1.0,
+  "label": "THUMP",
+  "group": "CAB+"
+ },
+ {
+  "key": "box_res",
+  "lo": 0.0,
+  "hi": 1.0,
+  "label": "BOX",
+  "group": "CAB+"
+ },
+ {
+  "key": "load_fc",
+  "lo": 0.5,
+  "hi": 2.0,
+  "label": "LOAD Fc",
+  "group": "CAB+"
+ },
+ {
+  "key": "panel",
+  "lo": 0.0,
+  "hi": 1.0,
+  "label": "PANEL",
+  "group": "CAB+"
+ },
+ {
+  "key": "ir_blend",
+  "lo": 0.0,
+  "hi": 1.0,
+  "label": "IR A/B",
+  "group": "CAB+"
+ },
+ {
+  "key": "ir_mix",
+  "lo": 0.0,
+  "hi": 1.0,
+  "label": "IR MIX",
+  "group": "CAB+"
+ },
+ {
+  "key": "cab_mode",
+  "lo": 0.0,
+  "hi": 2.0,
+  "label": "CAB MODE",
+  "group": "CAB+"
+ },
+ {
+  "key": "amp_family",
+  "lo": 0.0,
+  "hi": 5.0,
+  "label": "AMP MODEL",
+  "group": "PREAMP"
+ },
+ {
+  "key": "stack_model",
+  "lo": 0.0,
+  "hi": 9.0,
+  "label": "CIRCUIT",
+  "group": "TONE STACK"
+ },
+ {
+  "key": "tube_type",
+  "lo": 0.0,
+  "hi": 4.0,
+  "label": "TUBES",
+  "group": "POWER AMP"
+ },
+ {
+  "key": "power_mode",
+  "lo": 0.0,
+  "hi": 2.0,
+  "label": "POWER MODE",
+  "group": "SUPPLY"
+ },
+ {
+  "key": "fx_order",
+  "lo": 0.0,
+  "hi": 1.0,
+  "label": "FX ORDER",
+  "group": "CABINET"
+ },
+ {
+  "key": "cab_enclosure",
+  "lo": 0.0,
+  "hi": 7.0,
+  "label": "ENCLOSURE",
+  "group": "CABINET"
+ },
+ {
+  "key": "cab_speaker",
+  "lo": 0.0,
+  "hi": 12.0,
+  "label": "SPEAKER",
+  "group": "CABINET"
+ },
+ {
+  "key": "mic_type",
+  "lo": 0.0,
+  "hi": 3.0,
+  "label": "MIC",
+  "group": "CABINET"
+ },
+ {
+  "key": "mic2_mode",
+  "lo": 0.0,
+  "hi": 2.0,
+  "label": "MIC 2",
+  "group": "CABINET"
+ },
+ {
+  "key": "mic2_type",
+  "lo": 0.0,
+  "hi": 3.0,
+  "label": "TYPE 2",
+  "group": "CABINET"
+ },
+ {
+  "key": "bright_bypass",
+  "lo": 0.0,
+  "hi": 1.0,
+  "label": "BRIGHT",
+  "group": "PREAMP"
+ },
+ {
+  "key": "cab_on",
+  "lo": 0.0,
+  "hi": 1.0,
+  "label": "CABINET",
+  "group": "CABINET"
+ },
+ {
+  "key": "preamp_bypass",
+  "lo": 0.0,
+  "hi": 1.0,
+  "label": "PREAMP",
+  "group": "PREAMP"
+ },
+ {
+  "key": "amp_bypass",
+  "lo": 0.0,
+  "hi": 1.0,
+  "label": "AMP ON",
+  "group": "PREAMP"
+ },
+ {
+  "key": "ampstage_bypass",
+  "lo": 0.0,
+  "hi": 1.0,
+  "label": "AMP STAGE",
+  "group": "PREAMP"
+ },
+ {
+  "key": "eq_bypass",
+  "lo": 0.0,
+  "hi": 1.0,
+  "label": "TONE",
+  "group": "TONE STACK"
+ },
+ {
+  "key": "power_bypass",
+  "lo": 0.0,
+  "hi": 1.0,
+  "label": "POWER",
+  "group": "POWER AMP"
+ },
+ {
+  "key": "stack_morph",
+  "lo": 0.0,
+  "hi": 1.0,
+  "label": "MORPH",
+  "group": "TONE STACK"
+ },
+ {
+  "key": "stack_to",
+  "lo": 0.0,
+  "hi": 9.0,
+  "label": "MORPH TO",
+  "group": "TONE STACK"
+ },
+ {
+  "key": "pre_tube",
+  "lo": 0.0,
+  "hi": 3.0,
+  "label": "PRE TUBE",
+  "group": "PREAMP"
+ },
+ {
+  "key": "xfmr_hyst",
+  "lo": 0.0,
+  "hi": 1.0,
+  "label": "XFMR HYST",
+  "group": "OUTPUT"
+ }
 ]

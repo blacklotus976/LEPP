@@ -151,5 +151,11 @@ static const HelpLine kHelp[] = {
     { "cab_mode", "CAB MODE: the modelled cabinet, an IR file, or both." },
     { "ir_blend", "IR A/B: blend between the two IR files." },
     { "ir_mix", "IR MIX: blend between the model and the IR files." },
+    { "treb_taper", "TREB TAPER: how the TREBLE knob spreads over its travel (1 = the audio-taper pot of real amps)." },
+    { "stage_hp", "STAGE LOW CUT: the lowest the later preamp stages' coupling caps let through, in Hz (0 = the amp model's own: 25 Hz bass, 35 Hz the rest). It only acts while TIGHT is low." },
+    { "pwr_se", "SINGLE END: push-pull power turns smoothly into one tube alone (Fender Champ, Vox AC4): even harmonics, one side clips first. 0 = push-pull." },
+    { "small_tri", "SMALL TRIODE: turns the power tubes smoothly into a small dual triode (12AU7 / 12BH7 push-pull, as in 1-5 W amps): earlier, softer break-up, less power. 0 = off." },
+    { "load_q", "LOAD Q: how sharp the speaker's resonance peak is. 0 = the default (Q 1.3); left = broader (down to 0.33), right = sharper (up to 5.2)." },
+    { "xfmr_hyst", "XFMR HYST: hysteresis of the output transformer's core: a little extra grit and low-end smear when the power amp is pushed (0 = none)." },
 };
 const char* helpFor(const char* key) { for (const auto& h : kHelp) if (std::strcmp(h.key, key) == 0) return h.text; return nullptr; }

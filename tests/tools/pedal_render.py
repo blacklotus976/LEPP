@@ -3,6 +3,7 @@
 # Controls: its defaults, its footswitch on, then the key=value given. The take: plucked notes 82..330 Hz with harmonics, 6 s.
 # compare:  python pedal_render.py compare a.npy b.npy   -> third-octave band difference (dB) and the null (difference / signal, dB)
 import ctypes as C, numpy as np, os, sys, time
+os.environ.setdefault("LEPP_NO_AUDIO_IN", "1")   # tests never open the sound card's input (the RPM pedal's foot switch)
 
 class Control(C.Structure): _fields_ = [("key", C.c_char_p), ("label", C.c_char_p), ("lo", C.c_float), ("hi", C.c_float), ("defv", C.c_float), ("kind", C.c_int32), ("optionCount", C.c_int32), ("options", C.c_void_p)]
 class Info(C.Structure): _fields_ = [("apiVersion", C.c_uint32), ("key", C.c_char_p), ("name", C.c_char_p), ("category", C.c_char_p), ("color", C.c_uint32), ("footswitch", C.c_int32), ("controlCount", C.c_int32), ("controls", C.POINTER(Control))]
